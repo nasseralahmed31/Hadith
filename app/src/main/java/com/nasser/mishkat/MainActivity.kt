@@ -1,64 +1,201 @@
 package com.nasser.mishkat
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.gson.Gson
 import com.nasser.mishkat.data.*
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) {
-  super.onCreate(savedInstanceState)
-  val repo = HadithRepository(applicationContext)
-  setContent { MishkatScreen(repo) }
- }
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MishkatApp(HadithRepository(applicationContext))}}
 }
+private val navTabs=listOf("المكتبة","البحث","الأذكار","الرواة","المحفوظات","التنزيلات","الدراسة","الإعدادات")
+private fun arNorm(s:String):String=s.lowercase(Locale.ROOT).replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"),"").replace(Regex("[إأآٱ]"),"ا").replace("ى","ي").replace("ؤ","و").replace("ئ","ي").replace(Regex("[،؛,.!?؟]")," ").replace(Regex("\\s+")," ").trim()
+private fun dateKey():String=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+private fun JSONObject.array(k:String)=optJSONArray(k)?:JSONArray()
+private fun JSONObject.text(k:String)=optString(k,"")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MishkatScreen(repo: HadithRepository) {
- val scope = rememberCoroutineScope()
- var manifest by remember { mutableStateOf<DatasetManifest?>(null) }
- var collection by remember { mutableStateOf<CollectionIndex?>(null) }
- var book by remember { mutableStateOf<BookIndex?>(null) }
- var hadiths by remember { mutableStateOf<List<Hadith>>(emptyList()) }
- var opened by remember { mutableStateOf<Hadith?>(null) }
- var busy by remember { mutableStateOf(false) }
- var error by remember { mutableStateOf<String?>(null) }
- fun refresh() { scope.launch { busy=true; error=null; try { manifest=repo.manifest() } catch(e:Exception) { error=e.message ?: "تعذر الاتصال بمصدر البيانات" }; busy=false } }
- LaunchedEffect(Unit) { refresh() }
- MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color(0xFFD4A65A))) {
-  Scaffold(topBar={ TopAppBar(title={ Text(opened?.let { "الحديث " + it.hadith_number } ?: book?.name_ar ?: collection?.name_ar ?: "مِشكاة") }, navigationIcon={ if(opened!=null || book!=null || collection!=null) TextButton(onClick={ when { opened!=null -> opened=null; book!=null -> {book=null;hadiths= emptyList()}; else -> collection=null } }) { Text("رجوع") } }) } }) { pad ->
-   Column(Modifier.fillMaxSize().padding(pad)) {
-    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(12.dp)) }
-    when {
-     opened!=null -> {
-      val h=opened!!
-      LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-       item { Text(h.narrator.ifBlank { "الراوي غير متوفر" },color=MaterialTheme.colorScheme.primary); Spacer(Modifier.height(12.dp)); Text(h.isnad_ar); Spacer(Modifier.height(12.dp)); Text(h.matn_ar.ifBlank { h.text_ar },style=MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(16.dp)); Text("الدرجة: "+h.grade_ar.ifBlank { h.source_grade.ifBlank { "غير متوفرة" } }); Text("المرجع: "+h.reference.ifBlank { h.source_reference.ifBlank { "غير متوفر" } }) }
-      }
-     }
-     book!=null -> LazyColumn {
-      items(hadiths) { h -> ListItem(headlineContent={ Text("حديث "+h.hadith_number.ifBlank { h.id }) },supportingContent={ Text(h.matn_ar.ifBlank { h.text_ar },maxLines=3) },modifier=Modifier.clickable { opened=h }); HorizontalDivider() }
-     }
-     collection!=null -> LazyColumn {
-      items(collection!!.books) { b -> ListItem(headlineContent={ Text(b.name_ar) },supportingContent={ Text(b.hadith_count.toString()+" حديثاً") },modifier=Modifier.clickable { book=b; scope.launch { busy=true; error=null; try { hadiths=b.pages.flatMap { repo.page(it) } } catch(e:Exception) { error=e.message ?: "فشل تحميل أحاديث الكتاب" }; busy=false } }); HorizontalDivider() }
-     }
-     else -> LazyColumn {
-      item { Text("مكتبة الحديث النبوي",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(16.dp)); Text((manifest?.total_hadiths ?: 0).toString()+" حديثاً في "+(manifest?.collections?.size ?: 0)+" مصنفاً",modifier=Modifier.padding(horizontal=16.dp)) }
-      items(manifest?.collections ?: emptyList()) { c -> ListItem(headlineContent={ Text(c.name_ar) },supportingContent={ Text(c.hadith_count.toString()+" حديثاً • "+c.book_count+" كتاباً") },modifier=Modifier.clickable { scope.launch { busy=true;error=null;try { collection=repo.collection(c.id) } catch(e:Exception) { error=e.message ?: "تعذر فتح المصنف" };busy=false } }); HorizontalDivider() }
-     }
-    }
-   }
-  }
+private fun MishkatApp(repo:HadithRepository){
+ val ctx=LocalContext.current
+ val prefs=ctx.getSharedPreferences("mishkat_native",0)
+ val scope=rememberCoroutineScope()
+ val gson=remember{Gson()}
+ var user by remember{mutableStateOf(runCatching{JSONObject(prefs.getString("user","{}")!!)}.getOrDefault(JSONObject()))}
+ fun saveUser(){prefs.edit().putString("user",user.toString()).apply()}
+ fun entries(key:String)=user.array(key)
+ fun addEntry(key:String,item:JSONObject){val a=entries(key);val id=item.text("id");if((0 until a.length()).none{a.optJSONObject(it)?.text("id")==id})a.put(item);user.put(key,a);saveUser()}
+ fun removeEntry(key:String,id:String){val old=entries(key);val next=JSONArray();for(i in 0 until old.length())if(old.optJSONObject(i)?.text("id")!=id)next.put(old.opt(i));user.put(key,next);saveUser()}
+ var manifest by remember{mutableStateOf<DatasetManifest?>(null)}
+ var collection by remember{mutableStateOf<CollectionIndex?>(null)}
+ var book by remember{mutableStateOf<BookIndex?>(null)}
+ var hadith by remember{mutableStateOf<Hadith?>(null)}
+ var bookRows by remember{mutableStateOf<List<Hadith>>(emptyList())}
+ var tab by remember{mutableStateOf("المكتبة")}
+ var busy by remember{mutableStateOf(false)}
+ var error by remember{mutableStateOf("")}
+ var notice by remember{mutableStateOf("")}
+ var query by remember{mutableStateOf("")}
+ var searchCollection by remember{mutableStateOf("all")}
+ var searchGrade by remember{mutableStateOf("all")}
+ var results by remember{mutableStateOf<List<SearchRecord>>(emptyList())}
+ var narratorData by remember{mutableStateOf<NarratorIndex?>(null)}
+ var adhkarData by remember{mutableStateOf<AdhkarData?>(null)}
+ var fontSize by remember{mutableFloatStateOf(prefs.getFloat("font",22f))}
+ var lineSpace by remember{mutableFloatStateOf(prefs.getFloat("line",1.9f))}
+ var dark by remember{mutableStateOf(prefs.getBoolean("dark",true))}
+ var font by remember{mutableStateOf(prefs.getString("font","serif")?:"serif")}
+ var cacheCount by remember{mutableIntStateOf(0)}
+ var dialog by remember{mutableStateOf("")}
+ var dialogText by remember{mutableStateOf("")}
+ var targetHadith by remember{mutableStateOf<Hadith?>(null)}
+ var backupText by remember{mutableStateOf("")}
+ val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri:Uri?->if(uri!=null){ctx.contentResolver.openOutputStream(uri)?.use{it.write(backupText.toByteArray())};notice="تم تصدير النسخة الاحتياطية"}}
+ val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)runCatching{ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()}.onSuccess{raw->runCatching{val root=JSONObject(raw);user=root.optJSONObject("user")?:root;saveUser();notice="تمت استعادة البيانات الشخصية"}.onFailure{error="ملف النسخة الاحتياطية غير صالح"}}}
+ fun refresh(){scope.launch{busy=true;error="";try{manifest=repo.manifest();cacheCount=repo.cachedPageCount()}catch(e:Exception){error="تعذر تحميل فهرس الأحاديث: "+(e.message?:"تحقق من الاتصال")};busy=false}}
+ fun openCollection(id:String){scope.launch{busy=true;error="";try{collection=repo.collection(id);book=null;hadith=null;tab="المكتبة";val first=collection!!.books.firstOrNull();if(first!=null)openBook(first)}catch(e:Exception){error=e.message?:"تعذر فتح المصنف"};busy=false}}
+ fun openBook(b:BookIndex){book=b;hadith=null;scope.launch{busy=true;error="";try{bookRows=b.pages.flatMapIndexed{i,p->repo.page(p,b.page_sha256.getOrNull(i)?:"")}}catch(e:Exception){error=e.message?:"تعذر تحميل الكتاب"};busy=false;cacheCount=repo.cachedPageCount()}}
+ fun markRead(h:Hadith){val key=h.collection_id+":"+h.id;val a=entries("readIds");if((0 until a.length()).none{a.optString(it)==key}){a.put(key);user.put("readIds",a);val days=user.optJSONObject("days")?:JSONObject();days.put(dateKey(),days.optInt(dateKey())+1);user.put("days",days);saveUser()}}
+ fun openHadith(h:Hadith){hadith=h;markRead(h)}
+ fun hJson(h:Hadith)=JSONObject().put("id",h.collection_id+":"+h.id).put("collection_id",h.collection_id).put("collection_name_ar",h.collection_name_ar).put("book_name_ar",h.book_name_ar).put("hadith_number",h.hadith_number).put("reference",h.reference).put("text",h.matn_ar.ifBlank{h.text_ar}).put("isnad",h.isnad_ar).put("narrator",h.narrator).put("grade",h.grade_ar.ifBlank{h.source_grade})
+ fun hText(h:Hadith)=h.narrator+"\n"+h.isnad_ar+"\n"+h.matn_ar.ifBlank{h.text_ar}+"\nالدرجة: "+h.grade_ar.ifBlank{h.source_grade}+"\nالمرجع: "+h.reference
+ fun review(h:Hadith){val a=user.optJSONObject("review")?:JSONObject();val id=h.collection_id+":"+h.id;if(!a.has(id))a.put(id,JSONObject().put("text",h.matn_ar.ifBlank{h.text_ar}).put("level",0).put("due",System.currentTimeMillis()));user.put("review",a);saveUser();notice="أضيف إلى المراجعة"}
+ fun download(paths:List<String>,hashes:List<String>,label:String){scope.launch{busy=true;var completed=0;try{paths.forEachIndexed{i,p->repo.page(p,hashes.getOrNull(i)?:"",true);completed++;user.put("downloaded:"+label,completed);saveUser()};notice="اكتمل تنزيل "+completed+" صفحة"}catch(e:Exception){notice="توقف التنزيل بعد "+completed+" صفحة؛ اضغط التنزيل مجدداً للاستكمال"};busy=false;cacheCount=repo.cachedPageCount()}}
+ LaunchedEffect(Unit){refresh()}
+ MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=androidx.compose.ui.graphics.Color(0xFFD4AD70),background=androidx.compose.ui.graphics.Color(0xFF101A17),surface=androidx.compose.ui.graphics.Color(0xFF1B2923))else lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF725329))){
+ Scaffold(topBar={TopAppBar(title={Text(hadith?.let{"حديث "+it.hadith_number}?:book?.name_ar?:collection?.name_ar?:"مِشكاة",fontWeight=FontWeight.Bold)},navigationIcon={if(hadith!=null||book!=null||collection!=null)IconButton(onClick={when{hadith!=null->hadith=null;book!=null->{book=null;bookRows=emptyList()};else->collection=null}}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"رجوع")}})},bottomBar={NavigationBar{navTabs.forEach{t->NavigationBarItem(selected=tab==t,onClick={tab=t;hadith=null},icon={Icon(when(t){"المكتبة"->Icons.Default.Home;"البحث"->Icons.Default.Search;"الأذكار"->Icons.Default.Favorite;"الرواة"->Icons.Default.People;"المحفوظات"->Icons.Default.Bookmarks;"التنزيلات"->Icons.Default.CloudDownload;"الدراسة"->Icons.Default.School;else->Icons.Default.Settings},null)},label={Text(t)})}}}){padding->
+ Column(Modifier.fillMaxSize().padding(padding)){
+ if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+ if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(10.dp))
+ if(notice.isNotBlank())Text(notice,Modifier.clickable{notice=""}.padding(8.dp),color=MaterialTheme.colorScheme.primary)
+ when{
+ hadith!=null->HadithDetail(hadith!!,fontSize,lineSpace,font,
+  onSave={addEntry("saved",hJson(it));notice="أُضيف إلى المحفوظات"},
+  onReview={review(it)},
+  onNote={targetHadith=it;dialog="note";dialogText=""},
+  onHighlight={targetHadith=it;dialog="highlight";dialogText=""},
+  onTag={targetHadith=it;dialog="tag";dialogText=""},
+  onGroup={targetHadith=it;dialog="group";dialogText=""},
+  onShare={ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,hText(it)),"مشاركة الحديث"))})
+ tab=="المكتبة"->LibraryScreen(manifest,collection,book,bookRows,::openCollection,::openBook,::openHadith,::download)
+ tab=="البحث"->SearchScreen(query,{query=it},manifest,searchCollection,{searchCollection=it},searchGrade,{searchGrade=it},results,{results=it},repo,::openHadith)
+ tab=="الأذكار"->AdhkarScreen(adhkarData,{adhkarData=it},user,::saveUser)
+ tab=="الرواة"->NarratorsScreen(narratorData,{narratorData=it},repo,::openHadith)
+ tab=="المحفوظات"->SavedScreen(entries("saved"),::removeEntry)
+ tab=="التنزيلات"->DownloadsScreen(cacheCount,repo,::refresh)
+ tab=="الدراسة"->StudyScreen(user,::saveUser)
+ else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()},user,{backupText=it;export.launch("mishkat-backup.json")},{import.launch(arrayOf("application/json"))})
  }
+ }
+ }
+ }
+ if(dialog.isNotBlank())AlertDialog(onDismissRequest={dialog=""},title={Text(when(dialog){"note"->"ملاحظة شخصية";"highlight"->"تظليل نص";"tag"->"وسم موضوعي";else->"إضافة إلى مجموعة"})},text={OutlinedTextField(dialogText,{dialogText=it},label={Text(when(dialog){"note"->"اكتب الملاحظة";"highlight"->"النص المراد تظليله";"tag"->"اسم الوسم";else->"اسم المجموعة"})})},confirmButton={TextButton(onClick={val h=targetHadith!!;val id=h.collection_id+":"+h.id;when(dialog){"note"->addEntry("notes",JSONObject().put("id",id).put("note",dialogText).put("text",h.matn_ar.ifBlank{h.text_ar}));"highlight"->addEntry("highlights",JSONObject().put("id",id).put("quote",dialogText).put("text",h.matn_ar.ifBlank{h.text_ar}));"tag"->addEntry("tags",JSONObject().put("id",id).put("tag",dialogText));else->{val groups=user.optJSONObject("groups")?:JSONObject();val a=groups.optJSONArray(dialogText)?:JSONArray();a.put(id);groups.put(dialogText,a);user.put("groups",groups);saveUser()}};dialog="";notice="تم الحفظ"}){Text("حفظ")}},dismissButton={TextButton(onClick={dialog=""}){Text("إلغاء")}})
+ }
+}
+
+@Composable
+private fun LibraryScreen(manifest:DatasetManifest?,collection:CollectionIndex?,book:BookIndex?,rows:List<Hadith>,openCollection:(String)->Unit,openBook:(BookIndex)->Unit,openHadith:(Hadith)->Unit,download:(List<String>,List<String>,String)->Unit){
+ when{
+ book!=null->LazyColumn{
+ item{Text(book.hadith_count.toString()+" حديثاً",Modifier.padding(12.dp));Button(onClick={download(book.pages,book.page_sha256,"book:"+book.key)},Modifier.padding(horizontal=12.dp)){Text("تنزيل الكتاب للعمل دون اتصال")}}
+ if(book.chapters.isNotEmpty())item{Text("أبواب الكتاب",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+ items(book.chapters){c->ListItem(headlineContent={Text(c.name_ar)},supportingContent={Text(c.hadith_count.toString()+" حديثاً")},trailingContent={TextButton(onClick={download(c.pages,c.page_sha256,"chapter:"+book.key+":"+c.key)}){Text("تنزيل الباب")}})}
+ items(rows){HadithRow(it){openHadith(it)}}
+ }
+ collection!=null->LazyColumn{items(collection.books){b->ListItem(headlineContent={Text(b.name_ar)},supportingContent={Text(b.hadith_count.toString()+" حديثاً")},modifier=Modifier.clickable{openBook(b)});HorizontalDivider()}}
+ else->LazyColumn{item{Text("مكتبة الحديث النبوي",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(16.dp));Text((manifest?.total_hadiths?:0).toString()+" حديثاً • "+(manifest?.collections?.size?:0)+" مصنفاً",modifier=Modifier.padding(horizontal=16.dp))};items(manifest?.collections?:emptyList()){c->ListItem(headlineContent={Text(c.name_ar,fontWeight=FontWeight.SemiBold)},supportingContent={Text(c.hadith_count.toString()+" حديثاً • "+c.book_count+" كتاباً")},modifier=Modifier.clickable{openCollection(c.id)});HorizontalDivider()}}
+ }
+}
+@Composable private fun HadithRow(h:Hadith,onClick:()->Unit){ListItem(headlineContent={Text("حديث "+h.hadith_number.ifBlank{h.id})},supportingContent={Text(h.matn_ar.ifBlank{h.text_ar},maxLines=3)},modifier=Modifier.clickable(onClick));HorizontalDivider()}
+@Composable private fun HadithDetail(h:Hadith,font:Float,line:Float,family:String,onSave:(Hadith)->Unit,onReview:(Hadith)->Unit,onNote:(Hadith)->Unit,onHighlight:(Hadith)->Unit,onTag:(Hadith)->Unit,onGroup:(Hadith)->Unit,onShare:(Hadith)->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)){
+ Text(h.collection_name_ar+" • "+h.book_name_ar,color=MaterialTheme.colorScheme.primary);Text(h.narrator.ifBlank{"الراوي غير متوفر"},style=MaterialTheme.typography.titleMedium)
+ if(h.isnad_ar.isNotBlank())Text(h.isnad_ar,Modifier.padding(vertical=12.dp))
+ Text(h.matn_ar.ifBlank{h.text_ar},style=MaterialTheme.typography.bodyLarge.copy(fontSize=font.sp,lineHeight=(font*line).sp,fontFamily=if(family=="sans")androidx.compose.ui.text.font.FontFamily.SansSerif else androidx.compose.ui.text.font.FontFamily.Serif))
+ Text("الدرجة: "+h.grade_ar.ifBlank{h.source_grade.ifBlank{"غير متوفرة في المصدر"}},Modifier.padding(top=14.dp));Text("المرجع: "+h.reference.ifBlank{h.source_reference.ifBlank{"غير متوفر"}})
+ Row{TextButton(onClick={onSave(h)}){Text("حفظ")};TextButton(onClick={onReview(h)}){Text("مراجعة")};TextButton(onClick={onShare(h)}){Text("مشاركة")}}
+ Row{TextButton(onClick={onNote(h)}){Text("ملاحظة")};TextButton(onClick={onHighlight(h)}){Text("تظليل")};TextButton(onClick={onTag(h)}){Text("وسم")};TextButton(onClick={onGroup(h)}){Text("مجموعة")}}
+ }
+}
+
+@Composable
+private fun SearchScreen(q:String,setQ:(String)->Unit,manifest:DatasetManifest?,collection:String,setCollection:(String)->Unit,grade:String,setGrade:(String)->Unit,results:List<SearchRecord>,setResults:(List<SearchRecord>)->Unit,repo:HadithRepository,onOpen:(Hadith)->Unit){
+ val scope=rememberCoroutineScope();var busy by remember{mutableStateOf(false)};var selected by remember{mutableStateOf<SearchRecord?>(null)}
+ Column{OutlinedTextField(q,setQ,Modifier.fillMaxWidth().padding(10.dp),label={Text("بحث عربي في المتن والإسناد والراوي والمرجع")},trailingIcon={Icon(Icons.Default.Search,null)})
+ Row(verticalAlignment=Alignment.CenterVertically){var cExpanded by remember{mutableStateOf(false)};Box{TextButton(onClick={cExpanded=true}){Text(if(collection=="all")"كل المصنفات" else manifest?.collections?.find{it.id==collection}?.name_ar?:"مصنف")};DropdownMenu(cExpanded,{cExpanded=false}){DropdownMenuItem(text={Text("كل المصنفات")},onClick={ {setCollection("all");cExpanded=false} });manifest?.collections?.forEach{c->DropdownMenuItem(text={Text(c.name_ar)},onClick={ {setCollection(c.id);cExpanded=false} })}}}
+ var gExpanded by remember{mutableStateOf(false)};Box{TextButton(onClick={gExpanded=true}){Text("الدرجة: "+grade)};DropdownMenu(gExpanded,{gExpanded=false}){listOf("all","صحيح","حسن","ضعيف").forEach{g->DropdownMenuItem(text={Text(g)},onClick={ {setGrade(g);gExpanded=false} })}}}
+ Button(enabled=q.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{val cs=if(collection=="all")manifest?.collections?:emptyList() else manifest?.collections?.filter{it.id==collection}?:emptyList();val all=cs.flatMap{repo.searchIndex(it.id).records};val term=arNorm(q);setResults(all.filter{r->arNorm(listOf(r.text_ar,r.matn_ar,r.isnad_ar,r.narrator,r.reference,r.book_name_ar,r.collection_name_ar).joinToString(" ")).contains(term)&&(grade=="all"||arNorm(r.grade_ar+" "+r.source_grade).contains(arNorm(grade)))}.take(500))}catch(e:Exception){setResults(emptyList())};busy=false}}){Text("بحث")}}
+ if(busy)LinearProgressIndicator()
+ LazyColumn{items(results){r->ListItem(headlineContent={Text(r.collection_name_ar+" • "+r.hadith_number)},supportingContent={Text(r.matn_ar.ifBlank{r.text_ar},maxLines=3)},modifier=Modifier.clickable{selected=r});HorizontalDivider()}}
+ }
+ selected?.let{r->AlertDialog(onDismissRequest={selected=null},title={Text(r.collection_name_ar+" • "+r.book_name_ar)},text={Text(r.matn_ar.ifBlank{r.text_ar})},confirmButton={TextButton(onClick={scope.launch{runCatching{val ci=repo.collection(r.collection_id);val b=ci.books.find{it.key==r.book_key};val h=b?.pages?.flatMap{repo.page(it)}?.find{it.id==r.id};if(h!=null)onOpen(h)};selected=null}}){Text("فتح الحديث")}},dismissButton={TextButton(onClick={selected=null}){Text("إغلاق")}})}
+}
+
+@Composable
+private fun AdhkarScreen(data:AdhkarData?,setData:(AdhkarData)->Unit,user:JSONObject,save:()->Unit){
+ val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var chapter by remember{mutableStateOf("")};var favOnly by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)}
+ LaunchedEffect(Unit){if(data==null){busy=true;runCatching{setData(Network.api.adhkar())};busy=false}}
+ Column{Text("حصن المسلم",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp));Text((data?.total?:268).toString()+" دعاء • "+(data?.chapters?:132)+" باباً",Modifier.padding(horizontal=12.dp));OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث في الأذكار")});Row{TextButton(onClick={favOnly=!favOnly}){Text(if(favOnly)"عرض الكل" else "المفضلة")};var expanded by remember{mutableStateOf(false)};Box{TextButton(onClick={expanded=true}){Text(if(chapter.isBlank())"كل الأبواب" else chapter)};DropdownMenu(expanded,{expanded=false}){DropdownMenuItem(text={Text("كل الأبواب")},onClick={ {chapter="";expanded=false} });data?.items?.map{it.chapter_number to it.chapter_name_ar}?.distinctBy{it.first}?.forEach{c->DropdownMenuItem(text={Text(c.second)},onClick={ {chapter=c.first;expanded=false} })}}}}
+ if(busy)LinearProgressIndicator()
+ val favs=user.array("duaFavs").let{a->(0 until a.length()).map{a.optString(it)}.toSet()}
+ LazyColumn{items((data?.items?:emptyList()).filter{(chapter.isBlank()||it.chapter_number==chapter)&&(!favOnly||favs.contains(it.id))&&arNorm(it.text_ar+" "+it.reference+" "+it.chapter_name_ar).contains(arNorm(q))}){d->Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(14.dp)){Text(d.chapter_name_ar,color=MaterialTheme.colorScheme.primary);Text(d.text_ar,style=MaterialTheme.typography.bodyLarge);if(d.transliteration.isNotBlank())Text(d.transliteration);if(d.translation.isNotBlank())Text(d.translation);Text(d.reference.ifBlank{d.hisn_reference});TextButton(onClick={val a=user.array("duaFavs");if(favs.contains(d.id)){val n=JSONArray();for(i in 0 until a.length())if(a.optString(i)!=d.id)n.put(a.opt(i));user.put("duaFavs",n)}else a.put(d.id);save()}){Text(if(favs.contains(d.id))"إزالة من المفضلة" else "إضافة للمفضلة")}}}}}
+ }
+}
+
+@Composable
+private fun NarratorsScreen(data:NarratorIndex?,setData:(NarratorIndex)->Unit,repo:HadithRepository,onOpen:(Hadith)->Unit){
+ val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
+ LaunchedEffect(Unit){if(data==null){busy=true;runCatching{setData(repo.narrators())};busy=false}}
+ Column{Text("فهرس الرواة",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp));OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث عن راوٍ")});if(busy)LinearProgressIndicator();LazyColumn{items((data?.items?:emptyList()).filter{arNorm(it.name).contains(arNorm(q))}.take(500)){n->ListItem(headlineContent={Text(n.name)},supportingContent={Text(n.count.toString()+" رواية • "+n.collections.size+" مصنفات")},modifier=Modifier.clickable{busy=true;scope.launch{runCatching{val cs=Network.api.manifest().collections.filter{n.collections.contains(it.id)};val all=cs.flatMap{repo.searchIndex(it.id).records};val r=all.firstOrNull{arNorm(it.narrator)==arNorm(n.name)};if(r!=null){val ci=repo.collection(r.collection_id);val b=ci.books.find{it.key==r.book_key};val h=b?.pages?.flatMap{repo.page(it)}?.find{it.id==r.id};if(h!=null)onOpen(h)}};busy=false}});HorizontalDivider()}}}
+}
+
+@Composable
+private fun SavedScreen(items:JSONArray,remove:(String,String)->Unit){
+ LazyColumn{item{Text("المحفوظات",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp))};items((0 until items.length()).mapNotNull{items.optJSONObject(it)}){o->ListItem(headlineContent={Text(o.text("collection_name_ar")+" • "+o.text("hadith_number"))},supportingContent={Text(o.text("text"),maxLines=4)},trailingContent={TextButton(onClick={remove("saved",o.text("id"))}){Text("حذف")}})}}
+}
+
+@Composable
+private fun DownloadsScreen(count:Int,repo:HadithRepository,refresh:()->Unit){
+ val scope=rememberCoroutineScope();var pages by remember{mutableStateOf<List<CachedPage>>(emptyList())}
+ LaunchedEffect(count){pages=runCatching{repo.cachedPages()}.getOrDefault(emptyList())}
+ Column{Text("التنزيلات والعمل دون اتصال",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp));Text(count.toString()+" صفحة محفوظة محلياً",Modifier.padding(12.dp));Text("نزّل الكتاب أو الباب من المكتبة. الصفحات المفتوحة تُخزّن محلياً وتُعرض عند انقطاع الشبكة.",Modifier.padding(12.dp));Row{TextButton(onClick=refresh){Text("تحديث الفهرس")};TextButton(onClick={scope.launch{repo.clearCache();pages=emptyList()}}){Text("حذف كل البيانات المنزّلة")}};LazyColumn{items(pages){p->ListItem(headlineContent={Text(p.path.substringAfterLast('/'))},supportingContent={Text(p.path)})}}}
+}
+
+@Composable
+private fun StudyScreen(user:JSONObject,save:()->Unit){
+ val days=user.optJSONObject("days")?:JSONObject();val review=user.optJSONObject("review")?:JSONObject();val total=(0 until days.length()).sumOf{days.optInt(days.names()?.optString(it)?:"")};val active=days.length();val todayCount=days.optInt(dateKey());var goalText by remember{mutableStateOf(user.optInt("goal",5).toString())}
+ val due=review.keys().asSequence().count{review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE<=System.currentTimeMillis()}
+ LazyColumn{item{Text("الإحصائيات والمراجعة",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp));Text("إجمالي قراءات الأحاديث: "+total,Modifier.padding(8.dp));Text("أيام النشاط: "+active,Modifier.padding(8.dp));Text("قراءات اليوم: "+todayCount,Modifier.padding(8.dp));Text("مراجعات مستحقة: "+due,Modifier.padding(8.dp));OutlinedTextField(goalText,{goalText=it},label={Text("الهدف اليومي")});Button(onClick={user.put("goal",goalText.toIntOrNull()?.coerceIn(1,100)?:5);save()}){Text("حفظ الهدف")};Text("نشاط آخر 7 أيام",style=MaterialTheme.typography.titleMedium,Modifier.padding(12.dp))};items((0..6).map{java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_MONTH,it-6)}.time}.map{SimpleDateFormat("yyyy-MM-dd",Locale.US).format(it)}){d->Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(d);Text(days.optInt(d).toString()+" قراءة")}};item{Text("المراجعات المستحقة",style=MaterialTheme.typography.titleMedium,Modifier.padding(12.dp))};items(review.keys().asSequence().toList().filter{review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE<=System.currentTimeMillis()}){id->val item=review.optJSONObject(id)?:JSONObject();var reveal by remember(id){mutableStateOf(false)};var answer by remember(id){mutableStateOf("")};Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){Text("مستوى الإتقان: "+item.optInt("level")+"/5");TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")};if(reveal)Text(item.text("text"));OutlinedTextField(answer,{answer=it},label={Text("اكتب ما تتذكره")});Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L).put("lastAnswer",answer);review.put(id,item);user.put("review",review);save()}){Text(label)}}}}}}
+}
+@Composable
+private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,dark:Boolean,setDark:(Boolean)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Row(verticalAlignment=Alignment.CenterVertically){Text("الوضع الداكن",Modifier.weight(1f));Switch(dark,setDark)};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
 }
