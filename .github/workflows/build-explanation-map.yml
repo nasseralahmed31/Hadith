@@ -1,4 +1,4 @@
-name: Build verified HadeethEnc map
+name: Build exact-match HadeethEnc map
 on:
   workflow_dispatch:
 permissions:
