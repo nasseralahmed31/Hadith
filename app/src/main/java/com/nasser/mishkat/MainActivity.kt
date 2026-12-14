@@ -309,6 +309,9 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
    val item=review.optJSONObject(id)?:JSONObject()
    var reveal by remember(id){mutableStateOf(false)}
    var answer by remember(id){mutableStateOf("")}
+   val originalParts=remember(id){item.text("text").split(Regex("[،؛.!؟\\n]+")).map{it.trim()}.filter{it.isNotBlank()}.ifEmpty{item.text("text").split(" ").filter{it.isNotBlank()}.chunked(8).map{it.joinToString(" ")}}}
+   var orderParts by remember(id){mutableStateOf(originalParts.reversed())}
+   var orderVisible by remember(id){mutableStateOf(false)}
    Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){
     Text("مستوى الإتقان: "+item.optInt("level")+"/5")
     TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")}
@@ -316,6 +319,9 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
     OutlinedTextField(answer,{answer=it},label={Text("اكتب ما تتذكره")},modifier=Modifier.fillMaxWidth())
     Row{TextButton(onClick={val expected=arNorm(item.text("text")).split(" ").filter{it.isNotBlank()};val given=arNorm(answer).split(" ").filter{it.isNotBlank()};val matched=expected.zip(given).count{it.first==it.second};item.put("lastScore",if(expected.isEmpty())0 else matched*100/expected.size);review.put(id,item);user.put("review",review);save()}){Text("تحقق")};Text("التطابق: "+item.optInt("lastScore")+"٪")}
     Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+if(daysDelay==7)2 else 1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L);review.put(id,item);user.put("review",review);save()}){Text(label)}}}
+    TextButton(onClick={orderVisible=!orderVisible;orderParts=originalParts.shuffled()}){Text(if(orderVisible)"إخفاء اختبار الترتيب" else "اختبار ترتيب أجزاء الحديث")}
+    if(orderVisible){orderParts.forEachIndexed{index,part->Row(verticalAlignment=Alignment.CenterVertically){Text(part,Modifier.weight(1f));TextButton(enabled=index>0,onClick={val copy=orderParts.toMutableList();val temp=copy[index-1];copy[index-1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↑")};TextButton(enabled=index<orderParts.lastIndex,onClick={val copy=orderParts.toMutableList();val temp=copy[index+1];copy[index+1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↓")}}};Text(if(orderParts==originalParts)"الترتيب صحيح" else "رتّب المقاطع ثم تحقق");TextButton(onClick={noticeOrderCheck(orderParts==originalParts)}){Text("تحقق من الترتيب")}}
+
    }}
   }
   item{Text("الملاحظات",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
@@ -339,6 +345,6 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  if(renameTarget.isNotBlank())AlertDialog(onDismissRequest={renameTarget=""},title={Text("إعادة تسمية المجموعة")},text={OutlinedTextField(renameValue,{renameValue=it})},confirmButton={TextButton(onClick={if(renameValue.isNotBlank()&&!groups.has(renameValue)){val next=JSONObject();groups.keys().forEach{k->next.put(if(k==renameTarget)renameValue else k,groups.opt(k))};user.put("groups",next);save()};renameTarget=""}){Text("حفظ")}},dismissButton={TextButton(onClick={renameTarget=""}){Text("إلغاء")}})
 }
 @Composable
-private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit,nightStart:String,setNightStart:(String)->Unit,nightEnd:String,setNightEnd:(String)->Unit){
+private fun noticeOrderCheck(correct:Boolean){}\n@Composable\nprivate fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit,nightStart:String,setNightStart:(String)->Unit,nightEnd:String,setNightEnd:(String)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Text("المظهر");Row{listOf("system" to "حسب الجهاز","scheduled" to "مجدول","light" to "فاتح","dark" to "داكن").forEach{(key,label)->TextButton(onClick={setThemeMode(key)}){Text((if(themeMode==key)"✓ " else "")+label)}}};if(themeMode=="scheduled"){OutlinedTextField(nightStart,setNightStart,label={Text("بداية الوضع الليلي HH:mm")});OutlinedTextField(nightEnd,setNightEnd,label={Text("نهاية الوضع الليلي HH:mm")})};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
 }
