@@ -80,7 +80,7 @@ def main():
   adhkar.append({"id":str(pick(d,"dua_number","id") or len(adhkar)+1),"chapter_number":cn,"chapter_name_ar":hisn_chapters.get(cn) or ("الباب "+cn),"dua_number":pick(d,"dua_number"),"reference":pick(d,"reference"),"text_ar":pick(d,"text_ar"),"transliteration":pick(d,"transliteration"),"translation":pick(d,"translation"),"context_en":pick(d,"context_en"),"hisn_reference":pick(d,"hisn_reference"),"url_source":pick(d,"url_source")})
  adhkar.sort(key=lambda x:(int(x["chapter_number"]) if str(x["chapter_number"]).isdigit() else 999999,int(x["dua_number"]) if str(x["dua_number"]).isdigit() else 999999))
  write(OUT/"adhkar.json",{"schema_version":1,"source":"Jaguar16/open-hadith-data@v1.1.0","license":"CC0-1.0","total":len(adhkar),"chapters":len(set(x["chapter_number"] for x in adhkar)),"items":adhkar})
- manifest["adhkar"]={"path":"adhkar.json","total":len(adhkar),"chapters":len(set(x["chapter_number"] for x in adhkar)),"size_bytes":(OUT/"adhkar.json").stat().st_size,"license":"CC0-1.0"}
+ manifest["adhkar"]={"path":"adhkar.json","total":len(adhkar),"chapters":len(set(x["chapter_number"] for x in adhkar)),"size_bytes":(OUT/"adhkar.json").stat().st_size,"sha256":hashlib.sha256((OUT/"adhkar.json").read_bytes()).hexdigest(),"license":"CC0-1.0"}
  manifest["collections"].sort(key=lambda x:x["name_ar"]);write(OUT/"manifest.json",manifest)
  print(f"Built {len(hs)} hadiths across {len(manifest['collections'])} collections")
 if __name__=="__main__":main()
