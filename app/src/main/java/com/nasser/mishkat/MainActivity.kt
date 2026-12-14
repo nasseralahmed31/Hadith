@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -82,7 +83,12 @@ private fun MishkatApp(repo:HadithRepository){
  var adhkarData by remember{mutableStateOf<AdhkarData?>(null)}
  var fontSize by remember{mutableFloatStateOf(prefs.getFloat("font",22f))}
  var lineSpace by remember{mutableFloatStateOf(prefs.getFloat("line",1.9f))}
- var dark by remember{mutableStateOf(prefs.getBoolean("dark",true))}
+ var themeMode by remember{mutableStateOf(prefs.getString("themeMode",if(prefs.getBoolean("dark",true))"dark" else "light")?:"dark")}
+ val nowMinute=java.time.LocalTime.now().toSecondOfDay()/60
+ val startMinute=runCatching{java.time.LocalTime.parse(prefs.getString("nightStart","19:00")).toSecondOfDay()/60}.getOrDefault(1140)
+ val endMinute=runCatching{java.time.LocalTime.parse(prefs.getString("nightEnd","06:00")).toSecondOfDay()/60}.getOrDefault(360)
+ val scheduledDark=if(startMinute>endMinute)nowMinute>=startMinute||nowMinute<endMinute else nowMinute in startMinute until endMinute
+ val effectiveDark=when(themeMode){"dark"->true;"light"->false;"system"->isSystemInDarkTheme();else->scheduledDark}
  var font by remember{mutableStateOf(prefs.getString("font","serif")?:"serif")}
  var cacheCount by remember{mutableIntStateOf(0)}
  var dialog by remember{mutableStateOf("")}
@@ -103,7 +109,7 @@ private fun MishkatApp(repo:HadithRepository){
  fun review(h:Hadith){val a=user.optJSONObject("review")?:JSONObject();val id=h.collection_id+":"+h.id;if(!a.has(id))a.put(id,JSONObject().put("text",h.matn_ar.ifBlank{h.text_ar}).put("level",0).put("due",System.currentTimeMillis()));user.put("review",a);saveUser();notice="أضيف إلى المراجعة"}
  fun download(paths:List<String>,hashes:List<String>,label:String){val p=JSONArray();paths.forEach{p.put(it)};val h=JSONArray();hashes.forEach{h.put(it)};val request=OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("pages" to p.toString(),"hashes" to h.toString())).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag("mishkat-download").build();WorkManager.getInstance(ctx).enqueueUniqueWork("mishkat-download-"+label.replace(Regex("[^A-Za-z0-9_-]"),"_"),ExistingWorkPolicy.KEEP,request);notice="بدأ التنزيل في الخلفية؛ سيستأنف بعد عودة الاتصال";}
  LaunchedEffect(Unit){refresh()}
- MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=androidx.compose.ui.graphics.Color(0xFFD4AD70),background=androidx.compose.ui.graphics.Color(0xFF101A17),surface=androidx.compose.ui.graphics.Color(0xFF1B2923))else lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF725329))){
+ MaterialTheme(colorScheme=if(effectiveDark)darkColorScheme(primary=androidx.compose.ui.graphics.Color(0xFFD4AD70),background=androidx.compose.ui.graphics.Color(0xFF101A17),surface=androidx.compose.ui.graphics.Color(0xFF1B2923))else lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF725329))){
  Scaffold(topBar={TopAppBar(title={Text(hadith?.let{"حديث "+it.hadith_number}?:book?.name_ar?:collection?.name_ar?:"مِشكاة",fontWeight=FontWeight.Bold)},navigationIcon={if(hadith!=null||book!=null||collection!=null)IconButton(onClick={when{hadith!=null->hadith=null;book!=null->{book=null;bookRows=emptyList()};else->collection=null}}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"رجوع")}})},bottomBar={NavigationBar{navTabs.forEach{t->NavigationBarItem(selected=tab==t,onClick={tab=t;hadith=null},icon={Icon(when(t){"المكتبة"->Icons.Default.Home;"البحث"->Icons.Default.Search;"الأذكار"->Icons.Default.Favorite;"الرواة"->Icons.Default.People;"المحفوظات"->Icons.Default.Bookmarks;"التنزيلات"->Icons.Default.CloudDownload;"الدراسة"->Icons.Default.School;else->Icons.Default.Settings},null)},label={Text(t)})}}}){padding->
  Column(Modifier.fillMaxSize().padding(padding)){
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -126,7 +132,7 @@ private fun MishkatApp(repo:HadithRepository){
  tab=="المحفوظات"->SavedScreen(entries("saved"),::removeEntry)
  tab=="التنزيلات"->DownloadsScreen(cacheCount,repo,::refresh)
  tab=="الدراسة"->StudyScreen(user,::saveUser)
- else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()},user,{backupText=it;export.launch("mishkat-backup.json")},{import.launch(arrayOf("application/json"))})
+ else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()},user,{backupText=it;export.launch("mishkat-backup.json")},{import.launch(arrayOf("application/json"))},themeMode,{themeMode=it;prefs.edit().putString("themeMode",it).apply()})
  }
  }
  }
@@ -294,6 +300,6 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  }
 }
 @Composable
-private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,dark:Boolean,setDark:(Boolean)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit){
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Row(verticalAlignment=Alignment.CenterVertically){Text("الوضع الداكن",Modifier.weight(1f));Switch(dark,setDark)};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
+private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,dark:Boolean,setDark:(Boolean)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Text("المظهر");Row{listOf("system" to "حسب الجهاز","scheduled" to "مجدول","light" to "فاتح","dark" to "داكن").forEach{(key,label)->TextButton(onClick={setThemeMode(key)}){Text((if(themeMode==key)"✓ " else "")+label)}}};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
 }
