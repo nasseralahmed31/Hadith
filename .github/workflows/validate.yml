@@ -33,6 +33,9 @@ jobs:
           assert len(adhkar["items"]) == adhkar["total"]
           assert manifest["adhkar"]["path"] == "adhkar.json"
           assert manifest["adhkar"]["license"] == "CC0-1.0"
+          import hashlib
+          adhkar_raw = (root / "adhkar.json").read_bytes()
+          assert hashlib.sha256(adhkar_raw).hexdigest() == manifest["adhkar"]["sha256"]
 
           import hashlib
           indexes = list((root / "collections").glob("*/search-index.json"))
@@ -52,6 +55,13 @@ jobs:
                       assert len(raw) == expected_size, rel
                       assert hashlib.sha256(raw).hexdigest() == expected_hash, rel
                       pages_checked += 1
+                  for chapter in book.get("chapters", []):
+                      assert len(chapter["pages"]) == len(chapter["page_sha256"]) == len(chapter["page_sizes"])
+                      for rel, expected_hash, expected_size in zip(chapter["pages"], chapter["page_sha256"], chapter["page_sizes"]):
+                          raw = (root / rel).read_bytes()
+                          assert len(raw) == expected_size, rel
+                          assert hashlib.sha256(raw).hexdigest() == expected_hash, rel
+                          pages_checked += 1
           print(f"Verified {total} indexed hadiths, {pages_checked} page checksums, across {len(indexes)} collections")
           PY
       - name: Check JavaScript syntax
