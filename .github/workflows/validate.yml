@@ -13,8 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npm run build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -68,6 +66,8 @@ jobs:
                           pages_checked += 1
           print(f"Verified {total} indexed hadiths, {pages_checked} page checksums, across {len(indexes)} collections")
           PY
+      - run: npm install
+      - run: npm run build
       - name: Check JavaScript syntax
         run: |
           node --check features.js
