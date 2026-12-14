@@ -287,7 +287,6 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  val days=user.optJSONObject("days")?:JSONObject()
  val review=user.optJSONObject("review")?:JSONObject()
  val goal=user.optInt("goal",5)
- val ctx=LocalContext.current
  var newGroup by remember{mutableStateOf("")}
  var renameTarget by remember{mutableStateOf("")}
  var renameValue by remember{mutableStateOf("")}
@@ -356,6 +355,16 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  if(renameTarget.isNotBlank())AlertDialog(onDismissRequest={renameTarget=""},title={Text("إعادة تسمية المجموعة")},text={OutlinedTextField(renameValue,{renameValue=it})},confirmButton={TextButton(onClick={if(renameValue.isNotBlank()&&!groups.has(renameValue)){val next=JSONObject();groups.keys().forEach{k->next.put(if(k==renameTarget)renameValue else k,groups.opt(k))};user.put("groups",next);save()};renameTarget=""}){Text("حفظ")}},dismissButton={TextButton(onClick={renameTarget=""}){Text("إلغاء")}})
 }
 @Composable
-private fun noticeOrderCheck(correct:Boolean){}\n@Composable\nprivate fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit,nightStart:String,setNightStart:(String)->Unit,nightEnd:String,setNightEnd:(String)->Unit){
+private fun sendReviewNotification(context:android.content.Context){
+ try{
+  val manager=context.getSystemService(NotificationManager::class.java)
+  if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel("mishkat_reviews","تذكير المراجعة",NotificationManager.IMPORTANCE_DEFAULT))
+  val builder=if(Build.VERSION.SDK_INT>=26)Notification.Builder(context,"mishkat_reviews") else Notification.Builder(context)
+  val notification=builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("مِشكاة — تذكير بالمراجعة").setContentText("لديك أحاديث مستحقة للمراجعة.").setAutoCancel(true).build()
+  manager.notify(7102,notification)
+ }catch(_:Exception){}
+}
+@Composable
+private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit,nightStart:String,setNightStart:(String)->Unit,nightEnd:String,setNightEnd:(String)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Text("المظهر");Row{listOf("system" to "حسب الجهاز","scheduled" to "مجدول","light" to "فاتح","dark" to "داكن").forEach{(key,label)->TextButton(onClick={setThemeMode(key)}){Text((if(themeMode==key)"✓ " else "")+label)}}};if(themeMode=="scheduled"){OutlinedTextField(nightStart,setNightStart,label={Text("بداية الوضع الليلي HH:mm")});OutlinedTextField(nightEnd,setNightEnd,label={Text("نهاية الوضع الليلي HH:mm")})};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
 }
