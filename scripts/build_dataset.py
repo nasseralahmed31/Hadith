@@ -19,7 +19,7 @@ def main():
  for b in bs:bmap.setdefault(str(pick(b,"collection_id","collection")),{})[str(pick(b,"book_number","number","id"))]=b
  chmap={}
  for c in chs:chmap.setdefault(str(pick(c,"collection_id","collection")) ,[]).append(c)
- fields=["id","hadith_id","collection_id","collection_key","book_number","book_key","hadith_number","reference","in_book_reference","text_ar","isnad_ar","matn_ar","closing_ar","narrator","source_grade","grade_ar","source_reference","url_source","has_variants"]
+ fields=["id","hadith_id","collection_id","collection_key","book_number","book_key","chapter_number","hadith_number","reference","in_book_reference","text_ar","isnad_ar","matn_ar","closing_ar","narrator","source_grade","grade_ar","source_reference","url_source","has_variants"]
  groups={}
  for h in hs:
   cid=str(pick(h,"collection_id"))
@@ -33,6 +33,24 @@ def main():
     rel=f"collections/{cid}/pages/{bk}/{start//SIZE+1:04d}.json";write(OUT/rel,items[start:start+SIZE]);raw=(OUT/rel).read_bytes();pages.append(rel);page_sizes.append(len(raw));page_hashes.append(hashlib.sha256(raw).hexdigest())
    books.append({"key":bk,"name_ar":bn,"hadith_count":len(items),"pages":pages,"page_sizes":page_sizes,"page_sha256":page_hashes,"size_bytes":sum(page_sizes)});total+=len(items)
   chapters=[{k:v for k,v in c.items() if k in ("id","book_number","chapter_number","name_ar","title_ar","name","title")} for c in chmap.get(cid,[])]
+  chapter_lookup={}
+  for chapter in chapters:
+   cb=str(pick(chapter,"book_number"));cn=str(pick(chapter,"chapter_number"))
+   if cb and cn:chapter_lookup[(cb,cn)]=pick(chapter,"name_ar","title_ar","name","title") or ("الباب "+cn)
+  for book in books:
+   bk=str(book["key"]);items=bgroups.get(bk,[]);chapter_groups={}
+   for item in items:
+    cn=str(pick(item,"chapter_number"))
+    if cn and (bk,cn) in chapter_lookup:chapter_groups.setdefault(cn,[]).append(item)
+   book_chapters=[]
+   for cn,chapter_items in sorted(chapter_groups.items(),key=lambda x:(not x[0].isdigit(),int(x[0]) if x[0].isdigit() else x[0])):
+    rels=[];sizes=[];hashes=[]
+    for offset in range(0,len(chapter_items),SIZE):
+     rel=f"collections/{cid}/chapters/{bk}/{cn}/{offset//SIZE+1:04d}.json"
+     write(OUT/rel,chapter_items[offset:offset+SIZE]);raw=(OUT/rel).read_bytes()
+     rels.append(rel);sizes.append(len(raw));hashes.append(hashlib.sha256(raw).hexdigest())
+    book_chapters.append({"key":cn,"name_ar":chapter_lookup[(bk,cn)],"hadith_count":len(chapter_items),"pages":rels,"page_sizes":sizes,"page_sha256":hashes,"size_bytes":sum(sizes)})
+   book["chapters"]=book_chapters
   write(OUT/"collections"/cid/"index.json",{"id":cid,"name_ar":cname,"hadith_count":total,"books":books,"chapters":chapters})
   search_records=[]
   for bk,items in bgroups.items():
