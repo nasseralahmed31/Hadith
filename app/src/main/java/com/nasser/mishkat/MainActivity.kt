@@ -27,6 +27,12 @@ import androidx.compose.ui.unit.sp
 import com.google.gson.Gson
 import com.nasser.mishkat.data.*
 import kotlinx.coroutines.launch
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -92,7 +98,7 @@ private fun MishkatApp(repo:HadithRepository){
  fun hJson(h:Hadith)=JSONObject().put("id",h.collection_id+":"+h.id).put("collection_id",h.collection_id).put("collection_name_ar",h.collection_name_ar).put("book_name_ar",h.book_name_ar).put("hadith_number",h.hadith_number).put("reference",h.reference).put("text",h.matn_ar.ifBlank{h.text_ar}).put("isnad",h.isnad_ar).put("narrator",h.narrator).put("grade",h.grade_ar.ifBlank{h.source_grade})
  fun hText(h:Hadith)=h.narrator+"\n"+h.isnad_ar+"\n"+h.matn_ar.ifBlank{h.text_ar}+"\nالدرجة: "+h.grade_ar.ifBlank{h.source_grade}+"\nالمرجع: "+h.reference
  fun review(h:Hadith){val a=user.optJSONObject("review")?:JSONObject();val id=h.collection_id+":"+h.id;if(!a.has(id))a.put(id,JSONObject().put("text",h.matn_ar.ifBlank{h.text_ar}).put("level",0).put("due",System.currentTimeMillis()));user.put("review",a);saveUser();notice="أضيف إلى المراجعة"}
- fun download(paths:List<String>,hashes:List<String>,label:String){scope.launch{busy=true;var completed=0;try{paths.forEachIndexed{i,p->repo.page(p,hashes.getOrNull(i)?:"",true);completed++;user.put("downloaded:"+label,completed);saveUser()};notice="اكتمل تنزيل "+completed+" صفحة"}catch(e:Exception){notice="توقف التنزيل بعد "+completed+" صفحة؛ اضغط التنزيل مجدداً للاستكمال"};busy=false;cacheCount=repo.cachedPageCount()}}
+ fun download(paths:List<String>,hashes:List<String>,label:String){val p=JSONArray();paths.forEach{p.put(it)};val h=JSONArray();hashes.forEach{h.put(it)};val request=OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("pages" to p.toString(),"hashes" to h.toString())).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag("mishkat-download").build();WorkManager.getInstance(ctx).enqueueUniqueWork("mishkat-download-"+label.replace(Regex("[^A-Za-z0-9_-]"),"_"),ExistingWorkPolicy.KEEP,request);notice="بدأ التنزيل في الخلفية؛ سيستأنف بعد عودة الاتصال";}
  LaunchedEffect(Unit){refresh()}
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=androidx.compose.ui.graphics.Color(0xFFD4AD70),background=androidx.compose.ui.graphics.Color(0xFF101A17),surface=androidx.compose.ui.graphics.Color(0xFF1B2923))else lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF725329))){
  Scaffold(topBar={TopAppBar(title={Text(hadith?.let{"حديث "+it.hadith_number}?:book?.name_ar?:collection?.name_ar?:"مِشكاة",fontWeight=FontWeight.Bold)},navigationIcon={if(hadith!=null||book!=null||collection!=null)IconButton(onClick={when{hadith!=null->hadith=null;book!=null->{book=null;bookRows=emptyList()};else->collection=null}}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"رجوع")}})},bottomBar={NavigationBar{navTabs.forEach{t->NavigationBarItem(selected=tab==t,onClick={tab=t;hadith=null},icon={Icon(when(t){"المكتبة"->Icons.Default.Home;"البحث"->Icons.Default.Search;"الأذكار"->Icons.Default.Favorite;"الرواة"->Icons.Default.People;"المحفوظات"->Icons.Default.Bookmarks;"التنزيلات"->Icons.Default.CloudDownload;"الدراسة"->Icons.Default.School;else->Icons.Default.Settings},null)},label={Text(t)})}}}){padding->
