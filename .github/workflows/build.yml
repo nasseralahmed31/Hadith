@@ -51,16 +51,29 @@ jobs:
       - name: Verify database is physically inside the APK
         run: |
           python - <<'PY'
-          import zipfile, pathlib
+          import zipfile, pathlib, json
           apk = pathlib.Path("android/app/build/outputs/apk/debug/app-debug.apk")
           assert apk.is_file(), "APK was not generated"
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
-              manifests = [n for n in names if n.endswith("/assets/public/data/manifest.json") or n.endswith("/assets/data/manifest.json")]
-              assert manifests, "Hadith manifest is not inside the APK"
+              manifests = [n for n in names if n.endswith("assets/public/data/manifest.json") or n.endswith("assets/data/manifest.json")]
+              if not manifests:
+                  candidates = [n for n in names if "manifest.json" in n or "/data/" in n]
+                  raise AssertionError("Hadith manifest missing from APK. Relevant APK entries: " + repr(candidates[:100]))
+              manifest_path = manifests[0]
+              manifest = json.loads(z.read(manifest_path))
+              assert manifest.get("total_hadiths", 0) >= 46000, manifest
+              data_prefix = manifest_path.rsplit("manifest.json", 1)[0]
+              data_files = [n for n in names if n.startswith(data_prefix) and not n.endswith("/")]
+              data_bytes = sum(z.getinfo(n).file_size for n in data_files)
+              assert len(data_files) > 10, f"Only {len(data_files)} data files embedded"
+              assert data_bytes > 1_000_000, f"Embedded dataset unexpectedly small: {data_bytes} bytes"
               print(f"APK size: {apk.stat().st_size:,} bytes")
-              print("Embedded data manifest:", manifests[0])
-              print("Embedded data entries:", sum("/assets/public/data/" in n or "/assets/data/" in n for n in names))
+              print("Embedded data manifest:", manifest_path)
+              print(f"Verified hadiths: {manifest['total_hadiths']}")
+              print(f"Collections: {len(manifest.get('collections', []))}")
+              print(f"Embedded data files: {len(data_files)}")
+              print(f"Uncompressed embedded data size: {data_bytes:,} bytes")
           PY
       - uses: actions/upload-artifact@v4
         with:
