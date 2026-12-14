@@ -312,6 +312,7 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
    val originalParts=remember(id){item.text("text").split(Regex("[،؛.!؟\\n]+")).map{it.trim()}.filter{it.isNotBlank()}.ifEmpty{item.text("text").split(" ").filter{it.isNotBlank()}.chunked(8).map{it.joinToString(" ")}}}
    var orderParts by remember(id){mutableStateOf(originalParts.reversed())}
    var orderVisible by remember(id){mutableStateOf(false)}
+   var orderCorrect by remember(id){mutableStateOf<Boolean?>(null)}
    Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){
     Text("مستوى الإتقان: "+item.optInt("level")+"/5")
     TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")}
@@ -320,7 +321,7 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
     Row{TextButton(onClick={val expected=arNorm(item.text("text")).split(" ").filter{it.isNotBlank()};val given=arNorm(answer).split(" ").filter{it.isNotBlank()};val matched=expected.zip(given).count{it.first==it.second};item.put("lastScore",if(expected.isEmpty())0 else matched*100/expected.size);review.put(id,item);user.put("review",review);save()}){Text("تحقق")};Text("التطابق: "+item.optInt("lastScore")+"٪")}
     Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+if(daysDelay==7)2 else 1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L);review.put(id,item);user.put("review",review);save()}){Text(label)}}}
     TextButton(onClick={orderVisible=!orderVisible;orderParts=originalParts.shuffled()}){Text(if(orderVisible)"إخفاء اختبار الترتيب" else "اختبار ترتيب أجزاء الحديث")}
-    if(orderVisible){orderParts.forEachIndexed{index,part->Row(verticalAlignment=Alignment.CenterVertically){Text(part,Modifier.weight(1f));TextButton(enabled=index>0,onClick={val copy=orderParts.toMutableList();val temp=copy[index-1];copy[index-1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↑")};TextButton(enabled=index<orderParts.lastIndex,onClick={val copy=orderParts.toMutableList();val temp=copy[index+1];copy[index+1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↓")}}};Text(if(orderParts==originalParts)"الترتيب صحيح" else "رتّب المقاطع ثم تحقق");TextButton(onClick={noticeOrderCheck(orderParts==originalParts)}){Text("تحقق من الترتيب")}}
+    if(orderVisible){orderParts.forEachIndexed{index,part->Row(verticalAlignment=Alignment.CenterVertically){Text(part,Modifier.weight(1f));TextButton(enabled=index>0,onClick={val copy=orderParts.toMutableList();val temp=copy[index-1];copy[index-1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↑")};TextButton(enabled=index<orderParts.lastIndex,onClick={val copy=orderParts.toMutableList();val temp=copy[index+1];copy[index+1]=copy[index];copy[index]=temp;orderParts=copy}){Text("↓")}}};orderCorrect?.let{Text(if(it)"أحسنت، الترتيب صحيح." else "الترتيب غير صحيح؛ حاول مرة أخرى.",color=if(it)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)};TextButton(onClick={orderCorrect=orderParts==originalParts}){Text("تحقق من الترتيب")}}
 
    }}
   }
