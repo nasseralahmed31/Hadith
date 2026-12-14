@@ -22,7 +22,7 @@
 <section class="hero"><div class="eyebrow">اقرأ، تدبّر، واحفظ</div><h2>من هدي النبوة<br>نورٌ يُستضاء به</h2><p>تصفّح الأحاديث عبر الإنترنت، ونزّل الكتب التي تحتاجها لتقرأها في أي وقت دون اتصال.</p><div class="stats"><div class="stat" id="countStat">جارٍ تحميل الفهرس…</div><div class="stat" id="offlineStat">المحفوظ دون اتصال: 0</div></div></section>
 <div class="searchwrap"><span class="searchicon">⌕</span><input id="search" class="search" placeholder="ابحث في جميع المصنفات: نص الحديث أو الراوي أو الرقم…" autocomplete="off" list="searchSuggestions"><datalist id="searchSuggestions"></datalist><div class="toolbar" style="margin-top:8px"><select id="searchCollection" class="pill"><option value="">جميع المصنفات</option></select><select id="searchGrade" class="pill"><option value="">كل الدرجات</option><option value="صحيح">صحيح</option><option value="حسن">حسن</option><option value="ضعيف">ضعيف</option><option value="غير محدد">غير محدد</option></select><span id="searchStatus" class="sub"></span></div><div class="toolbar"><button id="saveSearch" class="ghost">☆ حفظ البحث</button><button id="toggleSearchHistory" class="ghost">سجل البحث</button></div><div id="searchHistoryBox" class="panel hidden"></div></div>
 <section id="homeView"><div class="sectionhead"><h3>مجموعات الحديث</h3><span class="sub">المكتبة</span></div><div id="collections" class="grid"><div class="loader">يتم تحميل فهرس الكتب…</div></div><div class="notice">تنبيه علمي: البيانات من مشروع مفتوح يجمع نصوصاً حديثية، وليست بديلاً عن مراجعة الطبعات المحققة. قد لا تتوفر درجة الحديث أو بيانات الباب لبعض الروايات.</div></section>
-<section id="bookView" class="hidden"><div class="row"><button class="back" id="backHome">← جميع المصنفات</button><div class="toolbar"><button class="secondary" id="downloadBook">تنزيل الكتاب</button><button class="ghost hidden" id="pauseDownload">إيقاف مؤقت</button><button class="ghost hidden" id="resumeDownload">استئناف</button></div></div><div class="sectionhead"><div><h3 id="bookTitle">الكتاب</h3><div class="sub" id="bookSub"></div></div></div><div id="bookProgress" class="progress hidden"><span></span></div><div class="toolbar" id="bookFilters"></div><div class="toolbar" id="bulkDownloadControls" style="margin-top:8px"><button class="ghost" id="downloadSelectedBooks">تنزيل الكتب المحددة</button><button class="ghost" id="downloadCollection">تنزيل المصنف كاملاً</button></div><div id="hadithList" class="panel"><div class="loader">اختر كتاباً…</div></div><div class="row" style="margin-top:14px"><button class="ghost" id="prevPage">السابق</button><span class="sub" id="pageLabel"></span><button class="ghost" id="nextPage">التالي</button></div></section>
+<section id="bookView" class="hidden"><div class="row"><button class="back" id="backHome">← جميع المصنفات</button><div class="toolbar"><button class="secondary" id="downloadBook">تنزيل الكتاب</button><button class="ghost" id="downloadExplanations">تنزيل شروح الكتاب</button><button class="ghost hidden" id="pauseDownload">إيقاف مؤقت</button><button class="ghost hidden" id="resumeDownload">استئناف</button></div></div><div class="sectionhead"><div><h3 id="bookTitle">الكتاب</h3><div class="sub" id="bookSub"></div></div></div><div id="bookProgress" class="progress hidden"><span></span></div><div id="explanationDownloadStatus" class="sub hidden" style="margin-top:8px"></div><div class="toolbar" id="bookFilters"></div><div class="toolbar" id="bulkDownloadControls" style="margin-top:8px"><button class="ghost" id="downloadSelectedBooks">تنزيل الكتب المحددة</button><button class="ghost" id="downloadCollection">تنزيل المصنف كاملاً</button></div><div id="hadithList" class="panel"><div class="loader">اختر كتاباً…</div></div><div class="row" style="margin-top:14px"><button class="ghost" id="prevPage">السابق</button><span class="sub" id="pageLabel"></span><button class="ghost" id="nextPage">التالي</button></div></section>
 <section id="downloadsView" class="hidden"><div class="sectionhead"><h3>التنزيلات</h3><span class="sub">للقراءة دون اتصال</span></div><div id="downloads" class="panel"></div></section>
 <section id="savedView" class="hidden"><div class="sectionhead"><h3>المحفوظات</h3><span class="sub">على هذا الجهاز</span></div><div id="saved" class="panel"></div></section>
 </main><nav class="bottom"><button class="nav active" data-tab="home">الرئيسية</button><button class="nav" data-tab="downloads">التنزيلات</button><button class="nav" data-tab="saved">المحفوظات</button></nav><div id="toast" class="toast hidden"></div>
@@ -132,6 +132,50 @@ async function openExplanation(h){
  }catch(e){if(request===explanationRequest)$('explainContent').innerHTML='<div class="empty">تعذّر جلب الشرح حالياً. تحقق من الاتصال وحاول مجدداً.</div>'}
 }
 document.querySelectorAll('[data-explain-tab]').forEach(b=>b.onclick=()=>{activeExplanationTab=b.dataset.explainTab;document.querySelectorAll('[data-explain-tab]').forEach(x=>x.classList.toggle('active',x===b));if(activeExplanation)renderExplanationTab(activeExplanation,activeExplanationTab)});
+async function downloadBookExplanations(){
+ if(!currentBook||!currentCollection)return;
+ const button=$('downloadExplanations'),status=$('explanationDownloadStatus');
+ button.disabled=true;status.classList.remove('hidden');status.textContent='جارٍ فحص أحاديث الكتاب وخريطة الشروح…';
+ let ids=new Set(),done=0,existing=0,failed=0,unmatched=0;
+ try{
+  for(const page of (currentBook.pages||[])){
+   const rows=await fetchJSON(page);
+   for(const h of rows){const id=explanationId({...h,collection_id:h.collection_id||currentCollection.id});if(id)ids.add(id);else unmatched++}
+  }
+  const queue=[...ids];
+  if(!queue.length){status.textContent='لا توجد مطابقات دقيقة منشورة لشروح أحاديث هذا الكتاب حتى الآن.';return}
+  for(let i=0;i<queue.length;i+=3){
+   const batch=queue.slice(i,i+3);
+   await Promise.all(batch.map(async id=>{
+    const key='explanation:hadeethenc:'+id;
+    try{
+     const cached=await get('files',key);
+     if(cached?.data){existing++;return}
+     let data=null,lastError=null;
+     for(let attempt=0;attempt<3&&!data;attempt++){
+      try{
+       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+       let response;try{response=await fetch('https://hadeethenc.com/api/v1/hadeeths/one/?language=ar&id='+encodeURIComponent(id),{signal:controller.signal,headers:{Accept:'application/json'}})}finally{clearTimeout(timeout)}
+       if(!response.ok)throw Error('HTTP '+response.status);
+       const value=await response.json();
+       if(!value||String(value.id)!==String(id)||typeof value.explanation!=='string')throw Error('Invalid HadeethEnc response');
+       if(!Array.isArray(value.words_meanings))value.words_meanings=[];
+       if(!Array.isArray(value.hints))value.hints=[];
+       data=value;
+      }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)))}
+     }
+     if(!data)throw lastError||Error('Fetch failed');
+     await store('files','readwrite',st=>st.put({key,data,at:Date.now()}));done++;
+    }catch(error){failed++}
+   }));
+   status.textContent='تنزيل الشروح: '+(done+existing+failed)+' / '+queue.length+' · جديد: '+done+' · محفوظ سابقاً: '+existing+' · تعذّر: '+failed;
+  }
+  status.textContent='اكتمل فحص الكتاب: حُمّل '+done+' شرحاً، موجود مسبقاً '+existing+'، تعذّر '+failed+'، بلا مطابقة دقيقة '+unmatched+'.';
+  toast('اكتمل تنزيل شروح الكتاب');
+ }catch(error){status.textContent='توقف تنزيل الشروح: '+String(error.message||error);toast('تعذّر إكمال تنزيل الشروح')}
+ finally{button.disabled=false}
+}
+$('downloadExplanations').onclick=downloadBookExplanations;
 function closeExplanation(){explanationRequest++;activeExplanation=null;$('explainModal').classList.add('hidden')}
 $('closeExplain').onclick=closeExplanation;$('explainModal').addEventListener('click',e=>{if(e.target===$('explainModal'))closeExplanation()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeExplanation()});
 
