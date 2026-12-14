@@ -34,6 +34,13 @@ def main():
    books.append({"key":bk,"name_ar":bn,"hadith_count":len(items),"pages":pages});total+=len(items)
   chapters=[{k:v for k,v in c.items() if k in ("id","book_number","chapter_number","name_ar","title_ar","name","title")} for c in chmap.get(cid,[])]
   write(OUT/"collections"/cid/"index.json",{"id":cid,"name_ar":cname,"hadith_count":total,"books":books,"chapters":chapters})
+  search_records=[]
+  for bk,items in bgroups.items():
+   bm=bmap.get(cid,{}).get(bk,{})
+   book_name=pick(bm,"name_ar","title_ar","name","title") or ("أحاديث غير مصنفة في كتاب" if bk=="__unassigned" else "الكتاب "+bk)
+   for offset,item in enumerate(items):
+    search_records.append({"id":str(pick(item,"id","hadith_id")),"hadith_number":pick(item,"hadith_number"),"reference":pick(item,"reference","in_book_reference"),"text_ar":pick(item,"text_ar","matn_ar"),"matn_ar":pick(item,"matn_ar"),"isnad_ar":pick(item,"isnad_ar"),"narrator":pick(item,"narrator"),"grade_ar":pick(item,"grade_ar","source_grade"),"source_grade":pick(item,"source_grade"),"source_reference":pick(item,"source_reference"),"book_key":bk,"book_name_ar":book_name,"collection_id":cid,"collection_name_ar":cname})
+  write(OUT/"collections"/cid/"search-index.json",{"schema_version":1,"collection_id":cid,"collection_name_ar":cname,"total":len(search_records),"records":search_records})
   manifest["collections"].append({"id":cid,"name_ar":cname,"hadith_count":total,"book_count":len(books)})
  manifest["collections"].sort(key=lambda x:x["name_ar"]);write(OUT/"manifest.json",manifest)
  print(f"Built {len(hs)} hadiths across {len(manifest['collections'])} collections")
