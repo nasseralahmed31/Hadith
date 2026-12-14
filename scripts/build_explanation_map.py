@@ -5,6 +5,7 @@ Only unique normalized Arabic text matches are published. No fuzzy matching and
 no explanation text is copied; the app retrieves details from HadeethEnc itself.
 """
 import concurrent.futures
+import datetime
 import html
 import json
 import pathlib
@@ -117,14 +118,18 @@ def main():
             except Exception as exc:
                 failed.append({"id": hid, "error": str(exc)[:180]})
     matches = {}
+    matched_by_collection = {}
     for key, found in exact_matches.items():
         if len(found) == 1:
             matches[key] = {"id": next(iter(found)), "match": "exact", "verified": True}
+            collection_id = key.split(":", 1)[0]
+            matched_by_collection[collection_id] = matched_by_collection.get(collection_id, 0) + 1
         else:
             ambiguous += 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1,
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "source": "HadeethEnc API v1",
         "matching_method": "exact Arabic text after removing diacritics, tatweel, punctuation and whitespace",
         "matches": matches,
@@ -132,6 +137,7 @@ def main():
             "source_records_checked": len({key for key, _ in source}),
             "hadeethenc_ids_checked": len(ids),
             "unique_exact_matches": len(matches),
+            "matched_by_collection": matched_by_collection,
             "ambiguous_source_records": ambiguous,
             "api_failures": len(failed)
         }
@@ -143,7 +149,8 @@ def main():
     )
     print(json.dumps(payload["stats"], ensure_ascii=False))
     if failed:
-        print(f"WARNING: {len(failed)} HadeethEnc details failed; rerun the mapping workflow.", file=sys.stderr)
+        print(f"ERROR: {len(failed)} HadeethEnc detail requests failed; refusing to publish a partial map. Rerun the workflow.", file=sys.stderr)
+        raise SystemExit(2)
 
 if __name__ == "__main__":
     main()
