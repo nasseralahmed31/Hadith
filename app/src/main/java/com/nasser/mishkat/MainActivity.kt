@@ -301,6 +301,7 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  LaunchedEffect(dueIds.size,user.optBoolean("reminderEnabled",false)){if(dueIds.isNotEmpty()&&user.optBoolean("reminderEnabled",false)&& (Build.VERSION.SDK_INT<33||ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED))sendReviewNotification(ctx)}
  LazyColumn{
   item{
+   Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically){Text("تذكير بالمراجعات المستحقة",Modifier.weight(1f));Switch(checked=user.optBoolean("reminderEnabled",false),onCheckedChange={enabled->user.put("reminderEnabled",enabled);save();if(enabled){if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) else sendReviewNotification(ctx)}})}
    Text("إحصائيات القراءة والدراسة",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
    Text("إجمالي قراءات الأحاديث: "+total,Modifier.padding(8.dp))
    Text("أيام النشاط: "+active+" • السلسلة الحالية: "+streak+" يوم • قراءات اليوم: "+days.optInt(dateKey()),Modifier.padding(8.dp));Text("آخر 30 يوماً: "+last30+" قراءة • المتوسط اليومي: "+String.format(Locale.US,"%.1f",last30/30.0),Modifier.padding(8.dp))
