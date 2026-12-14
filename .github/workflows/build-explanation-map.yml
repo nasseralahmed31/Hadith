@@ -1,0 +1,49 @@
+name: Build HadeethEnc explanation map
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/hadeethenc-linking
+    paths:
+      - 'scripts/build_dataset.py'
+      - 'scripts/build_explanation_map.py'
+      - '.github/workflows/build-explanation-map.yml'
+permissions:
+  contents: write
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/hadeethenc-linking
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install matching engine
+        run: python -m pip install --disable-pip-version-check rapidfuzz==3.14.3
+      - name: Build source dataset
+        run: python scripts/build_dataset.py
+      - name: Match HadeethEnc with high-confidence fuzzy matching
+        run: python scripts/build_explanation_map.py
+      - name: Verify generated explanation files
+        run: |
+          test -s public/data/explanations/hadeethenc-map.json
+          test -s public/data/explanations/hadeethenc-map-report.json
+          python - <<'PY'
+          import json
+          p=json.load(open("public/data/explanations/hadeethenc-map.json",encoding="utf-8"))
+          assert p.get("schema_version") == 2
+          assert p.get("stats",{}).get("api_failures") == 0
+          assert p.get("stats",{}).get("unique_matches",0) >= p.get("stats",{}).get("normalized_exact_matches",0)
+          print("Verified", p["stats"])
+          PY
+      - name: Publish mapped data
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: \${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./public/data
+          destination_dir: data
+          keep_files: false
