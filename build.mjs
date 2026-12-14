@@ -1,1 +1,0 @@
-import fs from 'node:fs';import path from 'node:path';const out=path.join(process.cwd(),'www');fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});for(const n of ['index.html','manifest.webmanifest','sw.js','icon.svg'])fs.copyFileSync(n,path.join(out,n));console.log('Web app prepared in ./www');
