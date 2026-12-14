@@ -98,7 +98,7 @@ private fun MishkatApp(repo:HadithRepository){
  var targetHadith by remember{mutableStateOf<Hadith?>(null)}
  var backupText by remember{mutableStateOf("")}
  val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri:Uri?->if(uri!=null){ctx.contentResolver.openOutputStream(uri)?.use{it.write(backupText.toByteArray())};notice="تم تصدير النسخة الاحتياطية"}}
- val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)runCatching{ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()}.onSuccess{raw->scope.launch{runCatching{val root=JSONObject(raw);user=root.optJSONObject("user")?:root;saveUser();val arr=root.optJSONArray("offlinePages")?:JSONArray();val restored=(0 until arr.length()).mapNotNull{i->arr.optJSONObject(i)?.let{o->CachedPage(o.text("path"),o.text("json"),o.text("sha256"),o.optLong("savedAt",System.currentTimeMillis()))}};repo.restorePages(restored);cacheCount=repo.cachedPageCount();notice="تمت استعادة البيانات و"+restored.size+" صفحة دون اتصال"}.onFailure{error="ملف النسخة الاحتياطية غير صالح"}}}}
+ val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)runCatching{ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()}.onSuccess{raw->scope.launch{runCatching{val root=JSONObject(raw);user=root.optJSONObject("user")?:root.optJSONObject("data")?:root;if(root.has("saved"))user.put("saved",root.optJSONArray("saved"));saveUser();val arr=root.optJSONArray("offlinePages")?:JSONArray();val restored=(0 until arr.length()).mapNotNull{i->arr.optJSONObject(i)?.let{o->CachedPage(o.text("path"),o.text("json"),o.text("sha256"),o.optLong("savedAt",System.currentTimeMillis()))}};repo.restorePages(restored);cacheCount=repo.cachedPageCount();notice="تمت استعادة البيانات و"+restored.size+" صفحة دون اتصال"}.onFailure{error="ملف النسخة الاحتياطية غير صالح"}}}}
  fun refresh(){scope.launch{busy=true;error="";try{manifest=repo.manifest();cacheCount=repo.cachedPageCount()}catch(e:Exception){error="تعذر تحميل فهرس الأحاديث: "+(e.message?:"تحقق من الاتصال")};busy=false}}
  fun openCollection(id:String){scope.launch{busy=true;error="";try{collection=repo.collection(id);book=null;hadith=null;tab="المكتبة";val first=collection!!.books.firstOrNull();if(first!=null)openBook(first)}catch(e:Exception){error=e.message?:"تعذر فتح المصنف"};busy=false}}
  fun loadPage(index:Int){if(index !in currentPages.indices)return;pageIndex=index;scope.launch{busy=true;error="";try{val b=book!!;bookRows=repo.page(currentPages[index],currentHashes.getOrNull(index)?:"").map{it.copy(collection_id=collection?.id?:"",collection_name_ar=collection?.name_ar?:"",book_key=b.key,book_name_ar=b.name_ar)}}catch(e:Exception){error=e.message?:"تعذر تحميل الصفحة"};busy=false;cacheCount=repo.cachedPageCount()}}
@@ -231,11 +231,35 @@ private fun AdhkarScreen(data:AdhkarData?,setData:(AdhkarData)->Unit,user:JSONOb
 }
 @Composable
 private fun NarratorsScreen(data:NarratorIndex?,setData:(NarratorIndex)->Unit,repo:HadithRepository,onOpen:(Hadith)->Unit){
- val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
+ val scope=rememberCoroutineScope()
+ var q by remember{mutableStateOf("")}
+ var busy by remember{mutableStateOf(false)}
+ var selectedName by remember{mutableStateOf("")}
+ var matches by remember{mutableStateOf<List<SearchRecord>>(emptyList())}
  LaunchedEffect(Unit){if(data==null){busy=true;runCatching{setData(repo.narrators())};busy=false}}
- Column{Text("فهرس الرواة",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp));OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث عن راوٍ")});if(busy)LinearProgressIndicator();LazyColumn{items((data?.items?:emptyList()).filter{arNorm(it.name).contains(arNorm(q))}.take(500)){n->ListItem(headlineContent={Text(n.name)},supportingContent={Text(n.count.toString()+" رواية • "+n.collections.size+" مصنفات")},modifier=Modifier.clickable{busy=true;scope.launch{runCatching{val cs=Network.api.manifest().collections.filter{n.collections.contains(it.id)};val all=cs.flatMap{repo.searchIndex(it.id).records};val r=all.firstOrNull{arNorm(it.narrator)==arNorm(n.name)};if(r!=null){val ci=repo.collection(r.collection_id);val b=ci.books.find{it.key==r.book_key};val h=b?.pages?.flatMap{repo.page(it)}?.find{it.id==r.id};if(h!=null)onOpen(h)}};busy=false}});HorizontalDivider()}}}
+ Column{
+  Text(if(selectedName.isBlank())"فهرس الرواة" else "روايات "+selectedName,style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp))
+  if(selectedName.isBlank()){
+   OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث عن راوٍ")})
+   if(busy)LinearProgressIndicator()
+   LazyColumn{items((data?.items?:emptyList()).filter{arNorm(it.name).contains(arNorm(q))}.take(500)){n->
+    ListItem(headlineContent={Text(n.name)},supportingContent={Text(n.count.toString()+" رواية • "+n.collections.size+" مصنفات")},modifier=Modifier.clickable{
+     selectedName=n.name;busy=true
+     scope.launch{runCatching{val cs=Network.api.manifest().collections.filter{n.collections.contains(it.id)};matches=cs.flatMap{repo.searchIndex(it.id).records}.filter{arNorm(it.narrator)==arNorm(n.name)}};busy=false}
+    });HorizontalDivider()
+   }}
+  }else{
+   TextButton(onClick={selectedName="";matches=emptyList()}){Text("العودة إلى الرواة")}
+   Text(matches.size.toString()+" رواية مطابقة")
+   if(busy)LinearProgressIndicator()
+   LazyColumn{items(matches){r->
+    ListItem(headlineContent={Text(r.collection_name_ar+" • "+r.book_name_ar+" • "+r.hadith_number)},supportingContent={Text(r.matn_ar.ifBlank{r.text_ar},maxLines=3)},modifier=Modifier.clickable{
+     scope.launch{busy=true;runCatching{val ci=repo.collection(r.collection_id);val b=ci.books.find{it.key==r.book_key};val h=b?.pages?.flatMap{repo.page(it)}?.find{it.id==r.id}?.copy(collection_id=ci.id,collection_name_ar=ci.name_ar,book_key=b.key,book_name_ar=b.name_ar);if(h!=null)onOpen(h)};busy=false}
+    });HorizontalDivider()
+   }}
+  }
+ }
 }
-
 @Composable
 private fun SavedScreen(items:JSONArray,remove:(String,String)->Unit){
  LazyColumn{item{Text("المحفوظات",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp))};items((0 until items.length()).mapNotNull{items.optJSONObject(it)}){o->ListItem(headlineContent={Text(o.text("collection_name_ar")+" • "+o.text("hadith_number"))},supportingContent={Text(o.text("text"),maxLines=4)},trailingContent={TextButton(onClick={remove("saved",o.text("id"))}){Text("حذف")}})}}
