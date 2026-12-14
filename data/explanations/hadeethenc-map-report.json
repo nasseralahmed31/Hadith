@@ -1,0 +1,18 @@
+{
+  "stats": {
+    "source_records_checked": 46845,
+    "hadeethenc_ids_checked": 3574,
+    "unique_exact_matches": 11,
+    "matched_by_collection": {
+      "qudsi40": 1,
+      "mishkat": 2,
+      "muslim": 4,
+      "bukhari": 2,
+      "riyadussalihin": 1,
+      "ibnmajah": 1
+    },
+    "ambiguous_source_records": 0,
+    "api_failures": 0
+  },
+  "failures": []
+}
