@@ -21,9 +21,20 @@ def main():
  for c in chs:chmap.setdefault(str(pick(c,"collection_id","collection")) ,[]).append(c)
  fields=["id","hadith_id","collection_id","collection_key","book_number","book_key","chapter_number","hadith_number","reference","in_book_reference","text_ar","isnad_ar","matn_ar","closing_ar","narrator","source_grade","grade_ar","source_reference","url_source","has_variants"]
  groups={}
+ seen_ids={}
  for h in hs:
   cid=str(pick(h,"collection_id"))
-  if cid:groups.setdefault(cid,{}).setdefault(str(pick(h,"book_number","book_key") or "__unassigned"),[]).append({k:h.get(k,"") for k in fields if k in h})
+  if cid:
+   bk=str(pick(h,"book_number","book_key") or "__unassigned")
+   bucket=groups.setdefault(cid,{}).setdefault(bk,[])
+   record={k:h.get(k,"") for k in fields if k in h}
+   source_id=pick(h,"id","hadith_id")
+   if not source_id:
+    source_id=":".join(x for x in (bk,str(pick(h,"hadith_number")),str(pick(h,"reference","in_book_reference"))) if x)
+   if not source_id:source_id=str(len(bucket)+1)
+   identity=(cid,bk,str(source_id));seen_ids[identity]=seen_ids.get(identity,0)+1
+   record["id"]=str(source_id)+(("#"+str(seen_ids[identity])) if seen_ids[identity]>1 else "")
+   bucket.append(record)
  manifest={"schema_version":1,"source":"Jaguar16/open-hadith-data","source_release":"v1.1.0","generated_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"total_hadiths":len(hs),"collections":[]}
  for cid,bgroups in groups.items():
   cm=cmap.get(cid,{});cname=pick(cm,"name_ar","title_ar","name","title") or "المصنف "+cid;books=[];total=0
