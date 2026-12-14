@@ -112,6 +112,7 @@ private fun MishkatApp(repo:HadithRepository){
  when{
  hadith!=null->HadithDetail(hadith!!,fontSize,lineSpace,font,
   onSave={addEntry("saved",hJson(it));notice="أُضيف إلى المحفوظات"},
+  onCompare={compare(it)},
   onReview={review(it)},
   onNote={targetHadith=it;dialog="note";dialogText=""},
   onHighlight={targetHadith=it;dialog="highlight";dialogText=""},
