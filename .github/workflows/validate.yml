@@ -37,6 +37,8 @@ jobs:
           assert narrators["total"] > 0
           assert len(narrators["items"]) == narrators["total"]
           assert manifest["narrators"]["path"] == "narrators.json"
+          narrator_raw = (root / "narrators.json").read_bytes()
+          assert hashlib.sha256(narrator_raw).hexdigest() == manifest["narrators"]["sha256"]
           import hashlib
           adhkar_raw = (root / "adhkar.json").read_bytes()
           assert hashlib.sha256(adhkar_raw).hexdigest() == manifest["adhkar"]["sha256"]
