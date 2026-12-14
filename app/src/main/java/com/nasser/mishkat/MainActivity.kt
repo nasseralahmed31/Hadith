@@ -105,6 +105,7 @@ private fun MishkatApp(repo:HadithRepository){
  fun openBook(b:BookIndex){book=b;hadith=null;currentPages=b.pages;currentHashes=b.page_sha256;pageIndex=0;bookRows=emptyList();loadPage(0)}
  fun markRead(h:Hadith){val key=h.collection_id+":"+h.id;val a=entries("readIds");if((0 until a.length()).none{a.optString(it)==key}){a.put(key);user.put("readIds",a);val days=user.optJSONObject("days")?:JSONObject();days.put(dateKey(),days.optInt(dateKey())+1);user.put("days",days);saveUser()}}
  fun openHadith(h:Hadith){hadith=h;markRead(h)}
+ fun moveHadith(direction:Int){val current=hadith?:return;val index=bookRows.indexOfFirst{it.id==current.id};if(index>=0){val local=bookRows.getOrNull(index+direction);if(local!=null){openHadith(local);return};val nextPage=pageIndex+direction;if(nextPage in currentPages.indices){scope.launch{busy=true;try{val b=book!!;val loaded=repo.page(currentPages[nextPage],currentHashes.getOrNull(nextPage)?:"").map{it.copy(collection_id=collection?.id?:"",collection_name_ar=collection?.name_ar?:"",book_key=b.key,book_name_ar=b.name_ar)};bookRows=loaded;pageIndex=nextPage;loaded.getOrNull(if(direction>0)0 else loaded.lastIndex)?.let{openHadith(it)}}catch(e:Exception){error=e.message?:"تعذر الانتقال"};busy=false}}}}
  fun hJson(h:Hadith)=JSONObject().put("id",h.collection_id+":"+h.id).put("collection_id",h.collection_id).put("collection_name_ar",h.collection_name_ar).put("book_name_ar",h.book_name_ar).put("hadith_number",h.hadith_number).put("reference",h.reference).put("text",h.matn_ar.ifBlank{h.text_ar}).put("isnad",h.isnad_ar).put("narrator",h.narrator).put("grade",h.grade_ar.ifBlank{h.source_grade})
  fun hText(h:Hadith)=h.narrator+"\n"+h.isnad_ar+"\n"+h.matn_ar.ifBlank{h.text_ar}+"\nالدرجة: "+h.grade_ar.ifBlank{h.source_grade}+"\nالمرجع: "+h.reference
  fun compare(h:Hadith){scope.launch{busy=true;try{val all=(manifest?.collections?:emptyList()).flatMap{repo.searchIndex(it.id).records};val narrator=arNorm(h.narrator);val number=h.hadith_number;val words=arNorm(h.matn_ar.ifBlank{h.text_ar}).split(" ").filter{it.length>3};compareResults=all.filter{r->!(r.collection_id==h.collection_id&&r.id==h.id)&&((narrator.isNotBlank()&&arNorm(r.narrator)==narrator&&r.hadith_number==number)||(narrator.isNotBlank()&&arNorm(r.narrator)==narrator&&r.has_variants.equals("true",true))||(narrator.isNotBlank()&&arNorm(r.narrator)==narrator&&words.isNotEmpty()&&words.count{arNorm(r.matn_ar.ifBlank{r.text_ar}).contains(it)}.toDouble()/words.size>=0.65))}.take(40);compareOpen=true}catch(e:Exception){notice="تعذرت مقارنة الروايات"};busy=false}}
@@ -120,6 +121,8 @@ private fun MishkatApp(repo:HadithRepository){
  when{
  hadith!=null->HadithDetail(hadith!!,fontSize,lineSpace,font,
   onSave={addEntry("saved",hJson(it));notice="أُضيف إلى المحفوظات"},
+  onCopy={val cm=ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;cm.setPrimaryClip(android.content.ClipData.newPlainText("حديث",hText(it)));notice="تم نسخ الحديث"},
+  onPrevious={moveHadith(-1)},onNext={moveHadith(1)},
   onCompare={compare(it)},
   onReview={review(it)},
   onNote={targetHadith=it;dialog="note";dialogText=""},
@@ -159,13 +162,13 @@ private fun LibraryScreen(manifest:DatasetManifest?,collection:CollectionIndex?,
  }
 }
 @Composable private fun HadithRow(h:Hadith,onClick:()->Unit){ListItem(headlineContent={Text("حديث "+h.hadith_number.ifBlank{h.id})},supportingContent={Text(h.matn_ar.ifBlank{h.text_ar},maxLines=3)},modifier=Modifier.clickable(onClick));HorizontalDivider()}
-@Composable private fun HadithDetail(h:Hadith,font:Float,line:Float,family:String,onSave:(Hadith)->Unit,onCompare:(Hadith)->Unit,onReview:(Hadith)->Unit,onNote:(Hadith)->Unit,onHighlight:(Hadith)->Unit,onTag:(Hadith)->Unit,onGroup:(Hadith)->Unit,onShare:(Hadith)->Unit){
+@Composable private fun HadithDetail(h:Hadith,font:Float,line:Float,family:String,onSave:(Hadith)->Unit,onCopy:(Hadith)->Unit,onPrevious:()->Unit,onNext:()->Unit,onCompare:(Hadith)->Unit,onReview:(Hadith)->Unit,onNote:(Hadith)->Unit,onHighlight:(Hadith)->Unit,onTag:(Hadith)->Unit,onGroup:(Hadith)->Unit,onShare:(Hadith)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)){
  Text(h.collection_name_ar+" • "+h.book_name_ar,color=MaterialTheme.colorScheme.primary);Text(h.narrator.ifBlank{"الراوي غير متوفر"},style=MaterialTheme.typography.titleMedium)
  if(h.isnad_ar.isNotBlank())Text(h.isnad_ar,Modifier.padding(vertical=12.dp))
  Text(h.matn_ar.ifBlank{h.text_ar},style=MaterialTheme.typography.bodyLarge.copy(fontSize=font.sp,lineHeight=(font*line).sp,fontFamily=if(family=="sans")androidx.compose.ui.text.font.FontFamily.SansSerif else androidx.compose.ui.text.font.FontFamily.Serif))
  Text("الدرجة: "+h.grade_ar.ifBlank{h.source_grade.ifBlank{"غير متوفرة في المصدر"}},Modifier.padding(top=14.dp));Text("المرجع: "+h.reference.ifBlank{h.source_reference.ifBlank{"غير متوفر"}})
- Row{TextButton(onClick={onSave(h)}){Text("حفظ")};TextButton(onClick={onCompare(h)}){Text("مقارنة الروايات")};TextButton(onClick={onReview(h)}){Text("مراجعة")};TextButton(onClick={onShare(h)}){Text("مشاركة")}}
+ Row{TextButton(onClick={onPrevious}){Text("السابق")};TextButton(onClick={onNext}){Text("التالي")}};Row{TextButton(onClick={onSave(h)}){Text("حفظ")};TextButton(onClick={onCopy(h)}){Text("نسخ")};TextButton(onClick={onCompare(h)}){Text("مقارنة الروايات")};TextButton(onClick={onReview(h)}){Text("مراجعة")};TextButton(onClick={onShare(h)}){Text("مشاركة")}}
  Row{TextButton(onClick={onNote(h)}){Text("ملاحظة")};TextButton(onClick={onHighlight(h)}){Text("تظليل")};TextButton(onClick={onTag(h)}){Text("وسم")};TextButton(onClick={onGroup(h)}){Text("مجموعة")}}
  }
 }
