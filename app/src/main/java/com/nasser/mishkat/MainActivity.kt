@@ -287,13 +287,15 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  var goalText by remember{mutableStateOf(goal.toString())}
  val total=(0 until days.length()).sumOf{days.optInt(days.names()?.optString(it)?:"")}
  val active=days.length()
+ val calendar=java.util.Calendar.getInstance();if(days.optInt(dateKey())==0)calendar.add(java.util.Calendar.DAY_OF_MONTH,-1);var streak=0;var streakContinue=true;while(streakContinue&&streak<400){val key=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(calendar.time);if(days.optInt(key)>0){streak++;calendar.add(java.util.Calendar.DAY_OF_MONTH,-1)}else streakContinue=false}
+ val last30=(0..29).sumOf{i->val c=java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_MONTH,-i)};days.optInt(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time))}
  val dueIds=review.keys().asSequence().toList().filter{(review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE)<=System.currentTimeMillis()}
  val groups=user.optJSONObject("groups")?:JSONObject()
  LazyColumn{
   item{
    Text("إحصائيات القراءة والدراسة",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
    Text("إجمالي قراءات الأحاديث: "+total,Modifier.padding(8.dp))
-   Text("أيام النشاط: "+active+" • قراءات اليوم: "+days.optInt(dateKey()),Modifier.padding(8.dp))
+   Text("أيام النشاط: "+active+" • السلسلة الحالية: "+streak+" يوم • قراءات اليوم: "+days.optInt(dateKey()),Modifier.padding(8.dp));Text("آخر 30 يوماً: "+last30+" قراءة • المتوسط اليومي: "+String.format(Locale.US,"%.1f",last30/30.0),Modifier.padding(8.dp))
    Text("مراجعات مستحقة: "+dueIds.size+" • محفوظات: "+user.array("saved").length(),Modifier.padding(8.dp))
    OutlinedTextField(goalText,{goalText=it},label={Text("الهدف اليومي")})
    Button(onClick={user.put("goal",goalText.toIntOrNull()?.coerceIn(1,100)?:5);save()}){Text("حفظ الهدف")}
