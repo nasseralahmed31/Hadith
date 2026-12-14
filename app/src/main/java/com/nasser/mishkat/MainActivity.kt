@@ -188,15 +188,15 @@ private fun AdhkarScreen(data:AdhkarData?,setData:(AdhkarData)->Unit,user:JSONOb
   if(data==null){
    busy=true
    val cached=prefs.getString("adhkar_cache",null)
-   if(cached!=null)runCatching{setData(Gson().fromJson(cached,AdhkarData::class.java))}
-   if(data==null)runCatching{val fresh=Network.api.adhkar();setData(fresh);prefs.edit().putString("adhkar_cache",Gson().toJson(fresh)).apply()}
+   val cachedData=if(cached==null)null else runCatching{Gson().fromJson(cached,AdhkarData::class.java)}.getOrNull()
+   if(cachedData!=null)setData(cachedData) else runCatching{val fresh=Network.api.adhkar();setData(fresh);prefs.edit().putString("adhkar_cache",Gson().toJson(fresh)).apply()}
    busy=false
   }
  }
  Column{
   Text("حصن المسلم",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
   Text((data?.total?:268).toString()+" دعاء • "+(data?.chapters?:132)+" باباً",Modifier.padding(horizontal=12.dp))
-  Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={favOnly=!favOnly}){Text(if(favOnly)"عرض الكل" else "المفضلة")};TextButton(onClick={data?.let{prefs.edit().putString("adhkar_cache",Gson().toJson(it)).apply();noticeNoop()}}){Text("حفظ دون اتصال")}}
+  Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={favOnly=!favOnly}){Text(if(favOnly)"عرض الكل" else "المفضلة")};TextButton(onClick={data?.let{prefs.edit().putString("adhkar_cache",Gson().toJson(it)).apply()}}){Text("حفظ دون اتصال")}}
   OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث في الأذكار")})
   Row{var expanded by remember{mutableStateOf(false)};Box{TextButton(onClick={expanded=true}){Text(if(chapter.isBlank())"كل الأبواب" else chapter)};DropdownMenu(expanded,{expanded=false}){DropdownMenuItem(text={Text("كل الأبواب")},onClick={ {chapter="";expanded=false} });data?.items?.map{it.chapter_number to it.chapter_name_ar}?.distinctBy{it.first}?.forEach{c->DropdownMenuItem(text={Text(c.second)},onClick={ {chapter=c.first;expanded=false} })}}}}
   if(busy)LinearProgressIndicator()
@@ -218,7 +218,6 @@ private fun AdhkarScreen(data:AdhkarData?,setData:(AdhkarData)->Unit,user:JSONOb
   }
  }
 }
-private fun noticeNoop(){}
 @Composable
 private fun NarratorsScreen(data:NarratorIndex?,setData:(NarratorIndex)->Unit,repo:HadithRepository,onOpen:(Hadith)->Unit){
  val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
