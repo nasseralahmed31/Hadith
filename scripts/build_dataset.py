@@ -14,7 +14,7 @@ def write(p,x):
 def main():
  raw=urllib.request.urlopen(URL,timeout=120).read()
  if hashlib.sha256(raw).hexdigest()!=SHA:raise SystemExit("Dataset checksum mismatch")
- z=zipfile.ZipFile(io.BytesIO(raw));cs=read(z,"collections.csv");bs=read(z,"books.csv");chs=read(z,"chapters.csv");hs=read(z,"hadiths.csv")
+ z=zipfile.ZipFile(io.BytesIO(raw));cs=read(z,"collections.csv");bs=read(z,"books.csv");chs=read(z,"chapters.csv");hs=read(z,"hadiths.csv");duas=read(z,"duas.csv")
  cmap={str(pick(x,"id","collection_id")):x for x in cs};bmap={}
  for b in bs:bmap.setdefault(str(pick(b,"collection_id","collection")),{})[str(pick(b,"book_number","number","id"))]=b
  chmap={}
@@ -68,9 +68,19 @@ def main():
    bm=bmap.get(cid,{}).get(bk,{})
    book_name=pick(bm,"name_ar","title_ar","name","title") or ("أحاديث غير مصنفة في كتاب" if bk=="__unassigned" else "الكتاب "+bk)
    for offset,item in enumerate(items):
-    search_records.append({"id":str(pick(item,"id","hadith_id")),"hadith_number":pick(item,"hadith_number"),"reference":pick(item,"reference","in_book_reference"),"text_ar":pick(item,"text_ar","matn_ar"),"matn_ar":pick(item,"matn_ar"),"isnad_ar":pick(item,"isnad_ar"),"narrator":pick(item,"narrator"),"grade_ar":pick(item,"grade_ar","source_grade"),"source_grade":pick(item,"source_grade"),"source_reference":pick(item,"source_reference"),"book_key":bk,"book_name_ar":book_name,"collection_id":cid,"collection_name_ar":cname})
+    search_records.append({"id":str(pick(item,"id","hadith_id")),"hadith_number":pick(item,"hadith_number"),"reference":pick(item,"reference","in_book_reference"),"text_ar":pick(item,"text_ar","matn_ar"),"matn_ar":pick(item,"matn_ar"),"isnad_ar":pick(item,"isnad_ar"),"narrator":pick(item,"narrator"),"grade_ar":pick(item,"grade_ar","source_grade"),"source_grade":pick(item,"source_grade"),"source_reference":pick(item,"source_reference"),"book_key":bk,"book_name_ar":book_name,"collection_id":cid,"collection_name_ar":cname,"book_number":bk,"chapter_number":pick(item,"chapter_number"),"has_variants":pick(item,"has_variants")})
   write(OUT/"collections"/cid/"search-index.json",{"schema_version":1,"collection_id":cid,"collection_name_ar":cname,"total":len(search_records),"records":search_records})
   manifest["collections"].append({"id":cid,"name_ar":cname,"hadith_count":total,"book_count":len(books)})
+ # Hisn al-Muslim: keep duas as a separate, independently browsable collection.
+ hisn_chapters={str(pick(c,"chapter_number")):pick(c,"name_ar","title_ar","name","title") for c in chmap.get("hisn",[])}
+ adhkar=[]
+ for d in duas:
+  if str(pick(d,"collection_id"))!="hisn":continue
+  cn=str(pick(d,"chapter_number"))
+  adhkar.append({"id":str(pick(d,"dua_number","id") or len(adhkar)+1),"chapter_number":cn,"chapter_name_ar":hisn_chapters.get(cn) or ("الباب "+cn),"dua_number":pick(d,"dua_number"),"reference":pick(d,"reference"),"text_ar":pick(d,"text_ar"),"transliteration":pick(d,"transliteration"),"translation":pick(d,"translation"),"context_en":pick(d,"context_en"),"hisn_reference":pick(d,"hisn_reference"),"url_source":pick(d,"url_source")})
+ adhkar.sort(key=lambda x:(int(x["chapter_number"]) if str(x["chapter_number"]).isdigit() else 999999,int(x["dua_number"]) if str(x["dua_number"]).isdigit() else 999999))
+ write(OUT/"adhkar.json",{"schema_version":1,"source":"Jaguar16/open-hadith-data@v1.1.0","license":"CC0-1.0","total":len(adhkar),"chapters":len(set(x["chapter_number"] for x in adhkar)),"items":adhkar})
+ manifest["adhkar"]={"path":"adhkar.json","total":len(adhkar),"chapters":len(set(x["chapter_number"] for x in adhkar)),"size_bytes":(OUT/"adhkar.json").stat().st_size,"license":"CC0-1.0"}
  manifest["collections"].sort(key=lambda x:x["name_ar"]);write(OUT/"manifest.json",manifest)
  print(f"Built {len(hs)} hadiths across {len(manifest['collections'])} collections")
 if __name__=="__main__":main()
