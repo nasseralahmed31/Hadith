@@ -132,7 +132,7 @@ private fun MishkatApp(repo:HadithRepository){
  tab=="المحفوظات"->SavedScreen(entries("saved"),::removeEntry)
  tab=="التنزيلات"->DownloadsScreen(cacheCount,repo,::refresh)
  tab=="الدراسة"->StudyScreen(user,::saveUser)
- else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()},user,{backupText=it;export.launch("mishkat-backup.json")},{import.launch(arrayOf("application/json"))},themeMode,{themeMode=it;prefs.edit().putString("themeMode",it).apply()})
+ else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},user,{backupText=it;export.launch("mishkat-backup.json")},{import.launch(arrayOf("application/json"))},themeMode,{themeMode=it;prefs.edit().putString("themeMode",it).apply()})
  }
  }
  }
@@ -300,6 +300,6 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  }
 }
 @Composable
-private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,dark:Boolean,setDark:(Boolean)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit){
+private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){Text("إعدادات القراءة والمظهر",style=MaterialTheme.typography.titleLarge);Text("حجم الخط: "+fontSize.toInt());Slider(fontSize,setFont,16f,36f,steps=19);Text("تباعد الأسطر: "+line);Slider(line,setLine,1.3f,2.6f);Text("المظهر");Row{listOf("system" to "حسب الجهاز","scheduled" to "مجدول","light" to "فاتح","dark" to "داكن").forEach{(key,label)->TextButton(onClick={setThemeMode(key)}){Text((if(themeMode==key)"✓ " else "")+label)}}};Row{TextButton(onClick={setFontName("serif")}){Text("خط أميري/سيريف")};TextButton(onClick={setFontName("sans")}){Text("خط واضح")}};HorizontalDivider(Modifier.padding(vertical=12.dp));Text("النسخ الاحتياطي والاستعادة",style=MaterialTheme.typography.titleMedium);Button(onClick={setBackup(JSONObject().put("version",3).put("user",user).toString())}){Text("تصدير نسخة كاملة")};TextButton(onClick=doImport){Text("استيراد نسخة احتياطية")};Text("المصدر: Jaguar16/open-hadith-data v1.1.0",Modifier.padding(top=12.dp))}
 }
