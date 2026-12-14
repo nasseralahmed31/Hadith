@@ -27,11 +27,22 @@ jobs:
           root = pathlib.Path("public/data")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert manifest["total_hadiths"] > 0
+          import hashlib
           indexes = list((root / "collections").glob("*/search-index.json"))
           assert len(indexes) == len(manifest["collections"])
           total = sum(json.loads(p.read_text(encoding="utf-8"))["total"] for p in indexes)
           assert total == manifest["total_hadiths"], (total, manifest["total_hadiths"])
-          print(f"Verified {total} indexed hadiths across {len(indexes)} collections")
+          pages_checked = 0
+          for index_path in (root / "collections").glob("*/index.json"):
+              index = json.loads(index_path.read_text(encoding="utf-8"))
+              for book in index["books"]:
+                  assert len(book["pages"]) == len(book["page_sha256"]) == len(book["page_sizes"])
+                  for rel, expected_hash, expected_size in zip(book["pages"], book["page_sha256"], book["page_sizes"]):
+                      raw = (root / rel).read_bytes()
+                      assert len(raw) == expected_size, rel
+                      assert hashlib.sha256(raw).hexdigest() == expected_hash, rel
+                      pages_checked += 1
+          print(f"Verified {total} indexed hadiths, {pages_checked} page checksums, across {len(indexes)} collections")
           PY
       - name: Check JavaScript syntax
         run: |
