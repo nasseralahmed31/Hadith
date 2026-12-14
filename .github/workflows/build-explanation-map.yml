@@ -1,13 +1,23 @@
 name: Build exact-match HadeethEnc map
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/hadeethenc-linking
+    paths:
+      - 'scripts/build_dataset.py'
+      - 'scripts/build_explanation_map.py'
+      - '.github/workflows/build-explanation-map.yml'
 permissions:
   contents: write
 jobs:
   map:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feature/hadeethenc-linking
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -15,6 +25,10 @@ jobs:
         run: python scripts/build_dataset.py
       - name: Match HadeethEnc by exact Arabic text only
         run: python scripts/build_explanation_map.py
+      - name: Verify generated explanation files
+        run: |
+          test -s public/data/explanations/hadeethenc-map.json
+          test -s public/data/explanations/hadeethenc-map-report.json
       - name: Publish mapped data
         uses: peaceiris/actions-gh-pages@v4
         with:
