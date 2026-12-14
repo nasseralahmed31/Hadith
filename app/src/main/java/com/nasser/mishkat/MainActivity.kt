@@ -308,6 +308,7 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
   items(dueIds){id->
    val item=review.optJSONObject(id)?:JSONObject()
    var reveal by remember(id){mutableStateOf(false)}
+   var revealChars by remember(id){mutableIntStateOf(0)}
    var answer by remember(id){mutableStateOf("")}
    val originalParts=remember(id){item.text("text").split(Regex("[،؛.!؟\\n]+")).map{it.trim()}.filter{it.isNotBlank()}.ifEmpty{item.text("text").split(" ").filter{it.isNotBlank()}.chunked(8).map{it.joinToString(" ")}}}
    var orderParts by remember(id){mutableStateOf(originalParts.reversed())}
@@ -315,8 +316,8 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
    var orderCorrect by remember(id){mutableStateOf<Boolean?>(null)}
    Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){
     Text("مستوى الإتقان: "+item.optInt("level")+"/5")
-    TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")}
-    if(reveal)Text(item.text("text"))
+    Row{TextButton(onClick={reveal=!reveal;revealChars=if(reveal)item.text("text").length else 0}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")};TextButton(onClick={reveal=true;revealChars=(revealChars+maxOf(12,item.text("text").length/5)).coerceAtMost(item.text("text").length)}){Text("إظهار تدريجي")}}
+    if(reveal)Text(item.text("text").take(revealChars))
     OutlinedTextField(answer,{answer=it},label={Text("اكتب ما تتذكره")},modifier=Modifier.fillMaxWidth())
     Row{TextButton(onClick={val expected=arNorm(item.text("text")).split(" ").filter{it.isNotBlank()};val given=arNorm(answer).split(" ").filter{it.isNotBlank()};val matched=expected.zip(given).count{it.first==it.second};item.put("lastScore",if(expected.isEmpty())0 else matched*100/expected.size);review.put(id,item);user.put("review",review);save()}){Text("تحقق")};Text("التطابق: "+item.optInt("lastScore")+"٪")}
     Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+if(daysDelay==7)2 else 1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L);review.put(id,item);user.put("review",review);save()}){Text(label)}}}
