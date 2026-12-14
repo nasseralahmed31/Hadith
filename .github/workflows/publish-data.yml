@@ -1,5 +1,10 @@
 name: Build and publish Hadith data
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/build_dataset.py'
+      - '.github/workflows/publish-data.yml'
   workflow_dispatch:
   schedule:
     - cron: "25 3 * * 1"
