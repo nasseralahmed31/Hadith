@@ -191,9 +191,59 @@ private fun DownloadsScreen(count:Int,repo:HadithRepository,refresh:()->Unit){
 
 @Composable
 private fun StudyScreen(user:JSONObject,save:()->Unit){
- val days=user.optJSONObject("days")?:JSONObject();val review=user.optJSONObject("review")?:JSONObject();val total=(0 until days.length()).sumOf{days.optInt(days.names()?.optString(it)?:"")};val active=days.length();val todayCount=days.optInt(dateKey());var goalText by remember{mutableStateOf(user.optInt("goal",5).toString())}
- val due=review.keys().asSequence().count{(review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE)<=System.currentTimeMillis()}
- LazyColumn{item{Text("الإحصائيات والمراجعة",style=MaterialTheme.typography.titleLarge,Modifier.padding(12.dp));Text("إجمالي قراءات الأحاديث: "+total,Modifier.padding(8.dp));Text("أيام النشاط: "+active,Modifier.padding(8.dp));Text("قراءات اليوم: "+todayCount,Modifier.padding(8.dp));Text("مراجعات مستحقة: "+due,Modifier.padding(8.dp));OutlinedTextField(goalText,{goalText=it},label={Text("الهدف اليومي")});Button(onClick={user.put("goal",goalText.toIntOrNull()?.coerceIn(1,100)?:5);save()}){Text("حفظ الهدف")};Text("نشاط آخر 7 أيام",style=MaterialTheme.typography.titleMedium,Modifier.padding(12.dp))};items((0..6).map{java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_MONTH,it-6)}.time}.map{SimpleDateFormat("yyyy-MM-dd",Locale.US).format(it)}){d->Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(d);Text(days.optInt(d).toString()+" قراءة")}};item{Text("المراجعات المستحقة",style=MaterialTheme.typography.titleMedium,Modifier.padding(12.dp))};items(review.keys().asSequence().toList().filter{(review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE)<=System.currentTimeMillis()}){id->val item=review.optJSONObject(id)?:JSONObject();var reveal by remember(id){mutableStateOf(false)};var answer by remember(id){mutableStateOf("")};Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){Text("مستوى الإتقان: "+item.optInt("level")+"/5");TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")};if(reveal)Text(item.text("text"));OutlinedTextField(answer,{answer=it},label={Text("اكتب ما تتذكره")});Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L).put("lastAnswer",answer);review.put(id,item);user.put("review",review);save()}){Text(label)}}}}}}
+ val days=user.optJSONObject("days")?:JSONObject()
+ val review=user.optJSONObject("review")?:JSONObject()
+ val goal=user.optInt("goal",5)
+ var goalText by remember{mutableStateOf(goal.toString())}
+ val total=(0 until days.length()).sumOf{days.optInt(days.names()?.optString(it)?:"")}
+ val active=days.length()
+ val dueIds=review.keys().asSequence().toList().filter{(review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE)<=System.currentTimeMillis()}
+ val groups=user.optJSONObject("groups")?:JSONObject()
+ LazyColumn{
+  item{
+   Text("إحصائيات القراءة والدراسة",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
+   Text("إجمالي قراءات الأحاديث: "+total,Modifier.padding(8.dp))
+   Text("أيام النشاط: "+active+" • قراءات اليوم: "+days.optInt(dateKey()),Modifier.padding(8.dp))
+   Text("مراجعات مستحقة: "+dueIds.size+" • محفوظات: "+user.array("saved").length(),Modifier.padding(8.dp))
+   OutlinedTextField(goalText,{goalText=it},label={Text("الهدف اليومي")})
+   Button(onClick={user.put("goal",goalText.toIntOrNull()?.coerceIn(1,100)?:5);save()}){Text("حفظ الهدف")}
+   Text("نشاط آخر 7 أيام",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))
+  }
+  items((0..6).map{java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_MONTH,it-6)}.time}.map{SimpleDateFormat("yyyy-MM-dd",Locale.US).format(it)}){d->
+   Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(d);Text(days.optInt(d).toString()+" قراءة")}
+  }
+  item{Text("مراجعات التكرار المتباعد",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))}
+  items(dueIds){id->
+   val item=review.optJSONObject(id)?:JSONObject()
+   var reveal by remember(id){mutableStateOf(false)}
+   var answer by remember(id){mutableStateOf("")}
+   Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(12.dp)){
+    Text("مستوى الإتقان: "+item.optInt("level")+"/5")
+    TextButton(onClick={reveal=!reveal}){Text(if(reveal)"إخفاء الحديث" else "إظهار الحديث")}
+    if(reveal)Text(item.text("text"))
+    OutlinedTextField(answer,{answer=it},label={Text("اكتب ما تتذكره")},modifier=Modifier.fillMaxWidth())
+    Row{TextButton(onClick={val expected=arNorm(item.text("text")).split(" ").filter{it.isNotBlank()};val given=arNorm(answer).split(" ").filter{it.isNotBlank()};val matched=expected.zip(given).count{it.first==it.second};item.put("lastScore",if(expected.isEmpty())0 else matched*100/expected.size);review.put(id,item);user.put("review",review);save()}){Text("تحقق")};Text("التطابق: "+item.optInt("lastScore")+"٪")}
+    Row{listOf("نسيت" to 0,"صعب" to 1,"جيد" to 3,"سهل" to 7).forEach{(label,daysDelay)->TextButton(onClick={val level=if(daysDelay==0)0 else (item.optInt("level")+if(daysDelay==7)2 else 1).coerceAtMost(5);item.put("level",level).put("due",System.currentTimeMillis()+if(daysDelay==0)600000L else daysDelay*86400000L);review.put(id,item);user.put("review",review);save()}){Text(label)}}}
+   }}
+  }
+  item{Text("الملاحظات",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  items((0 until user.array("notes").length()).mapNotNull{user.array("notes").optJSONObject(it)}){o->
+   ListItem(headlineContent={Text(o.text("note"))},supportingContent={Text(o.text("text"),maxLines=2)},trailingContent={TextButton(onClick={val a=user.array("notes");val n=JSONArray();for(i in 0 until a.length())if(a.optJSONObject(i)?.text("id")!=o.text("id"))n.put(a.opt(i));user.put("notes",n);save()}){Text("حذف")}})
+  }
+  item{Text("التظليلات",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  items((0 until user.array("highlights").length()).mapNotNull{user.array("highlights").optJSONObject(it)}){o->
+   ListItem(headlineContent={Text(o.text("quote"))},supportingContent={Text(o.text("text"),maxLines=2)},trailingContent={TextButton(onClick={val a=user.array("highlights");val n=JSONArray();for(i in 0 until a.length())if(a.optJSONObject(i)?.text("id")!=o.text("id"))n.put(a.opt(i));user.put("highlights",n);save()}){Text("حذف")}})
+  }
+  item{Text("الوسوم الشخصية",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  items((0 until user.array("tags").length()).mapNotNull{user.array("tags").optJSONObject(it)}){o->
+   ListItem(headlineContent={Text(o.text("tag"))},supportingContent={Text(o.text("id"))},trailingContent={TextButton(onClick={val a=user.array("tags");val n=JSONArray();for(i in 0 until a.length())if(a.optJSONObject(i)?.text("id")!=o.text("id"))n.put(a.opt(i));user.put("tags",n);save()}){Text("حذف")}})
+  }
+  item{Text("المجموعات الشخصية",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  items(groups.keys().asSequence().toList()){name->
+   val members=groups.optJSONArray(name)?:JSONArray()
+   ListItem(headlineContent={Text(name)},supportingContent={Text(members.length().toString()+" حديثاً")},trailingContent={TextButton(onClick={groups.remove(name);user.put("groups",groups);save()}){Text("حذف")}})
+  }
+ }
 }
 @Composable
 private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,dark:Boolean,setDark:(Boolean)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit){
