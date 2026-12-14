@@ -35,7 +35,7 @@ def main():
    identity=(cid,bk,str(source_id));seen_ids[identity]=seen_ids.get(identity,0)+1
    record["id"]=str(source_id)+(("#"+str(seen_ids[identity])) if seen_ids[identity]>1 else "")
    bucket.append(record)
- manifest={"schema_version":1,"source":"Jaguar16/open-hadith-data","source_release":"v1.1.0","generated_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"total_hadiths":len(hs),"collections":[]}
+ manifest={"schema_version":1,"source":"Jaguar16/open-hadith-data","source_release":"v1.1.0","generated_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"total_hadiths":len(hs),"collections":[]};narrators={}
  for cid,bgroups in groups.items():
   cm=cmap.get(cid,{});cname=pick(cm,"name_ar","title_ar","name","title") or "المصنف "+cid;books=[];total=0
   for bk,items in sorted(bgroups.items(),key=lambda x:(x[0]=="__unassigned",x[0])):
@@ -68,9 +68,13 @@ def main():
    bm=bmap.get(cid,{}).get(bk,{})
    book_name=pick(bm,"name_ar","title_ar","name","title") or ("أحاديث غير مصنفة في كتاب" if bk=="__unassigned" else "الكتاب "+bk)
    for offset,item in enumerate(items):
+    narrator_name=pick(item,"narrator").strip()
+    if narrator_name:narrators.setdefault(narrator_name,[]).append({"collection_id":cid,"collection_name_ar":cname,"book_name_ar":book_name,"hadith_id":str(pick(item,"id","hadith_id")),"hadith_number":pick(item,"hadith_number"),"reference":pick(item,"reference","in_book_reference")})
     search_records.append({"id":str(pick(item,"id","hadith_id")),"hadith_number":pick(item,"hadith_number"),"reference":pick(item,"reference","in_book_reference"),"text_ar":pick(item,"text_ar","matn_ar"),"matn_ar":pick(item,"matn_ar"),"isnad_ar":pick(item,"isnad_ar"),"narrator":pick(item,"narrator"),"grade_ar":pick(item,"grade_ar","source_grade"),"source_grade":pick(item,"source_grade"),"source_reference":pick(item,"source_reference"),"url_source":pick(item,"url_source"),"grade_en":pick(item,"grade_en"),"book_key":bk,"book_name_ar":book_name,"collection_id":cid,"collection_name_ar":cname,"book_number":bk,"chapter_number":pick(item,"chapter_number"),"has_variants":pick(item,"has_variants")})
   write(OUT/"collections"/cid/"search-index.json",{"schema_version":1,"collection_id":cid,"collection_name_ar":cname,"total":len(search_records),"records":search_records})
   manifest["collections"].append({"id":cid,"name_ar":cname,"hadith_count":total,"book_count":len(books)})
+ write(OUT/"narrators.json",{"schema_version":1,"total":len(narrators),"items":[{"name":name,"count":len(rows),"collections":sorted(set(x["collection_id"] for x in rows))} for name,rows in sorted(narrators.items(),key=lambda x:x[0])]})
+ manifest["narrators"]={"path":"narrators.json","total":len(narrators),"license":"CC0-1.0"}
  # Hisn al-Muslim: keep duas as a separate, independently browsable collection.
  hisn_chapters={str(pick(c,"chapter_number")):pick(c,"name_ar","title_ar","name","title") for c in chmap.get("hisn",[])}
  adhkar=[]
