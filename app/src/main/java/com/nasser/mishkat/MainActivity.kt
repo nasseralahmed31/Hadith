@@ -277,6 +277,11 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  val days=user.optJSONObject("days")?:JSONObject()
  val review=user.optJSONObject("review")?:JSONObject()
  val goal=user.optInt("goal",5)
+ val ctx=LocalContext.current
+ var newGroup by remember{mutableStateOf("")}
+ var renameTarget by remember{mutableStateOf("")}
+ var renameValue by remember{mutableStateOf("")}
+ val importGroup=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)runCatching{ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()}.onSuccess{raw->runCatching{val data=JSONObject(raw);val name=data.optString("name","مجموعة مستوردة");val groupsNow=user.optJSONObject("groups")?:JSONObject();groupsNow.put(name,data.optJSONArray("items")?:JSONArray());user.put("groups",groupsNow);save()}}}
  var goalText by remember{mutableStateOf(goal.toString())}
  val total=(0 until days.length()).sumOf{days.optInt(days.names()?.optString(it)?:"")}
  val active=days.length()
@@ -321,12 +326,13 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
   items((0 until user.array("tags").length()).mapNotNull{user.array("tags").optJSONObject(it)}){o->
    ListItem(headlineContent={Text(o.text("tag"))},supportingContent={Text(o.text("id"))},trailingContent={TextButton(onClick={val a=user.array("tags");val n=JSONArray();for(i in 0 until a.length())if(a.optJSONObject(i)?.text("id")!=o.text("id"))n.put(a.opt(i));user.put("tags",n);save()}){Text("حذف")}})
   }
-  item{Text("المجموعات الشخصية",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  item{Text("المجموعات الشخصية",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp));OutlinedTextField(newGroup,{newGroup=it},label={Text("اسم مجموعة جديدة")},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp));Row{TextButton(onClick={if(newGroup.isNotBlank()&&!groups.has(newGroup)){groups.put(newGroup,JSONArray());user.put("groups",groups);save();newGroup=""}}){Text("إنشاء")};TextButton(onClick={importGroup.launch(arrayOf("application/json"))}){Text("استيراد مجموعة")}}}
   items(groups.keys().asSequence().toList()){name->
    val members=groups.optJSONArray(name)?:JSONArray()
-   ListItem(headlineContent={Text(name)},supportingContent={Text(members.length().toString()+" حديثاً")},trailingContent={TextButton(onClick={groups.remove(name);user.put("groups",groups);save()}){Text("حذف")}})
+   Card(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp)){Column(Modifier.padding(10.dp)){Text(name,fontWeight=FontWeight.Bold);Text(members.length().toString()+" حديثاً");Row{TextButton(onClick={renameTarget=name;renameValue=name}){Text("إعادة تسمية")};TextButton(onClick={val exportData=JSONObject().put("schema","mishkat-group-v1").put("name",name).put("items",members);ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT,exportData.toString()),"تصدير المجموعة"))}){Text("تصدير")};TextButton(onClick={groups.remove(name);user.put("groups",groups);save()}){Text("حذف")}}}}
   }
  }
+ if(renameTarget.isNotBlank())AlertDialog(onDismissRequest={renameTarget=""},title={Text("إعادة تسمية المجموعة")},text={OutlinedTextField(renameValue,{renameValue=it})},confirmButton={TextButton(onClick={if(renameValue.isNotBlank()&&!groups.has(renameValue)){val next=JSONObject();groups.keys().forEach{k->next.put(if(k==renameTarget)renameValue else k,groups.opt(k))};user.put("groups",next);save()};renameTarget=""}){Text("حفظ")}},dismissButton={TextButton(onClick={renameTarget=""}){Text("إلغاء")}})
 }
 @Composable
 private fun SettingsScreen(fontSize:Float,setFont:(Float)->Unit,line:Float,setLine:(Float)->Unit,font:String,setFontName:(String)->Unit,user:JSONObject,setBackup:(String)->Unit,doImport:()->Unit,themeMode:String,setThemeMode:(String)->Unit,nightStart:String,setNightStart:(String)->Unit,nightEnd:String,setNightEnd:(String)->Unit){
