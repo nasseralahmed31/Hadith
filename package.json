@@ -1,1 +1,0 @@
-{"name":"mishkat-hadith","version":"1.0.0","private":true,"description":"Arabic Hadith library with optional offline downloads","scripts":{"build":"node build.mjs"},"dependencies":{"@capacitor/android":"^7.4.3","@capacitor/core":"^7.4.3"},"devDependencies":{"@capacitor/cli":"^7.4.3"}}
