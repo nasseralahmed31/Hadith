@@ -1,12 +1,18 @@
 package com.nasser.mishkat
 
 import android.content.Intent
+import android.os.Build
+import android.content.pm.PackageManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -276,6 +282,8 @@ private fun DownloadsScreen(count:Int,repo:HadithRepository,refresh:()->Unit,pau
 
 @Composable
 private fun StudyScreen(user:JSONObject,save:()->Unit){
+ val ctx=LocalContext.current
+ val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)sendReviewNotification(ctx)}
  val days=user.optJSONObject("days")?:JSONObject()
  val review=user.optJSONObject("review")?:JSONObject()
  val goal=user.optInt("goal",5)
@@ -291,6 +299,7 @@ private fun StudyScreen(user:JSONObject,save:()->Unit){
  val last30=(0..29).sumOf{i->val c=java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_MONTH,-i)};days.optInt(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time))}
  val dueIds=review.keys().asSequence().toList().filter{(review.optJSONObject(it)?.optLong("due",Long.MAX_VALUE)?:Long.MAX_VALUE)<=System.currentTimeMillis()}
  val groups=user.optJSONObject("groups")?:JSONObject()
+ LaunchedEffect(dueIds.size,user.optBoolean("reminderEnabled",false)){if(dueIds.isNotEmpty()&&user.optBoolean("reminderEnabled",false)&& (Build.VERSION.SDK_INT<33||ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED))sendReviewNotification(ctx)}
  LazyColumn{
   item{
    Text("إحصائيات القراءة والدراسة",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
