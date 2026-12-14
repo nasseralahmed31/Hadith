@@ -177,15 +177,48 @@ private fun SearchScreen(q:String,setQ:(String)->Unit,manifest:DatasetManifest?,
 
 @Composable
 private fun AdhkarScreen(data:AdhkarData?,setData:(AdhkarData)->Unit,user:JSONObject,save:()->Unit){
- val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var chapter by remember{mutableStateOf("")};var favOnly by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)}
- LaunchedEffect(Unit){if(data==null){busy=true;runCatching{setData(Network.api.adhkar())};busy=false}}
- Column{Text("حصن المسلم",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp));Text((data?.total?:268).toString()+" دعاء • "+(data?.chapters?:132)+" باباً",Modifier.padding(horizontal=12.dp));OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث في الأذكار")});Row{TextButton(onClick={favOnly=!favOnly}){Text(if(favOnly)"عرض الكل" else "المفضلة")};var expanded by remember{mutableStateOf(false)};Box{TextButton(onClick={expanded=true}){Text(if(chapter.isBlank())"كل الأبواب" else chapter)};DropdownMenu(expanded,{expanded=false}){DropdownMenuItem(text={Text("كل الأبواب")},onClick={ {chapter="";expanded=false} });data?.items?.map{it.chapter_number to it.chapter_name_ar}?.distinctBy{it.first}?.forEach{c->DropdownMenuItem(text={Text(c.second)},onClick={ {chapter=c.first;expanded=false} })}}}}
- if(busy)LinearProgressIndicator()
- val favs=user.array("duaFavs").let{a->(0 until a.length()).map{a.optString(it)}.toSet()}
- LazyColumn{items((data?.items?:emptyList()).filter{(chapter.isBlank()||it.chapter_number==chapter)&&(!favOnly||favs.contains(it.id))&&arNorm(it.text_ar+" "+it.reference+" "+it.chapter_name_ar).contains(arNorm(q))}){d->Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(14.dp)){Text(d.chapter_name_ar,color=MaterialTheme.colorScheme.primary);Text(d.text_ar,style=MaterialTheme.typography.bodyLarge);if(d.transliteration.isNotBlank())Text(d.transliteration);if(d.translation.isNotBlank())Text(d.translation);Text(d.reference.ifBlank{d.hisn_reference});TextButton(onClick={val a=user.array("duaFavs");if(favs.contains(d.id)){val n=JSONArray();for(i in 0 until a.length())if(a.optString(i)!=d.id)n.put(a.opt(i));user.put("duaFavs",n)}else a.put(d.id);save()}){Text(if(favs.contains(d.id))"إزالة من المفضلة" else "إضافة للمفضلة")}}}}}
+ val ctx=LocalContext.current
+ val prefs=ctx.getSharedPreferences("mishkat_native",0)
+ val scope=rememberCoroutineScope()
+ var q by remember{mutableStateOf("")}
+ var chapter by remember{mutableStateOf("")}
+ var favOnly by remember{mutableStateOf(false)}
+ var busy by remember{mutableStateOf(false)}
+ LaunchedEffect(Unit){
+  if(data==null){
+   busy=true
+   val cached=prefs.getString("adhkar_cache",null)
+   if(cached!=null)runCatching{setData(Gson().fromJson(cached,AdhkarData::class.java))}
+   if(data==null)runCatching{val fresh=Network.api.adhkar();setData(fresh);prefs.edit().putString("adhkar_cache",Gson().toJson(fresh)).apply()}
+   busy=false
+  }
+ }
+ Column{
+  Text("حصن المسلم",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
+  Text((data?.total?:268).toString()+" دعاء • "+(data?.chapters?:132)+" باباً",Modifier.padding(horizontal=12.dp))
+  Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={favOnly=!favOnly}){Text(if(favOnly)"عرض الكل" else "المفضلة")};TextButton(onClick={data?.let{prefs.edit().putString("adhkar_cache",Gson().toJson(it)).apply();noticeNoop()}}){Text("حفظ دون اتصال")}}
+  OutlinedTextField(q,{q=it},Modifier.fillMaxWidth().padding(8.dp),label={Text("ابحث في الأذكار")})
+  Row{var expanded by remember{mutableStateOf(false)};Box{TextButton(onClick={expanded=true}){Text(if(chapter.isBlank())"كل الأبواب" else chapter)};DropdownMenu(expanded,{expanded=false}){DropdownMenuItem(text={Text("كل الأبواب")},onClick={ {chapter="";expanded=false} });data?.items?.map{it.chapter_number to it.chapter_name_ar}?.distinctBy{it.first}?.forEach{c->DropdownMenuItem(text={Text(c.second)},onClick={ {chapter=c.first;expanded=false} })}}}}
+  if(busy)LinearProgressIndicator()
+  val favs=user.array("duaFavs").let{a->(0 until a.length()).map{a.optString(it)}.toSet()}
+  LazyColumn{
+   items((data?.items?:emptyList()).filter{(chapter.isBlank()||it.chapter_number==chapter)&&(!favOnly||favs.contains(it.id))&&arNorm(it.text_ar+" "+it.reference+" "+it.chapter_name_ar).contains(arNorm(q))}){d->
+    Card(Modifier.fillMaxWidth().padding(8.dp)){Column(Modifier.padding(14.dp)){
+     Text(d.chapter_name_ar,color=MaterialTheme.colorScheme.primary)
+     Text(d.text_ar,style=MaterialTheme.typography.bodyLarge)
+     if(d.transliteration.isNotBlank())Text(d.transliteration)
+     if(d.translation.isNotBlank())Text(d.translation)
+     Text(d.reference.ifBlank{d.hisn_reference})
+     Row{TextButton(onClick={val a=user.array("duaFavs");if(favs.contains(d.id)){val n=JSONArray();for(i in 0 until a.length())if(a.optString(i)!=d.id)n.put(a.opt(i));user.put("duaFavs",n)}else a.put(d.id);save()}){Text(if(favs.contains(d.id))"إزالة من المفضلة" else "إضافة للمفضلة")}
+      TextButton(onClick={val cm=ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;cm.setPrimaryClip(android.content.ClipData.newPlainText("ذكر",d.text_ar+"\n"+d.reference));}){Text("نسخ")}
+      TextButton(onClick={ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,d.text_ar+"\n"+d.reference),"مشاركة الذكر"))}){Text("مشاركة")}
+     }
+    }}
+   }
+  }
  }
 }
-
+private fun noticeNoop(){}
 @Composable
 private fun NarratorsScreen(data:NarratorIndex?,setData:(NarratorIndex)->Unit,repo:HadithRepository,onOpen:(Hadith)->Unit){
  val scope=rememberCoroutineScope();var q by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
