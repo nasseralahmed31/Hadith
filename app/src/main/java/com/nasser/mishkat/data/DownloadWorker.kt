@@ -14,7 +14,7 @@ class DownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(co
    for(i in 0 until total){
     if(isStopped)return Result.retry()
     val path=pages.optString(i)
-    repo.page(path,hashes.optString(i),true)
+    repo.page(path,hashes.optString(i),false)
     setProgress(androidx.work.workDataOf("completed" to i+1,"total" to total,"path" to path))
    }
    Result.success()
