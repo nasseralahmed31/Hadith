@@ -83,7 +83,7 @@ def hadeeth_ids():
             if page >= last or not rows:
                 break
             page += 1
-    return sorted(ids, key=lambda x: int(x) if x.isdigit() else x)
+    return sorted(ids, key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
 
 def detail(hid):
     return get_json("/hadeeths/one/?" + urllib.parse.urlencode({"language": "ar", "id": hid}))
