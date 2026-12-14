@@ -74,7 +74,7 @@ def main():
   write(OUT/"collections"/cid/"search-index.json",{"schema_version":1,"collection_id":cid,"collection_name_ar":cname,"total":len(search_records),"records":search_records})
   manifest["collections"].append({"id":cid,"name_ar":cname,"hadith_count":total,"book_count":len(books)})
  write(OUT/"narrators.json",{"schema_version":1,"total":len(narrators),"items":[{"name":name,"count":len(rows),"collections":sorted(set(x["collection_id"] for x in rows))} for name,rows in sorted(narrators.items(),key=lambda x:x[0])]})
- manifest["narrators"]={"path":"narrators.json","total":len(narrators),"license":"CC0-1.0"}
+ manifest["narrators"]={"path":"narrators.json","total":len(narrators),"sha256":hashlib.sha256((OUT/"narrators.json").read_bytes()).hexdigest(),"license":"CC0-1.0"}
  # Hisn al-Muslim: keep duas as a separate, independently browsable collection.
  hisn_chapters={str(pick(c,"chapter_number")):pick(c,"name_ar","title_ar","name","title") for c in chmap.get("hisn",[])}
  adhkar=[]
