@@ -33,6 +33,10 @@ jobs:
           assert len(adhkar["items"]) == adhkar["total"]
           assert manifest["adhkar"]["path"] == "adhkar.json"
           assert manifest["adhkar"]["license"] == "CC0-1.0"
+          narrators = json.loads((root / "narrators.json").read_text(encoding="utf-8"))
+          assert narrators["total"] > 0
+          assert len(narrators["items"]) == narrators["total"]
+          assert manifest["narrators"]["path"] == "narrators.json"
           import hashlib
           adhkar_raw = (root / "adhkar.json").read_bytes()
           assert hashlib.sha256(adhkar_raw).hexdigest() == manifest["adhkar"]["sha256"]
