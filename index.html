@@ -76,7 +76,7 @@ async function openExplanation(h){
  const id=explanationId(h);
  if(!id){$('explainContent').innerHTML='<div class="empty">لم يُربط هذا الحديث بعد بمعرّف في موسوعة HadeethEnc. لن نعرض شرحاً تقريبياً حتى لا ننسب شرحاً إلى حديث غير مطابق.</div>';return}
  try{
-  const cacheKey='explanation:hadeethenc:'+id;let data=await get('files',cacheKey);
+  const cacheKey='explanation:hadeethenc:'+id;const cached=await get('files',cacheKey);let data=cached?.data||null;
   if(!data){const r=await fetch('https://hadeethenc.com/api/v1/hadeeths/one/?language=ar&id='+encodeURIComponent(id));if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();if(!data.explanation&&!data.hadeeth)throw Error('Invalid response');await store('files','readwrite',st=>st.put({key:cacheKey,data,at:Date.now()}))}
   activeExplanation=data;$('explainTitle').textContent=data.title||'شرح الحديث';renderExplanationTab(data,activeExplanationTab);
  }catch(e){$('explainContent').innerHTML='<div class="empty">تعذّر جلب الشرح حالياً. تحقق من الاتصال وحاول مجدداً.</div>'}
