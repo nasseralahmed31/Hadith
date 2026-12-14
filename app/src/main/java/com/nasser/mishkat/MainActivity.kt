@@ -157,7 +157,7 @@ private fun LibraryScreen(manifest:DatasetManifest?,collection:CollectionIndex?,
   items(rows){HadithRow(it){openHadith(it)}}
   item{Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){TextButton(enabled=pageIndex>0,onClick={onPage(pageIndex-1)}){Text("السابق")};TextButton(enabled=pageIndex<pageCount-1,onClick={onPage(pageIndex+1)}){Text("التالي")}}}
  }
- collection!=null->LazyColumn{items(collection.books){b->ListItem(headlineContent={Text(b.name_ar)},supportingContent={Text(b.hadith_count.toString()+" حديثاً")},modifier=Modifier.clickable{openBook(b)});HorizontalDivider()}}
+ collection!=null->LazyColumn{item{Button(onClick={download(collection.books.flatMap{it.pages},collection.books.flatMap{it.page_sha256},"collection:"+collection.id)},Modifier.padding(12.dp)){Text("تنزيل المصنف كاملاً")}};items(collection.books){b->ListItem(headlineContent={Text(b.name_ar)},supportingContent={Text(b.hadith_count.toString()+" حديثاً")},modifier=Modifier.clickable{openBook(b)});HorizontalDivider()}}
  else->LazyColumn{item{Text("مكتبة الحديث النبوي",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(16.dp));Text((manifest?.total_hadiths?:0).toString()+" حديثاً • "+(manifest?.collections?.size?:0)+" مصنفاً",modifier=Modifier.padding(horizontal=16.dp))};items(manifest?.collections?:emptyList()){c->ListItem(headlineContent={Text(c.name_ar,fontWeight=FontWeight.SemiBold)},supportingContent={Text(c.hadith_count.toString()+" حديثاً • "+c.book_count+" كتاباً")},modifier=Modifier.clickable{openCollection(c.id)});HorizontalDivider()}}
  }
 }
