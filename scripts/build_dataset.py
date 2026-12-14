@@ -28,10 +28,10 @@ def main():
  for cid,bgroups in groups.items():
   cm=cmap.get(cid,{});cname=pick(cm,"name_ar","title_ar","name","title") or "المصنف "+cid;books=[];total=0
   for bk,items in sorted(bgroups.items(),key=lambda x:(x[0]=="__unassigned",x[0])):
-   bm=bmap.get(cid,{}).get(bk,{});bn=pick(bm,"name_ar","title_ar","name","title") or ("أحاديث غير مصنفة في كتاب" if bk=="__unassigned" else "الكتاب "+bk);pages=[]
+   bm=bmap.get(cid,{}).get(bk,{});bn=pick(bm,"name_ar","title_ar","name","title") or ("أحاديث غير مصنفة في كتاب" if bk=="__unassigned" else "الكتاب "+bk);pages=[];page_sizes=[];page_hashes=[]
    for start in range(0,len(items),SIZE):
-    rel=f"collections/{cid}/pages/{bk}/{start//SIZE+1:04d}.json";write(OUT/rel,items[start:start+SIZE]);pages.append(rel)
-   books.append({"key":bk,"name_ar":bn,"hadith_count":len(items),"pages":pages});total+=len(items)
+    rel=f"collections/{cid}/pages/{bk}/{start//SIZE+1:04d}.json";write(OUT/rel,items[start:start+SIZE]);raw=(OUT/rel).read_bytes();pages.append(rel);page_sizes.append(len(raw));page_hashes.append(hashlib.sha256(raw).hexdigest())
+   books.append({"key":bk,"name_ar":bn,"hadith_count":len(items),"pages":pages,"page_sizes":page_sizes,"page_sha256":page_hashes,"size_bytes":sum(page_sizes)});total+=len(items)
   chapters=[{k:v for k,v in c.items() if k in ("id","book_number","chapter_number","name_ar","title_ar","name","title")} for c in chmap.get(cid,[])]
   write(OUT/"collections"/cid/"index.json",{"id":cid,"name_ar":cname,"hadith_count":total,"books":books,"chapters":chapters})
   search_records=[]
