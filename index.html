@@ -123,12 +123,65 @@ function writeSearchStore(v){localStorage.setItem('mishkat-search-store',JSON.st
 function renderSearchHistory(){const box=$('searchHistoryBox'),v=readSearchStore();box.classList.remove('hidden');box.innerHTML='<div class="row"><strong>عمليات البحث المحفوظة</strong><span class="sub">'+v.saved.length+'</span></div>'+(v.saved.map((q,i)=>'<div class="row" style="padding:6px 0"><button class="ghost" data-run-search="'+esc(q)+'">'+esc(q)+'</button><button class="ghost danger" data-remove-search="'+i+'">حذف</button></div>').join('')||'<p class="sub">لم تحفظ أي بحث بعد.</p>')+'<hr><strong>آخر عمليات البحث</strong>'+(v.history.map(q=>'<div class="row" style="padding:5px 0"><button class="ghost" data-run-search="'+esc(q)+'">'+esc(q)+'</button></div>').join('')||'<p class="sub">لا يوجد سجل بعد.</p>');box.querySelectorAll('[data-run-search]').forEach(b=>b.onclick=()=>{$('search').value=b.dataset.runSearch;runFullSearch();box.classList.add('hidden')});box.querySelectorAll('[data-remove-search]').forEach(b=>b.onclick=()=>{const x=readSearchStore();x.saved.splice(Number(b.dataset.removeSearch),1);writeSearchStore(x);renderSearchHistory()})}
 $('saveSearch').onclick=()=>{const q=$('search').value.trim();if(!q){toast('اكتب عبارة البحث أولاً');return}const v=readSearchStore();if(!v.saved.includes(q))v.saved.unshift(q);v.saved=v.saved.slice(0,20);writeSearchStore(v);toast('حُفظ البحث')};
 $('toggleSearchHistory').onclick=()=>{const b=$('searchHistoryBox');if(b.classList.contains('hidden'))renderSearchHistory();else b.classList.add('hidden')};
-async function runFullSearch(){const raw=$('search').value.trim(),q=normalizeSearch(raw);if(!q){$('searchStatus').textContent='';return}if(q.length<2){$('searchStatus').textContent='اكتب حرفين على الأقل';return}
-$('searchStatus').textContent='جارٍ البحث في الفهارس…';const history=readSearchStore();history.history=[raw,...history.history.filter(x=>x!==raw)].slice(0,30);writeSearchStore(history);const selected=$('searchCollection').value;const collections=manifest.collections.filter(c=>!selected||String(c.id)===selected);const indexes=await Promise.all(collections.map(async c=>({collection:c,records:await getSearchIndex(c)})));const cachedFiles=await all('files');for(const group of indexes){if(group.records===null){group.records=[];const marker='/collections/'+encodeURIComponent(group.collection.id)+'/pages/';for(const file of cachedFiles){if(Array.isArray(file.data)&&String(file.key||'').includes(marker)){for(const h of file.data)group.records.push({...h,collection_id:String(group.collection.id),collection_name_ar:group.collection.name_ar||group.collection.name||group.collection.id})}}}}const grade=$('searchGrade').value;let found=[];
-for(const group of indexes){for(const h of group.records){const fields=[h.text_ar,h.matn_ar,h.isnad_ar,h.narrator,h.id,h.hadith_number,h.reference,h.book_name_ar,h.collection_name_ar,h.chapter_name_ar,h.chapter_name,h.chapter_number,h.grade_ar,h.source_grade].map(normalizeSearch);if(!fields.some(v=>v.includes(q)))continue;const g=normalizeSearch((h.grade_ar||'')+' '+(h.source_grade||''));if(grade==='غير محدد'?(g.includes('صحيح')||g.includes('حسن')||g.includes('ضعيف')):grade&&!g.includes(normalizeSearch(grade)))continue;found.push(h);if(found.length>=60)break}if(found.length>=60)break}
-const suggestions=[];for(const h of found.slice(0,12)){if(h.narrator)suggestions.push(h.narrator);const t=String(h.text_ar||h.matn_ar||'').trim();if(t)suggestions.push(t.slice(0,100))}$('searchSuggestions').innerHTML=[...new Set(suggestions)].slice(0,12).map(x=>'<option value="'+esc(x)+'"></option>').join('');
-$('searchStatus').textContent=found.length?'النتائج: '+found.length.toLocaleString('ar')+(found.length===60?' (أول 60 نتيجة)':''):'لا توجد نتائج مطابقة';
-if(found.length){showBookView();$('bookTitle').textContent='نتائج البحث';$('bookSub').textContent='بحث شامل في '+(selected?'المصنف المحدد':'جميع المصنفات')+' · '+found.length+' نتيجة';$('bookFilters').innerHTML='';renderHadiths(found)}else{$('hadithList').innerHTML='<div class="empty">لم نعثر على نتائج مطابقة. جرّب كلمة أخرى أو غيّر المصنف والدرجة.</div>';showBookView();$('bookTitle').textContent='نتائج البحث';$('bookSub').textContent='لا توجد نتائج'}}
+async function runFullSearch(){
+ const raw=$('search').value.trim(),q=normalizeSearch(raw);
+ if(!q){$('searchStatus').textContent='';return}
+ if(q.length<2){$('searchStatus').textContent='اكتب حرفين على الأقل';return}
+ $('searchStatus').textContent='جارٍ البحث وترتيب النتائج…';
+ const history=readSearchStore();history.history=[raw,...history.history.filter(x=>x!==raw)].slice(0,30);writeSearchStore(history);
+ const selected=$('searchCollection').value;
+ const collections=manifest.collections.filter(c=>!selected||String(c.id)===selected);
+ const indexes=await Promise.all(collections.map(async c=>({collection:c,records:await getSearchIndex(c)})));
+ const cachedFiles=await all('files');
+ for(const group of indexes){
+  if(group.records===null){
+   group.records=[];
+   const marker='/collections/'+encodeURIComponent(group.collection.id)+'/pages/';
+   for(const file of cachedFiles){
+    if(Array.isArray(file.data)&&String(file.key||'').includes(marker)){
+     for(const h of file.data)group.records.push({...h,collection_id:String(group.collection.id),collection_name_ar:group.collection.name_ar||group.collection.name||group.collection.id});
+    }
+   }
+  }
+ }
+ const grade=$('searchGrade').value,terms=q.split(' ').filter(Boolean),found=[];
+ const scoreField=(value)=>{
+  const v=normalizeSearch(value);if(!v)return 0;
+  if(v===q)return 120;
+  if(v.startsWith(q))return 95;
+  if(v.includes(q))return 80;
+  const hits=terms.filter(t=>v.includes(t)).length;
+  return hits===terms.length&&hits?48:hits?hits*9:0;
+ };
+ for(const group of indexes){
+  for(const h of group.records){
+   const fields={
+    text:scoreField(h.text_ar),matn:scoreField(h.matn_ar),isnad:scoreField(h.isnad_ar),
+    narrator:scoreField(h.narrator),number:scoreField(String(h.hadith_number||'')),
+    reference:scoreField(h.reference),book:scoreField(h.book_name_ar),
+    collection:scoreField(h.collection_name_ar),chapter:scoreField(h.chapter_name_ar||h.chapter_name),
+    grade:scoreField(h.grade_ar||h.source_grade)
+   };
+   const score=Math.max(fields.text,fields.matn,fields.isnad,fields.narrator,fields.number,fields.reference,fields.book,fields.collection,fields.chapter,fields.grade)
+     +Math.max(fields.text,fields.matn)*.18+fields.narrator*.12;
+   if(score<=0)continue;
+   const g=normalizeSearch((h.grade_ar||'')+' '+(h.source_grade||''));
+   if(grade==='غير محدد'?(g.includes('صحيح')||g.includes('حسن')||g.includes('ضعيف')):grade&&!g.includes(normalizeSearch(grade)))continue;
+   found.push({hadith:h,score});
+  }
+ }
+ found.sort((a,b)=>b.score-a.score);
+ const results=found.slice(0,60).map(x=>x.hadith);
+ const suggestions=[];
+ for(const h of results.slice(0,12)){if(h.narrator)suggestions.push(h.narrator);const t=String(h.text_ar||h.matn_ar||'').trim();if(t)suggestions.push(t.slice(0,100))}
+ $('searchSuggestions').innerHTML=[...new Set(suggestions)].slice(0,12).map(x=>'<option value="'+esc(x)+'"></option>').join('');
+ $('searchStatus').textContent=results.length?'النتائج الأعلى صلة: '+results.length.toLocaleString('ar')+(found.length>60?' من '+found.length.toLocaleString('ar')+' نتيجة':''):'لا توجد نتائج مطابقة';
+ showBookView();
+ $('bookTitle').textContent='نتائج البحث';
+ $('bookSub').textContent='بحث شامل في '+(selected?'المصنف المحدد':'جميع المصنفات')+' · '+found.length.toLocaleString('ar')+' نتيجة مرتبة حسب الصلة';
+ $('bookFilters').innerHTML='';
+ if(results.length)renderHadiths(results);else $('hadithList').innerHTML='<div class="empty">لم نعثر على نتائج مطابقة. جرّب كلمة أخرى أو غيّر المصنف والدرجة.</div>';
+}
 $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runFullSearch,500)});
 $('searchCollection').addEventListener('change',()=>{if($('search').value.trim())runFullSearch()});
 $('searchGrade').addEventListener('change',()=>{if($('search').value.trim())runFullSearch()});
