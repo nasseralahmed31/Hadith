@@ -80,8 +80,8 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 .actions button{padding-inline:13px;border-radius:12px}
 .pill,select.pill{min-height:42px}
 .back{min-height:44px;padding-inline:8px}
-.bottom{z-index:30;justify-content:space-around;gap:4px;padding-inline:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));}
-.nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;min-width:0;min-height:54px;padding:6px 4px;font-size:11px;font-weight:600;border-radius:15px}
+.bottom{z-index:9999;position:fixed;pointer-events:auto;isolation:isolate;justify-content:space-around;gap:4px;padding-inline:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));}
+.nav{position:relative;z-index:1;pointer-events:auto;touch-action:manipulation;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;min-width:0;min-height:54px;padding:6px 4px;font-size:11px;font-weight:600;border-radius:15px}
 .nav:before{font-size:18px;line-height:1.1}
 .nav[data-tab=home]:before{content:"⌂"}
 .nav[data-tab=downloads]:before{content:"↓"}
@@ -342,6 +342,31 @@ $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(sear
 
 init();
 </script><script src="./features.js"></script>
+<script>
+/* Native WebView touch fallback: keep bottom navigation responsive even if a prior
+   feature handler failed to initialize. */
+(()=>{
+ const nav=document.querySelector('.bottom');
+ if(!nav)return;
+ nav.style.pointerEvents='auto';
+ nav.querySelectorAll('.nav').forEach(b=>{b.style.pointerEvents='auto';b.style.touchAction='manipulation'});
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('.bottom .nav[data-tab]');
+  if(!button)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const tab=button.dataset.tab;
+  const views={home:'homeView',downloads:'downloadsView',saved:'savedView',adhkar:'adhkarView',narrators:'narratorsView'};
+  Object.entries(views).forEach(([name,id])=>document.getElementById(id)?.classList.toggle('hidden',name!==tab));
+  document.getElementById('bookView')?.classList.add('hidden');
+  nav.querySelectorAll('.nav').forEach(item=>item.classList.toggle('active',item===button));
+  if(tab==='downloads'&&typeof renderDownloads==='function')renderDownloads();
+  if(tab==='saved'&&typeof renderSaved==='function')renderSaved();
+  if(tab==='adhkar'&&typeof renderAdhkar==='function')renderAdhkar();
+  if(tab==='narrators'&&typeof renderNarrators==='function')renderNarrators();
+ },true);
+})();
+</script>
 <script>
 (()=> {
  const input=document.getElementById('search');
