@@ -15,6 +15,24 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build dataset and search indexes
+        run: |
+          python -m py_compile scripts/build_dataset.py
+          python scripts/build_dataset.py
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path("public/data")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert manifest["total_hadiths"] > 0
+          indexes = list((root / "collections").glob("*/search-index.json"))
+          assert len(indexes) == len(manifest["collections"])
+          total = sum(json.loads(p.read_text(encoding="utf-8"))["total"] for p in indexes)
+          assert total == manifest["total_hadiths"], (total, manifest["total_hadiths"])
+          print(f"Verified {total} indexed hadiths across {len(indexes)} collections")
+          PY
       - name: Check JavaScript syntax
         run: |
           node --check features.js
