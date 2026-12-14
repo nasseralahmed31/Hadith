@@ -2,6 +2,8 @@ name: Build Mishkat Native APK
 on:
   push:
     branches: [native/kotlin-compose]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
