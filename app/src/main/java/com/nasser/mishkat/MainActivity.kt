@@ -59,6 +59,9 @@ private fun MishkatApp(repo:HadithRepository){
  var book by remember{mutableStateOf<BookIndex?>(null)}
  var hadith by remember{mutableStateOf<Hadith?>(null)}
  var bookRows by remember{mutableStateOf<List<Hadith>>(emptyList())}
+ var currentPages by remember{mutableStateOf<List<String>>(emptyList())}
+ var currentHashes by remember{mutableStateOf<List<String>>(emptyList())}
+ var pageIndex by remember{mutableIntStateOf(0)}
  var tab by remember{mutableStateOf("المكتبة")}
  var busy by remember{mutableStateOf(false)}
  var error by remember{mutableStateOf("")}
@@ -82,7 +85,8 @@ private fun MishkatApp(repo:HadithRepository){
  val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)runCatching{ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()}.onSuccess{raw->runCatching{val root=JSONObject(raw);user=root.optJSONObject("user")?:root;saveUser();notice="تمت استعادة البيانات الشخصية"}.onFailure{error="ملف النسخة الاحتياطية غير صالح"}}}
  fun refresh(){scope.launch{busy=true;error="";try{manifest=repo.manifest();cacheCount=repo.cachedPageCount()}catch(e:Exception){error="تعذر تحميل فهرس الأحاديث: "+(e.message?:"تحقق من الاتصال")};busy=false}}
  fun openCollection(id:String){scope.launch{busy=true;error="";try{collection=repo.collection(id);book=null;hadith=null;tab="المكتبة";val first=collection!!.books.firstOrNull();if(first!=null)openBook(first)}catch(e:Exception){error=e.message?:"تعذر فتح المصنف"};busy=false}}
- fun openBook(b:BookIndex){book=b;hadith=null;scope.launch{busy=true;error="";try{bookRows=b.pages.flatMapIndexed{i,p->repo.page(p,b.page_sha256.getOrNull(i)?:"").map{it.copy(collection_id=collection?.id?:"",collection_name_ar=collection?.name_ar?:"",book_key=b.key,book_name_ar=b.name_ar)}}}catch(e:Exception){error=e.message?:"تعذر تحميل الكتاب"};busy=false;cacheCount=repo.cachedPageCount()}}
+ fun loadPage(index:Int){if(index !in currentPages.indices)return;pageIndex=index;scope.launch{busy=true;error="";try{val b=book!!;bookRows=repo.page(currentPages[index],currentHashes.getOrNull(index)?:"").map{it.copy(collection_id=collection?.id?:"",collection_name_ar=collection?.name_ar?:"",book_key=b.key,book_name_ar=b.name_ar)}}catch(e:Exception){error=e.message?:"تعذر تحميل الصفحة"};busy=false;cacheCount=repo.cachedPageCount()}}
+ fun openBook(b:BookIndex){book=b;hadith=null;currentPages=b.pages;currentHashes=b.page_sha256;pageIndex=0;bookRows=emptyList();loadPage(0)}
  fun markRead(h:Hadith){val key=h.collection_id+":"+h.id;val a=entries("readIds");if((0 until a.length()).none{a.optString(it)==key}){a.put(key);user.put("readIds",a);val days=user.optJSONObject("days")?:JSONObject();days.put(dateKey(),days.optInt(dateKey())+1);user.put("days",days);saveUser()}}
  fun openHadith(h:Hadith){hadith=h;markRead(h)}
  fun hJson(h:Hadith)=JSONObject().put("id",h.collection_id+":"+h.id).put("collection_id",h.collection_id).put("collection_name_ar",h.collection_name_ar).put("book_name_ar",h.book_name_ar).put("hadith_number",h.hadith_number).put("reference",h.reference).put("text",h.matn_ar.ifBlank{h.text_ar}).put("isnad",h.isnad_ar).put("narrator",h.narrator).put("grade",h.grade_ar.ifBlank{h.source_grade})
@@ -105,7 +109,7 @@ private fun MishkatApp(repo:HadithRepository){
   onTag={targetHadith=it;dialog="tag";dialogText=""},
   onGroup={targetHadith=it;dialog="group";dialogText=""},
   onShare={ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,hText(it)),"مشاركة الحديث"))})
- tab=="المكتبة"->LibraryScreen(manifest,collection,book,bookRows,::openCollection,::openBook,::openHadith,::download)
+ tab=="المكتبة"->LibraryScreen(manifest,collection,book,bookRows,pageIndex,currentPages.size,::openCollection,::openBook,::openHadith,::download,::loadPage,{ch->currentPages=ch.pages;currentHashes=ch.page_sha256;loadPage(0)})
  tab=="البحث"->SearchScreen(query,{query=it},manifest,searchCollection,{searchCollection=it},searchGrade,{searchGrade=it},results,{results=it},repo,::openHadith)
  tab=="الأذكار"->AdhkarScreen(adhkarData,{adhkarData=it},user,::saveUser)
  tab=="الرواة"->NarratorsScreen(narratorData,{narratorData=it},repo,::openHadith)
@@ -122,13 +126,14 @@ private fun MishkatApp(repo:HadithRepository){
 }
 
 @Composable
-private fun LibraryScreen(manifest:DatasetManifest?,collection:CollectionIndex?,book:BookIndex?,rows:List<Hadith>,openCollection:(String)->Unit,openBook:(BookIndex)->Unit,openHadith:(Hadith)->Unit,download:(List<String>,List<String>,String)->Unit){
+private fun LibraryScreen(manifest:DatasetManifest?,collection:CollectionIndex?,book:BookIndex?,rows:List<Hadith>,pageIndex:Int,pageCount:Int,openCollection:(String)->Unit,openBook:(BookIndex)->Unit,openHadith:(Hadith)->Unit,download:(List<String>,List<String>,String)->Unit,onPage:(Int)->Unit,onChapter:(ChapterIndex)->Unit){
  when{
  book!=null->LazyColumn{
- item{Text(book.hadith_count.toString()+" حديثاً",Modifier.padding(12.dp));Button(onClick={download(book.pages,book.page_sha256,"book:"+book.key)},Modifier.padding(horizontal=12.dp)){Text("تنزيل الكتاب للعمل دون اتصال")}}
- if(book.chapters.isNotEmpty())item{Text("أبواب الكتاب",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
- items(book.chapters){c->ListItem(headlineContent={Text(c.name_ar)},supportingContent={Text(c.hadith_count.toString()+" حديثاً")},trailingContent={TextButton(onClick={download(c.pages,c.page_sha256,"chapter:"+book.key+":"+c.key)}){Text("تنزيل الباب")}})}
- items(rows){HadithRow(it){openHadith(it)}}
+  item{Text(book.hadith_count.toString()+" حديثاً • الصفحة "+(pageIndex+1)+" من "+pageCount,Modifier.padding(12.dp));Button(onClick={download(book.pages,book.page_sha256,"book:"+book.key)},Modifier.padding(horizontal=12.dp)){Text("تنزيل الكتاب للعمل دون اتصال")}}
+  if(book.chapters.isNotEmpty())item{Text("أبواب الكتاب",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(12.dp))}
+  items(book.chapters){c->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={onChapter(c)},modifier=Modifier.weight(1f)){Text(c.name_ar+" ("+c.hadith_count+")")};TextButton(onClick={download(c.pages,c.page_sha256,"chapter:"+book.key+":"+c.key)}){Text("تنزيل")}}}
+  items(rows){HadithRow(it){openHadith(it)}}
+  item{Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){TextButton(enabled=pageIndex>0,onClick={onPage(pageIndex-1)}){Text("السابق")};TextButton(enabled=pageIndex<pageCount-1,onClick={onPage(pageIndex+1)}){Text("التالي")}}}
  }
  collection!=null->LazyColumn{items(collection.books){b->ListItem(headlineContent={Text(b.name_ar)},supportingContent={Text(b.hadith_count.toString()+" حديثاً")},modifier=Modifier.clickable{openBook(b)});HorizontalDivider()}}
  else->LazyColumn{item{Text("مكتبة الحديث النبوي",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(16.dp));Text((manifest?.total_hadiths?:0).toString()+" حديثاً • "+(manifest?.collections?.size?:0)+" مصنفاً",modifier=Modifier.padding(horizontal=16.dp))};items(manifest?.collections?:emptyList()){c->ListItem(headlineContent={Text(c.name_ar,fontWeight=FontWeight.SemiBold)},supportingContent={Text(c.hadith_count.toString()+" حديثاً • "+c.book_count+" كتاباً")},modifier=Modifier.clickable{openCollection(c.id)});HorizontalDivider()}}
