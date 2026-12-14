@@ -32,6 +32,9 @@ jobs:
           assert len(indexes) == len(manifest["collections"])
           total = sum(json.loads(p.read_text(encoding="utf-8"))["total"] for p in indexes)
           assert total == manifest["total_hadiths"], (total, manifest["total_hadiths"])
+          for index_path in (root / "collections").glob("*/search-index.json"):
+              records = json.loads(index_path.read_text(encoding="utf-8"))["records"]
+              assert all(record.get("id") for record in records), index_path
           pages_checked = 0
           for index_path in (root / "collections").glob("*/index.json"):
               index = json.loads(index_path.read_text(encoding="utf-8"))
