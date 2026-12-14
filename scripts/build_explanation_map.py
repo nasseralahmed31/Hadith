@@ -119,7 +119,7 @@ def main():
     matches = {}
     for key, found in exact_matches.items():
         if len(found) == 1:
-            matches[key] = {"id": next(iter(found)), "match": "exact", "reviewed": True}
+            matches[key] = {"id": next(iter(found)), "match": "exact", "verified": True}
         else:
             ambiguous += 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
