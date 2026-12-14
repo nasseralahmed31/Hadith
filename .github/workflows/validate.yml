@@ -27,6 +27,13 @@ jobs:
           root = pathlib.Path("public/data")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert manifest["total_hadiths"] > 0
+          adhkar = json.loads((root / "adhkar.json").read_text(encoding="utf-8"))
+          assert adhkar["total"] == 268, adhkar["total"]
+          assert adhkar["chapters"] == 132, adhkar["chapters"]
+          assert len(adhkar["items"]) == adhkar["total"]
+          assert manifest["adhkar"]["path"] == "adhkar.json"
+          assert manifest["adhkar"]["license"] == "CC0-1.0"
+
           import hashlib
           indexes = list((root / "collections").glob("*/search-index.json"))
           assert len(indexes) == len(manifest["collections"])
