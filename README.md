@@ -12,7 +12,7 @@
 ## النشر
 1. من GitHub Actions شغّل مهمة Build and publish Hadith data.
 2. فعّل GitHub Pages للنشر من فرع gh-pages إذا لم يكن مفعلاً.
-3. مسار البيانات في التطبيق: https://nasseralahmed31.github.io/Hadith/data
+3. تنشر ملفات البيانات من public/data مباشرة إلى جذر /data في GitHub Pages: https://nasseralahmed31.github.io/Hadith/data
 4. شغّل مهمة Build Android APK للحصول على APK تجريبي ضمن Artifacts.
 
 ## العمل دون اتصال
