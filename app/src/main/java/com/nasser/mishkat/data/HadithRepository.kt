@@ -13,6 +13,7 @@ class HadithRepository(context:Context) {
  suspend fun adhkar()=Network.api.adhkar()
  suspend fun cachedPageCount()=dao.count()
  suspend fun cachedPages()=dao.all()
+ suspend fun restorePages(pages:List<CachedPage>){pages.forEach{dao.put(it)}}
  suspend fun clearCache()=dao.clear()
  suspend fun page(path:String,expectedSha:String="",forceNetwork:Boolean=false):List<Hadith>{
   if(!forceNetwork) dao.get(path)?.let { cached ->
