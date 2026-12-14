@@ -23,7 +23,7 @@ jobs:
           python -m py_compile scripts/build_dataset.py
           python scripts/build_dataset.py
           python - <<'PY'
-          import json, pathlib
+          import json, pathlib, hashlib
           root = pathlib.Path("public/data")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert manifest["total_hadiths"] > 0
@@ -39,11 +39,9 @@ jobs:
           assert manifest["narrators"]["path"] == "narrators.json"
           narrator_raw = (root / "narrators.json").read_bytes()
           assert hashlib.sha256(narrator_raw).hexdigest() == manifest["narrators"]["sha256"]
-          import hashlib
           adhkar_raw = (root / "adhkar.json").read_bytes()
           assert hashlib.sha256(adhkar_raw).hexdigest() == manifest["adhkar"]["sha256"]
 
-          import hashlib
           indexes = list((root / "collections").glob("*/search-index.json"))
           assert len(indexes) == len(manifest["collections"])
           total = sum(json.loads(p.read_text(encoding="utf-8"))["total"] for p in indexes)
