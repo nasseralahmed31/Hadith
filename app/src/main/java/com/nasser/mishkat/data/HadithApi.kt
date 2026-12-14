@@ -1,6 +1,7 @@
 package com.nasser.mishkat.data
 import retrofit2.http.GET
 import retrofit2.http.Path
+import okhttp3.ResponseBody
 interface HadithApi {
  @GET("manifest.json") suspend fun manifest(): DatasetManifest
  @GET("collections/{id}/index.json") suspend fun collection(@Path("id") id: String): CollectionIndex
