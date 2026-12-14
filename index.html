@@ -50,6 +50,76 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:none;box-s
  .nav{flex:1;min-width:0;padding-inline:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Mobile-first UI/UX refinement */
+:root{--tap:46px;--card-border:color-mix(in srgb,var(--line) 88%,transparent)}
+*{-webkit-tap-highlight-color:transparent}
+body{font-feature-settings:"kern";text-rendering:optimizeLegibility}
+button,.tile,.nav{ -webkit-user-select:none;user-select:none}
+button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
+.top{position:relative;z-index:4}
+.brand{min-width:0}.brand h1{letter-spacing:-.4px}
+.iconbtn{min-height:var(--tap);font-size:12px;font-weight:700;white-space:nowrap}
+.hero{isolation:isolate}.hero:after{pointer-events:none}
+.hero .stats .stat{backdrop-filter:blur(8px)}
+.searchwrap{z-index:3}
+.search{padding-inline-start:48px;padding-inline-end:48px}
+.search-clear{position:absolute;left:9px;top:7px;width:40px;height:40px;border:0;border-radius:12px;background:var(--soft);color:var(--green);font-size:21px;display:grid;place-items:center}
+.search-clear:active{transform:scale(.94)}
+.searchwrap .toolbar select{min-height:42px;flex:1;min-width:130px}
+.searchwrap .toolbar .ghost{min-height:40px}
+.sectionhead{gap:12px}
+.sectionhead h3{letter-spacing:-.2px}
+.tile{border-color:var(--card-border);box-shadow:0 5px 18px #172a2508}
+.tile:focus-visible{outline:3px solid #bd965266;outline-offset:2px}
+.panel{box-shadow:0 8px 26px #172a2508}
+.hadith{position:relative}
+.hadithtext{overflow-wrap:anywhere;text-align:justify;text-align-last:start}
+.hadithmeta span{line-height:1.8}
+.actions button,.toolbar button,.row>button{min-height:var(--tap)}
+.actions button{padding-inline:13px;border-radius:12px}
+.pill,select.pill{min-height:42px}
+.back{min-height:44px;padding-inline:8px}
+.bottom{z-index:30;justify-content:space-around;gap:4px;padding-inline:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));}
+.nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;min-width:0;min-height:54px;padding:6px 4px;font-size:11px;font-weight:600;border-radius:15px}
+.nav:before{font-size:18px;line-height:1.1}
+.nav[data-tab=home]:before{content:"⌂"}
+.nav[data-tab=downloads]:before{content:"↓"}
+.nav[data-tab=saved]:before{content:"☆"}
+.nav[data-tab=adhkar]:before{content:"۞"}
+.nav[data-tab=narrators]:before{content:"♙"}
+.nav.active{background:var(--soft);color:var(--green)}
+.nav.active:after{content:"";position:absolute;top:2px;width:18px;height:3px;border-radius:9px;background:var(--gold)}
+.toast{bottom:calc(76px + env(safe-area-inset-bottom));box-shadow:0 8px 30px #0003;z-index:60}
+#mk-tools{bottom:calc(78px + env(safe-area-inset-bottom))!important}
+#mk-panel{inset:calc(12px + env(safe-area-inset-top)) 12px auto!important;max-height:calc(86dvh - env(safe-area-inset-top))!important}
+.empty,.loader{min-height:90px;display:grid;place-items:center}
+.progress{border-radius:99px}
+.progress span{transition:width .25s ease}
+#bookFilters{margin-block:12px}
+#hadithList .hadith:first-child{padding-top:8px}
+#hadithList .hadith:last-child{padding-bottom:8px}
+#downloads .row,#searchHistoryBox .row{align-items:flex-start;flex-wrap:wrap}
+#downloads .row>div:first-child{min-width:0;flex:1}
+#downloads .row strong{overflow-wrap:anywhere}
+:root[data-mishkat-theme=dark] body{background:radial-gradient(ellipse at 85% 0%,#20372d 0,transparent 36%),var(--bg)}
+:root[data-mishkat-theme=dark] .search-clear{background:#30483b;color:#d9e8dc}
+:root[data-mishkat-theme=dark] .tile{box-shadow:0 6px 20px #0002}
+@media(min-width:760px){
+ .bottom{left:50%;right:auto;bottom:16px;transform:translateX(-50%);width:min(650px,calc(100% - 40px));border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 40px #102b2518;padding:8px 12px}
+ .shell{padding-bottom:120px}
+ .nav{flex-direction:row;gap:8px;min-height:48px}
+ .nav:before{font-size:16px}
+ .toast{bottom:92px}
+}
+@media(max-width:380px){
+ .brand h1{font-size:19px}.logo{width:42px;height:42px}
+ .nav{font-size:10px}
+ .hero h2{font-size:25px}
+ .stat{padding:7px 9px}
+}
+@media(prefers-reduced-motion:reduce){.progress span{transition:none!important}}
+
 </style></head><body><main class="shell">
 <header class="top"><div class="brand"><div class="logo">م</div><div><h1>مِشكاة</h1><p>مكتبة الحديث النبوي</p></div></div><button class="iconbtn" id="syncBtn">↻ تحديث</button></header>
 <section class="hero"><div class="eyebrow">اقرأ، تدبّر، واحفظ</div><h2>من هدي النبوة<br>نورٌ يُستضاء به</h2><p>تصفّح الأحاديث عبر الإنترنت، ونزّل الكتب التي تحتاجها لتقرأها في أي وقت دون اتصال.</p><div class="stats"><div class="stat" id="countStat">جارٍ تحميل الفهرس…</div><div class="stat" id="offlineStat">المحفوظ دون اتصال: 0</div></div></section>
@@ -272,4 +342,35 @@ $('searchGrade').addEventListener('change',()=>{if($('search').value.trim())runF
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(searchTimer);runFullSearch()}});
 
 init();
-</script><script src="./features.js"></script></body></html>
+</script><script src="./features.js"></script>
+<script>
+(()=> {
+ const input=document.getElementById('search');
+ if(!input)return;
+ const wrap=input.parentElement;
+ const clear=document.createElement('button');
+ clear.type='button';clear.className='search-clear';clear.textContent='×';
+ clear.setAttribute('aria-label','مسح البحث');clear.title='مسح البحث';
+ wrap.insertBefore(clear,input.nextSibling);
+ const sync=()=>{clear.hidden=!input.value};
+ input.addEventListener('input',sync);sync();
+ clear.addEventListener('click',()=>{
+   input.value='';
+   document.getElementById('searchStatus').textContent='';
+   document.getElementById('searchSuggestions').innerHTML='';
+   document.getElementById('searchCollection').value='';
+   document.getElementById('searchGrade').value='';
+   document.getElementById('searchChapter').innerHTML='<option value="">كل الأبواب</option>';
+   document.getElementById('searchChapter').disabled=true;
+   document.getElementById('searchHistoryBox').classList.add('hidden');
+   document.getElementById('bookView').classList.add('hidden');
+   document.getElementById('homeView').classList.remove('hidden');
+   document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.tab==='home'));
+   input.focus();sync();
+ });
+ document.querySelectorAll('button').forEach(b=>{
+   if(!b.hasAttribute('aria-label') && b.textContent.trim())b.setAttribute('aria-label',b.textContent.trim());
+ });
+})();
+</script>
+</body></html>
