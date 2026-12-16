@@ -6,9 +6,10 @@ import com.example.mishkat.data.model.*
 import com.example.mishkat.data.remote.HadithClient
 import com.example.mishkat.data.remote.HadeethEncRemoteApi
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.StateFlow
 
-class HadithRepository(context: Context) {
+class HadithRepository(private val context: Context) {
     private val hadithApi = HadithClient.api
     private val encApi = HadeethEncRemoteApi.create()
     private val gson = Gson()
@@ -18,17 +19,38 @@ class HadithRepository(context: Context) {
     private val baseUrl = "https://nasseralahmed31.github.io/Hadith/data/"
 
     suspend fun getManifest(): ManifestResponse {
-        return hadithApi.getManifest("${baseUrl}manifest.json")
+        return try {
+            val assetStream = context.assets.open("data/manifest.json")
+            val json = assetStream.bufferedReader().use { it.readText() }
+            gson.fromJson(json, ManifestResponse::class.java)
+        } catch (e: Exception) {
+            hadithApi.getManifest("${baseUrl}manifest.json")
+        }
     }
 
     suspend fun getCollectionDetail(collectionId: String): CollectionDetail {
-        val url = "${baseUrl}collections/$collectionId/index.json"
-        return hadithApi.getCollectionDetail(url)
+        return try {
+            val assetPath = "data/collections/$collectionId/index.json"
+            val assetStream = context.assets.open(assetPath)
+            val json = assetStream.bufferedReader().use { it.readText() }
+            gson.fromJson(json, CollectionDetail::class.java)
+        } catch (e: Exception) {
+            val url = "${baseUrl}collections/$collectionId/index.json"
+            hadithApi.getCollectionDetail(url)
+        }
     }
 
     suspend fun getPageHadiths(pagePath: String): List<Hadith> {
-        val url = "$baseUrl$pagePath"
-        return hadithApi.getHadiths(url)
+        return try {
+            val assetPath = "data/$pagePath"
+            val assetStream = context.assets.open(assetPath)
+            val json = assetStream.bufferedReader().use { it.readText() }
+            val type = object : TypeToken<List<Hadith>>() {}.type
+            gson.fromJson(json, type) ?: emptyList()
+        } catch (e: Exception) {
+            val url = "$baseUrl$pagePath"
+            hadithApi.getHadiths(url)
+        }
     }
 
     suspend fun getExplanation(hadeethEncId: String): ExplanationResponse {
