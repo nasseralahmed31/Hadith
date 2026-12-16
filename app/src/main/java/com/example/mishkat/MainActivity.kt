@@ -5,6 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
@@ -19,11 +24,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MishkatTheme {
-                val viewModel: MainViewModel = viewModel()
+            val viewModel: MainViewModel = viewModel()
 
+            val isDark = when (viewModel.themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> isSystemInDarkTheme()
+            }
+
+            MishkatTheme(darkTheme = isDark) {
                 BackHandler(enabled = viewModel.currentTab != "home") {
-                    viewModel.currentTab = "home"
+                    if (viewModel.selectedTopic != null) {
+                        viewModel.selectTopic(null)
+                    } else {
+                        viewModel.currentTab = "home"
+                    }
                 }
 
                 Scaffold(
@@ -69,14 +84,20 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        when (viewModel.currentTab) {
-                            "home" -> HomeScreen(viewModel)
-                            "book" -> BookScreen(viewModel)
-                            "search" -> SearchScreen(viewModel)
-                            "encyclopedia" -> EncyclopediaScreen(viewModel)
-                            "downloads" -> DownloadsScreen(viewModel)
-                            "saved" -> SavedScreen(viewModel)
-                            "settings" -> SettingsScreen(viewModel)
+                        AnimatedContent(
+                            targetState = viewModel.currentTab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "TabTransition"
+                        ) { tab ->
+                            when (tab) {
+                                "home" -> HomeScreen(viewModel)
+                                "book" -> BookScreen(viewModel)
+                                "search" -> SearchScreen(viewModel)
+                                "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                "downloads" -> DownloadsScreen(viewModel)
+                                "saved" -> SavedScreen(viewModel)
+                                "settings" -> SettingsScreen(viewModel)
+                            }
                         }
 
                         ExplanationBottomSheet(viewModel)

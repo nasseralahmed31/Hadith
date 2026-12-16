@@ -123,4 +123,49 @@ class ExtendedStorage(context: Context) {
         list.removeAll { it.id == id }
         saveList(scheduleFile, list, _scheduleFlow)
     }
+
+    private val prefsFile = File(context.filesDir, "app_preferences.json")
+
+    fun getThemeMode(): String {
+        return try {
+            if (prefsFile.exists()) {
+                val json = prefsFile.readText()
+                val map = gson.fromJson<Map<String, Any>>(json, object : TypeToken<Map<String, Any>>() {}.type)
+                (map["themeMode"] as? String) ?: "system"
+            } else "system"
+        } catch (e: Exception) {
+            "system"
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        try {
+            val map = if (prefsFile.exists()) {
+                gson.fromJson<MutableMap<String, Any>>(prefsFile.readText(), object : TypeToken<MutableMap<String, Any>>() {}.type) ?: mutableMapOf()
+            } else mutableMapOf()
+            map["themeMode"] = mode
+            prefsFile.writeText(gson.toJson(map))
+        } catch (e: Exception) {}
+    }
+
+    fun getNotificationsEnabled(): Boolean {
+        return try {
+            if (prefsFile.exists()) {
+                val map = gson.fromJson<Map<String, Any>>(prefsFile.readText(), object : TypeToken<Map<String, Any>>() {}.type)
+                (map["notificationsEnabled"] as? Boolean) ?: true
+            } else true
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        try {
+            val map = if (prefsFile.exists()) {
+                gson.fromJson<MutableMap<String, Any>>(prefsFile.readText(), object : TypeToken<MutableMap<String, Any>>() {}.type) ?: mutableMapOf()
+            } else mutableMapOf()
+            map["notificationsEnabled"] = enabled
+            prefsFile.writeText(gson.toJson(map))
+        } catch (e: Exception) {}
+    }
 }

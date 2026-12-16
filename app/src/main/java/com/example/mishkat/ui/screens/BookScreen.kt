@@ -1,9 +1,5 @@
 package com.example.mishkat.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,13 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.components.HadithCard
 
 @Composable
 fun BookScreen(viewModel: MainViewModel) {
@@ -28,8 +22,6 @@ fun BookScreen(viewModel: MainViewModel) {
     val detail = viewModel.collectionDetail
     val selectedBook = viewModel.selectedBook
     val hadiths = viewModel.currentHadiths
-    val savedList = viewModel.savedHadithsFlow.collectAsState().value
-    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -43,18 +35,28 @@ fun BookScreen(viewModel: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = { viewModel.currentTab = "home" }) {
-                Text(text = "← جميع المصنفات", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "← جميع المصنفات",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Button(
                 onClick = { viewModel.downloadCurrentBook() },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(text = if (viewModel.isDownloadingBook) "جارٍ التنزيل..." else "تنزيل الكتاب", fontSize = 12.sp)
+                Text(
+                    text = if (viewModel.isDownloadingBook) "جارٍ التنزيل..." else "تنزيل الكتاب",
+                    fontSize = 12.sp
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = collection?.displayName ?: "الكتاب",
@@ -91,13 +93,11 @@ fun BookScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Hadith List
+        // Hadith List with Bordered OutlinedCards
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
-                .padding(12.dp)
         ) {
             if (viewModel.isLoadingHadiths) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -105,28 +105,23 @@ fun BookScreen(viewModel: MainViewModel) {
                 }
             } else if (hadiths.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = "لا توجد أحاديث متاحة في هذا القسم.", color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        text = "لا توجد أحاديث متاحة في هذا القسم.",
+                        color = MaterialTheme.colorScheme.outline
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
                     items(hadiths) { h ->
-                        val isSaved = savedList.any { it.id == h.uniqueId }
-                        HadithItemCard(
+                        HadithCard(
                             hadith = h,
-                            isSaved = isSaved,
-                            viewModel = viewModel,
-                            onSaveClick = { viewModel.toggleSaveHadith(h) },
-                            onExplainClick = { viewModel.openExplanation(h) },
-                            onCopyClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Hadith", h.fullText)
-                                clipboard.setPrimaryClip(clip)
-                            }
+                            collectionName = collection?.displayName ?: "مجموعة الحديث",
+                            viewModel = viewModel
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), thickness = 1.dp)
                     }
                 }
             }
@@ -158,78 +153,6 @@ fun BookScreen(viewModel: MainViewModel) {
                 ) {
                     Text("التالي")
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun HadithItemCard(
-    hadith: Hadith,
-    isSaved: Boolean,
-    viewModel: MainViewModel,
-    onSaveClick: () -> Unit,
-    onExplainClick: () -> Unit,
-    onCopyClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = hadith.reference ?: hadith.inBookReference ?: "حديث",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.outline
-            )
-            Text(
-                text = hadith.narrator ?: "",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = hadith.fullText,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            lineHeight = 32.sp
-        )
-        if (!hadith.gradeAr.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(6.dp)
-            ) {
-                Text(
-                    text = hadith.gradeAr!!,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(onClick = onSaveClick, shape = RoundedCornerShape(8.dp)) {
-                Text(if (isSaved) "★ محفوظ" else "☆ حفظ", fontSize = 11.sp)
-            }
-            OutlinedButton(onClick = onExplainClick, shape = RoundedCornerShape(8.dp)) {
-                Text("📖 شرح", fontSize = 11.sp)
-            }
-            OutlinedButton(onClick = { viewModel.openCardDialog(hadith) }, shape = RoundedCornerShape(8.dp)) {
-                Text("🎨 بطاقة", fontSize = 11.sp)
-            }
-            TextButton(onClick = onCopyClick) {
-                Text("نسخ", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
             }
         }
     }

@@ -7,15 +7,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mishkat.data.local.DownloadRecord
+import com.example.mishkat.data.local.ExtendedStorage
 import com.example.mishkat.data.local.SavedHadithRecord
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
-import com.google.gson.Gson
+import com.example.mishkat.data.search.SearchEngine
+import com.example.mishkat.util.NotificationHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HadithRepository(application)
+    val searchEngine = SearchEngine(application)
+    val extendedStorage = ExtendedStorage(application)
 
     var manifest by mutableStateOf<ManifestResponse?>(null)
         private set
@@ -25,7 +31,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     // Navigation & active views
-    var currentTab by mutableStateOf("home") // home, downloads, saved, book
+    var currentTab by mutableStateOf("home") // home, book, search, encyclopedia, saved, settings
     var selectedCollection by mutableStateOf<CollectionItem?>(null)
         private set
     var collectionDetail by mutableStateOf<CollectionDetail?>(null)
@@ -67,8 +73,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var downloadProgress by mutableStateOf(0f)
         private set
 
+    // Theme Mode: "system", "light", "dark"
+    var themeMode by mutableStateOf(extendedStorage.getThemeMode())
+        private set
+
+    fun setTheme(mode: String) {
+        themeMode = mode
+        extendedStorage.setThemeMode(mode)
+    }
+
+    // Notifications
+    var notificationsEnabled by mutableStateOf(extendedStorage.getNotificationsEnabled())
+        private set
+
+    fun toggleNotifications(enabled: Boolean) {
+        notificationsEnabled = enabled
+        extendedStorage.setNotificationsEnabled(enabled)
+    }
+
+    fun testNotification() {
+        val daily = dailyHadith
+        val h = daily?.first ?: currentHadiths.firstOrNull() ?: Hadith(
+            id = "1", hadithId = "1", reference = "صحيح البخاري ١",
+            inBookReference = "١", hadithNumber = "1", narrator = "عمر بن الخطاب رضي الله عنه",
+            textAr = "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى.",
+            matnAr = "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى.",
+            gradeAr = "صحيح", hadeethencId1 = "1", explanationId = "1", hadeethencId2 = "1"
+        )
+        NotificationHelper.showHadithNotification(
+            context = getApplication(),
+            title = "حديث اليوم · مِشكاة",
+            hadithText = h.fullText,
+            narrator = h.narrator,
+            source = daily?.second ?: "مِشكاة",
+            hadithId = h.uniqueId
+        )
+    }
+
+    // Search State
+    var searchQuery by mutableStateOf("")
+    var searchResults by mutableStateOf<List<SearchResult>>(emptyList())
+        private set
+    var spellingSuggestion by mutableStateOf<String?>(null)
+        private set
+    var isSearching by mutableStateOf(false)
+        private set
+    var searchFilterCollection by mutableStateOf<String?>(null)
+    var searchFilterQudsi by mutableStateOf(false)
+    private var searchJob: Job? = null
+
+    // Topics & Encyclopedia State
+    var topicsList by mutableStateOf<List<TopicItem>>(emptyList())
+        private set
+    var selectedTopic by mutableStateOf<TopicItem?>(null)
+        private set
+    var topicHadiths by mutableStateOf<List<Hadith>>(emptyList())
+        private set
+    var isLoadingTopicHadiths by mutableStateOf(false)
+        private set
+
+    // Daily Hadith
+    var dailyHadith by mutableStateOf<Pair<Hadith, String>?>(null)
+        private set
+
     init {
         loadManifest()
+        loadTopics()
+        loadDailyHadith()
     }
 
     fun loadManifest() {
@@ -83,6 +154,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isLoadingManifest = false
             }
         }
+    }
+
+    private fun loadTopics() {
+        viewModelScope.launch {
+            topicsList = searchEngine.getTopics()
+        }
+    }
+
+    private fun loadDailyHadith() {
+        viewModelScope.launch {
+            dailyHadith = searchEngine.getDailyHadith()
+        }
+    }
+
+    fun selectTopic(topic: TopicItem?) {
+        selectedTopic = topic
+        if (topic == null) {
+            topicHadiths = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            isLoadingTopicHadiths = true
+            try {
+                topicHadiths = searchEngine.getHadithsForTopic(topic.id)
+            } finally {
+                isLoadingTopicHadiths = false
+            }
+        }
+    }
+
+    fun onSearchQueryChanged(q: String) {
+        searchQuery = q
+        searchJob?.cancel()
+        if (q.isBlank()) {
+            searchResults = emptyList()
+            spellingSuggestion = null
+            isSearching = false
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300) // Debounce 300ms
+            isSearching = true
+            try {
+                val (res, sug) = searchEngine.search(
+                    rawQuery = q,
+                    collectionFilter = searchFilterCollection,
+                    qudsiOnly = searchFilterQudsi
+                )
+                searchResults = res
+                spellingSuggestion = sug
+            } finally {
+                isSearching = false
+            }
+        }
+    }
+
+    fun applySpellingSuggestion(sug: String) {
+        searchQuery = sug
+        onSearchQueryChanged(sug)
     }
 
     fun openCollection(collection: CollectionItem) {
