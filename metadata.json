@@ -1,0 +1,6 @@
+{
+  "name": "مِشكاة - مكتبة الحديث",
+  "description": "مكتبة الحديث النبوي الشريف - تصفح، بحث، وشرح الأحاديث",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
