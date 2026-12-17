@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.mishkat.data.ai.configureAppCheck
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         pendingDeepLinkHadithUid = intent?.getStringExtra(NotificationHelper.EXTRA_HADITH_ID)
 
@@ -146,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ExplanationBottomSheet(viewModel)
+                        WordMeaningBottomSheet(viewModel)
 
                         viewModel.cardDialogHadith?.let { (hadith, colName) ->
                             HadithCardDialog(

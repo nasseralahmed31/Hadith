@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,14 +19,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.mishkat.data.ai.ArabicWordExtractor
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.HadithDetailContext
@@ -89,6 +96,32 @@ fun HadithDetailScreen(
             showTashkeel = prefs.showTashkeel
         )
     }
+
+    val selectedWordRange = viewModel.selectedWordToken
+        ?.takeIf { viewModel.selectedWordHadith?.uniqueId == hadith.uniqueId }
+        ?.range
+    val activeWordBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    val activeWordColor = MaterialTheme.colorScheme.primary
+    val interactiveMatnText = remember(highlightedText, selectedWordRange, activeWordBg, activeWordColor) {
+        if (selectedWordRange == null || selectedWordRange.isEmpty() ||
+            selectedWordRange.first < 0 || selectedWordRange.last >= highlightedText.length
+        ) {
+            highlightedText
+        } else {
+            val builder = AnnotatedString.Builder(highlightedText)
+            builder.addStyle(
+                SpanStyle(
+                    background = activeWordBg,
+                    color = activeWordColor,
+                    fontWeight = FontWeight.Bold
+                ),
+                start = selectedWordRange.first,
+                end = selectedWordRange.last + 1
+            )
+            builder.toAnnotatedString()
+        }
+    }
+    val cachedWords = viewModel.cachedWordsForDetailHadith
 
     Column(
         modifier = Modifier
@@ -321,21 +354,99 @@ fun HadithDetailScreen(
                         )
                     }
                 } else {
+                    var matnTextLayout by remember(hadith.uniqueId) { mutableStateOf<TextLayoutResult?>(null) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (hadith.isChapterHeadingOnly) "عنوان باب" else "المتن النبوي",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("detail_word_tap_hint")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_sparkles),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.word_meaning_tap_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = if (hadith.isChapterHeadingOnly) "عنوان باب" else "المتن النبوي",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = highlightedText,
+                        text = interactiveMatnText,
                         style = HadithLargeStyle.copy(
                             fontSize = fs.sp,
                             lineHeight = lh.sp
                         ),
                         color = extColors.onMatnSurface,
-                        modifier = Modifier.testTag("detail_matn_text")
+                        onTextLayout = { matnTextLayout = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(interactiveMatnText.text, hadith.uniqueId) {
+                                detectTapGestures { offset ->
+                                    val layout = matnTextLayout ?: return@detectTapGestures
+                                    val charIndex = layout.getOffsetForPosition(offset)
+                                    val extracted = ArabicWordExtractor.extractWordAt(
+                                        text = interactiveMatnText.text,
+                                        charOffset = charIndex
+                                    )
+                                    if (extracted != null) {
+                                        viewModel.explainHadithWord(
+                                            hadith = hadith,
+                                            collectionName = collectionName,
+                                            token = extracted
+                                        )
+                                    }
+                                }
+                            }
+                            .testTag("detail_matn_text")
                     )
+
+                    if (cachedWords.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.7f))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.word_meaning_cached_chip_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            cachedWords.forEach { cached ->
+                                MishkatCapsuleButton(
+                                    label = cached.vocalizedWord,
+                                    selected = viewModel.selectedWordToken?.normalizedWord == cached.normalizedWord,
+                                    iconRes = R.drawable.ic_lucide_sparkles,
+                                    reduceMotion = prefs.reduceMotion,
+                                    modifier = Modifier.testTag("cached_word_chip_${cached.normalizedWord}"),
+                                    onClick = { viewModel.openCachedWordMeaning(cached) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

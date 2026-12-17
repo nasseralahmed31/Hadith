@@ -279,4 +279,53 @@ class MishkatCoreRobolectricTest {
         assertEquals("انما الاعمال", ArabicNormalizer.stripTashkeelForDisplay("إِنَّمَا الأَعْمَالُ").replace("إ", "ا").replace("أ", "ا"))
         assertEquals("إِنَّمَا الأَعْمَالُ".filterNot { it in '\u064B'..'\u065F' }, ArabicNormalizer.stripTashkeelForDisplay("إِنَّمَا الأَعْمَالُ"))
     }
+
+    @Test
+    fun `arabic word extractor isolates full tashkeel word across boundary offsets`() {
+        val matn = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى."
+        // Tap inside 'الأَعْمَالُ'
+        val targetWord = "الأَعْمَالُ"
+        val wordStart = matn.indexOf(targetWord)
+        assertTrue(wordStart >= 0)
+        val midOffset = wordStart + 4
+        val extracted = com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt(matn, midOffset)
+        assertNotNull(extracted)
+        assertEquals(targetWord, extracted!!.surfaceWord)
+        assertEquals("الاعمال", extracted.normalizedWord)
+        assertEquals(targetWord, matn.substring(extracted.range))
+
+        // Tap on trailing comma right after 'بِالنِّيَّاتِ' -> snaps cleanly to 'بِالنِّيَّاتِ'
+        val commaOffset = matn.indexOf('،')
+        val commaSnap = com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt(matn, commaOffset)
+        assertNotNull(commaSnap)
+        assertEquals("بِالنِّيَّاتِ", commaSnap!!.surfaceWord)
+
+        // Tap on standalone ASCII punctuation far from Arabic returns null
+        assertNull(com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt("...   ...", 4))
+    }
+
+    @Test
+    fun `word meaning cache stores and retrieves per hadith and normalized word`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storage = ExtendedStorage(context)
+        val entry = com.example.mishkat.data.ai.WordMeaningExplanation(
+            hadithUid = "bukhari:1:0001:1",
+            word = "بِالنِّيَّاتِ",
+            normalizedWord = "بالنيات",
+            vocalizedWord = "النِّيَّات",
+            root = "ن و ي",
+            partOfSpeech = "جمع مؤنث سالم",
+            lexicalMeaning = "القصد والعزم وتوجه القلب نحو الفعل",
+            contextualMeaning = "لا تُقبل الأعمال ولا يُثاب عليها إلا بالنية الخالصة لله تعالى",
+            scholarlyNote = "دخلت الباء هنا للملابسة والمصاحبة",
+            relatedTerms = listOf("القصد", "الإخلاص", "العزم")
+        )
+        storage.saveWordMeaning(entry)
+
+        val reloaded = ExtendedStorage(context)
+        val hit = reloaded.getCachedWordMeaning("bukhari:1:0001:1", "بالنيات")
+        assertNotNull(hit)
+        assertEquals("ن و ي", hit!!.root)
+        assertEquals(1, reloaded.getCachedWordsForHadith("bukhari:1:0001:1").size)
+    }
 }

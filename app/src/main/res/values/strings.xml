@@ -1,3 +1,18 @@
 <resources>
     <string name="app_name">مشكاة</string>
+    <string name="word_meaning_tap_hint">اضغط على أي كلمة لمعناها</string>
+    <string name="word_meaning_sheet_title">معنى الكلمة في الحديث</string>
+    <string name="word_meaning_loading">جارٍ تحليل الكلمة بالذكاء الاصطناعي في سياق الحديث…</string>
+    <string name="word_meaning_context_label">المعنى في سياق الحديث</string>
+    <string name="word_meaning_lexical_label">المعنى المعجمي واللغوي</string>
+    <string name="word_meaning_note_label">فائدة لغوية وبيانية</string>
+    <string name="word_meaning_related_label">مفردات ذات صلة</string>
+    <string name="word_meaning_root_prefix">الجذر:</string>
+    <string name="word_meaning_retry">إعادة المحاولة</string>
+    <string name="word_meaning_regenerate">تحديث التوليد</string>
+    <string name="word_meaning_copy">نسخ الشرح</string>
+    <string name="word_meaning_cached_chip_title">كلمات مشروحة من هذا الحديث</string>
+    <string name="word_meaning_copied_msg">تم نسخ معنى الكلمة</string>
+    <string name="word_meaning_source_ai">توليد بالذكاء الاصطناعي</string>
+    <string name="word_meaning_source_cached">محفوظ محلياً</string>
 </resources>

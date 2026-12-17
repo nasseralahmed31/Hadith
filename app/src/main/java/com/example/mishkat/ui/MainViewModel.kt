@@ -1,20 +1,30 @@
 package com.example.mishkat.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mishkat.data.ai.FirebaseWordMeaningRepository
+import com.example.mishkat.data.ai.TappedWordToken
+import com.example.mishkat.data.ai.WordMeaningAiRepository
+import com.example.mishkat.data.ai.WordMeaningExplanation
+import com.example.mishkat.data.ai.WordMeaningUiState
 import com.example.mishkat.data.local.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 data class HadithDetailContext(
@@ -28,6 +38,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HadithRepository(application)
     val searchEngine = SearchEngine(application)
     val extendedStorage = ExtendedStorage(application)
+    private val wordMeaningRepository: WordMeaningAiRepository = FirebaseWordMeaningRepository()
 
     // Flows
     val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
@@ -98,6 +109,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Card Dialog State
     var cardDialogHadith by mutableStateOf<Pair<Hadith, String>?>(null)
+
+    // AI Tap-Word Meaning State
+    private val _wordMeaningUiState = MutableStateFlow<WordMeaningUiState>(WordMeaningUiState.Idle)
+    val wordMeaningUiState: StateFlow<WordMeaningUiState> = _wordMeaningUiState.asStateFlow()
+    var wordMeaningSheetVisible by mutableStateOf(false)
+        private set
+    var selectedWordToken by mutableStateOf<TappedWordToken?>(null)
+        private set
+    var selectedWordHadith by mutableStateOf<Hadith?>(null)
+        private set
+    var selectedWordCollectionName by mutableStateOf("")
+        private set
+    var cachedWordsForDetailHadith by mutableStateOf<List<WordMeaningExplanation>>(emptyList())
+        private set
+    private var wordMeaningJob: Job? = null
 
     // Download progress
     var isDownloadingBook by mutableStateOf(false)
@@ -359,6 +385,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             siblings = list,
             currentIndex = idx
         )
+        clearWordMeaningSelection()
+        cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(hadith.uniqueId)
         repository.recordHistory(hadith, collectionName)
         loadDetailRelations(hadith)
     }
@@ -378,6 +406,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
         detailContext = ctx.copy(hadith = h, collectionName = col, currentIndex = newIdx)
+        clearWordMeaningSelection()
+        cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(h.uniqueId)
         repository.recordHistory(h, col)
         loadDetailRelations(h)
     }
@@ -386,6 +416,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         detailContext = null
         detailRelatedTopics = emptyList()
         detailRelatedHadiths = emptyList()
+        clearWordMeaningSelection()
+        cachedWordsForDetailHadith = emptyList()
+    }
+
+    private fun clearWordMeaningSelection() {
+        wordMeaningJob?.cancel()
+        wordMeaningSheetVisible = false
+        selectedWordToken = null
+        selectedWordHadith = null
+        _wordMeaningUiState.value = WordMeaningUiState.Idle
+    }
+
+    fun explainHadithWord(
+        hadith: Hadith,
+        collectionName: String,
+        token: TappedWordToken,
+        forceRefresh: Boolean = false
+    ) {
+        wordMeaningJob?.cancel()
+        selectedWordToken = token
+        selectedWordHadith = hadith
+        selectedWordCollectionName = collectionName
+        wordMeaningSheetVisible = true
+
+        if (!forceRefresh) {
+            val cached = extendedStorage.getCachedWordMeaning(hadith.uniqueId, token.normalizedWord)
+            if (cached != null) {
+                _wordMeaningUiState.value = WordMeaningUiState.Success(cached, fromCache = true)
+                return
+            }
+        }
+
+        _wordMeaningUiState.value = WordMeaningUiState.Loading(token.surfaceWord)
+        wordMeaningJob = viewModelScope.launch {
+            try {
+                val explanation = wordMeaningRepository.explainWordInHadith(
+                    hadith = hadith,
+                    collectionName = collectionName,
+                    tappedToken = token
+                )
+                extendedStorage.saveWordMeaning(explanation)
+                if (detailContext?.hadith?.uniqueId == hadith.uniqueId) {
+                    cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(hadith.uniqueId)
+                }
+                _wordMeaningUiState.value = WordMeaningUiState.Success(explanation, fromCache = false)
+            } catch (e: TimeoutCancellationException) {
+                Log.e("MishkatAiWordMeaning", "Word meaning generation timed out", e)
+                _wordMeaningUiState.value = WordMeaningUiState.Error(
+                    word = token.surfaceWord,
+                    message = "استغرق تحليل الكلمة وقتاً أطول من المعتاد. يرجى التحقق من الاتصال والمحاولة مجدداً."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MishkatAiWordMeaning", "Word meaning generation failed", e)
+                val detailMsg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                _wordMeaningUiState.value = WordMeaningUiState.Error(
+                    word = token.surfaceWord,
+                    message = detailMsg?.let { "تعذّر توليد معنى الكلمة حالياً: $it" }
+                        ?: "تعذّر توليد معنى الكلمة بالذكاء الاصطناعي. يرجى المحاولة مرة أخرى."
+                )
+            }
+        }
+    }
+
+    fun openCachedWordMeaning(explanation: WordMeaningExplanation) {
+        val ctx = detailContext ?: return
+        val token = TappedWordToken(
+            surfaceWord = explanation.word,
+            normalizedWord = explanation.normalizedWord,
+            range = IntRange.EMPTY
+        )
+        selectedWordToken = token
+        selectedWordHadith = ctx.hadith
+        selectedWordCollectionName = ctx.collectionName
+        wordMeaningSheetVisible = true
+        _wordMeaningUiState.value = WordMeaningUiState.Success(explanation, fromCache = true)
+    }
+
+    fun retryWordMeaning(forceRefresh: Boolean = true) {
+        val hadith = selectedWordHadith ?: detailContext?.hadith ?: return
+        val colName = selectedWordCollectionName.ifBlank { detailContext?.collectionName ?: "مكتبة مشكاة" }
+        val token = selectedWordToken ?: return
+        explainHadithWord(hadith, colName, token, forceRefresh = forceRefresh)
+    }
+
+    fun dismissWordMeaningSheet() {
+        wordMeaningJob?.cancel()
+        wordMeaningSheetVisible = false
+        selectedWordToken = null
     }
 
     private fun loadDetailRelations(hadith: Hadith) {

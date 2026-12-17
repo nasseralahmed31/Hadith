@@ -1,6 +1,7 @@
 package com.example.mishkat.data.local
 
 import android.content.Context
+import com.example.mishkat.data.ai.WordMeaningExplanation
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +68,7 @@ class ExtendedStorage(context: Context) {
     private val historyFile = File(context.filesDir, "reading_history.json")
     private val prefsFile = File(context.filesDir, "app_preferences_v2.json")
     private val legacyPrefsFile = File(context.filesDir, "app_preferences.json")
+    private val wordMeaningsFile = File(context.filesDir, "word_meanings_cache.json")
 
     private val _progressFlow = MutableStateFlow<List<ReadingProgressRecord>>(loadList(progressFile))
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = _progressFlow.asStateFlow()
@@ -245,4 +247,25 @@ class ExtendedStorage(context: Context) {
     }
 
     fun clearRecentSearches() = updatePrefs { it.copy(recentSearches = emptyList()) }
+
+    private val _wordMeaningsFlow = MutableStateFlow<List<WordMeaningExplanation>>(loadList(wordMeaningsFile))
+
+    fun getCachedWordMeaning(hadithUid: String, normalizedWord: String): WordMeaningExplanation? {
+        return _wordMeaningsFlow.value.firstOrNull {
+            it.hadithUid == hadithUid && it.normalizedWord == normalizedWord
+        }
+    }
+
+    fun getCachedWordsForHadith(hadithUid: String): List<WordMeaningExplanation> {
+        return _wordMeaningsFlow.value.filter { it.hadithUid == hadithUid }
+    }
+
+    fun saveWordMeaning(explanation: WordMeaningExplanation) {
+        val list = _wordMeaningsFlow.value.toMutableList()
+        list.removeAll {
+            it.hadithUid == explanation.hadithUid && it.normalizedWord == explanation.normalizedWord
+        }
+        list.add(0, explanation)
+        saveList(wordMeaningsFile, list.take(500), _wordMeaningsFlow)
+    }
 }
