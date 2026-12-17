@@ -35,22 +35,60 @@ data class BookItem(
 }
 
 data class Hadith(
-    @SerializedName("id") val id: String?,
-    @SerializedName("hadith_id") val hadithId: String?,
-    @SerializedName("reference") val reference: String?,
-    @SerializedName("in_book_reference") val inBookReference: String?,
-    @SerializedName("hadith_number") val hadithNumber: Any?,
-    @SerializedName("narrator") val narrator: String?,
-    @SerializedName("text_ar") val textAr: String?,
-    @SerializedName("matn_ar") val matnAr: String?,
-    @SerializedName("grade_ar") val gradeAr: String?,
-    @SerializedName("hadeethenc_id") val hadeethencId1: String?,
-    @SerializedName("explanation_id") val explanationId: String?,
-    @SerializedName("hadeethencId") val hadeethencId2: String?
+    @SerializedName("uid") val uid: String? = null,
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("hadith_id") val hadithId: String? = null,
+    @SerializedName("collection_id") val collectionId: String? = null,
+    @SerializedName("book_number") val bookNumber: String? = null,
+    @SerializedName("book_name_ar") val bookNameAr: String? = null,
+    @SerializedName("reference") val reference: String? = null,
+    @SerializedName("in_book_reference") val inBookReference: String? = null,
+    @SerializedName("hadith_number") val hadithNumber: Any? = null,
+    @SerializedName("narrator") val narrator: String? = null,
+    @SerializedName("text_ar") val textAr: String? = null,
+    @SerializedName("isnad_ar") val isnadAr: String? = null,
+    @SerializedName("matn_ar") val matnAr: String? = null,
+    @SerializedName("closing_ar") val closingAr: String? = null,
+    @SerializedName("grade_ar") val gradeAr: String? = null,
+    @SerializedName("hadeethenc_id") val hadeethencId1: String? = null,
+    @SerializedName("explanation_id") val explanationId: String? = null,
+    @SerializedName("hadeethencId") val hadeethencId2: String? = null,
+    @SerializedName("topic_ids") val topicIds: List<String>? = null
 ) {
-    val uniqueId: String get() = id ?: hadithId ?: reference ?: (textAr?.hashCode()?.toString() ?: "0")
-    val fullText: String get() = textAr ?: matnAr ?: "النص غير متاح"
-    val resolvedHadeethEncId: String? get() = hadeethencId1 ?: explanationId ?: hadeethencId2
+    val uniqueId: String
+        get() = uid?.takeIf { it.isNotBlank() }
+            ?: id?.takeIf { it.isNotBlank() }
+            ?: hadithId?.takeIf { it.isNotBlank() }
+            ?: reference?.takeIf { it.isNotBlank() }
+            ?: (textAr?.hashCode()?.toString() ?: "0")
+
+    val fullText: String
+        get() = textAr?.takeIf { it.isNotBlank() }
+            ?: matnAr?.takeIf { it.isNotBlank() }
+            ?: "النص غير متاح"
+
+    val cleanGrade: String?
+        get() {
+            val g = gradeAr?.trim().orEmpty()
+            return if (g.isBlank() || g == "حكم :" || g == "حكم:" || g == "-") null else g
+        }
+
+    val cleanNarrator: String?
+        get() {
+            val raw = narrator?.trim().orEmpty()
+            val lower = raw.lowercase()
+            val junk = setOf("", "it is", "it was", "narrated", "the prophet", "none")
+            if (lower !in junk && raw.isNotBlank()) return raw
+            return null
+        }
+
+    val displayNumber: String?
+        get() = hadithNumber?.toString()?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+
+    val resolvedHadeethEncId: String?
+        get() = hadeethencId1?.takeIf { it.isNotBlank() }
+            ?: explanationId?.takeIf { it.isNotBlank() }
+            ?: hadeethencId2?.takeIf { it.isNotBlank() }
 }
 
 data class ExplanationResponse(

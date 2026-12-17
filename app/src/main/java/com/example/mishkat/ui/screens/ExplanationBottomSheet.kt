@@ -1,11 +1,12 @@
 package com.example.mishkat.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,67 +15,85 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.components.MishkatCapsuleButton
+import com.example.mishkat.ui.components.MishkatCard
+import com.example.mishkat.ui.components.MishkatGradeBadge
+import com.example.mishkat.ui.components.MishkatIconBoxButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExplanationBottomSheet(viewModel: MainViewModel) {
     if (!viewModel.explanationModalVisible) return
+    val hadith = viewModel.explanationHadith
+    val hasRemoteExp = !hadith?.resolvedHadeethEncId.isNullOrBlank()
 
-    ModalBottomSheet(
-        onDismissRequest = { viewModel.closeExplanation() }
-    ) {
+    ModalBottomSheet(onDismissRequest = { viewModel.closeExplanation() }) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f)
-                .padding(20.dp)
+                .fillMaxHeight(0.82f)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(text = "موسوعة الأحاديث النبوية", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = viewModel.currentExplanation?.title ?: "شرح الحديث",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "التخريج والمعلومات الحديثية",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = viewModel.currentExplanation?.title
+                            ?: viewModel.explanationCollectionName.ifBlank { "بيانات الحديث" },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                TextButton(onClick = { viewModel.closeExplanation() }) {
-                    Text("إغلاق ✕", color = MaterialTheme.colorScheme.primary)
-                }
+                MishkatIconBoxButton(
+                    iconRes = com.example.R.drawable.ic_lucide_x,
+                    contentDescription = "إغلاق",
+                    circular = true,
+                    onClick = { viewModel.closeExplanation() }
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Tabs
+            val tabs = if (hasRemoteExp) {
+                listOf(
+                    "source" to "التخريج والمصدر",
+                    "explanation" to "الشرح السردي",
+                    "words" to "معاني الكلمات",
+                    "benefits" to "الفوائد"
+                )
+            } else {
+                listOf(
+                    "source" to "التخريج والمصدر",
+                    "isnad" to "الإسناد والمتن"
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val tabs = listOf(
-                    "explanation" to "الشرح السردي",
-                    "words" to "شرح الكلمات",
-                    "benefits" to "الفوائد",
-                    "source" to "المصدر"
-                )
                 tabs.forEach { (key, label) ->
-                    FilterChip(
+                    MishkatCapsuleButton(
+                        label = label,
                         selected = viewModel.activeExplanationTab == key,
-                        onClick = { viewModel.activeExplanationTab = key },
-                        label = { Text(label) }
+                        onClick = { viewModel.activeExplanationTab = key }
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Content
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -85,88 +104,104 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
-                } else if (!viewModel.explanationError.isNullOrBlank()) {
-                    Text(text = viewModel.explanationError!!, color = MaterialTheme.colorScheme.error)
                 } else {
                     val exp = viewModel.currentExplanation
                     when (viewModel.activeExplanationTab) {
-                        "explanation" -> {
-                            Text(
-                                text = exp?.explanation ?: "لا يتوفر شرح سردي لهذا الحديث في المصدر.",
-                                fontSize = 15.sp,
-                                lineHeight = 28.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        "source" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                MishkatCard {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val col = viewModel.explanationCollectionName.ifBlank { "المصدر المعتمد" }
+                                        Text("المصنف: $col", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        hadith?.bookNameAr?.let { Text("الكتاب / الباب: $it", style = MaterialTheme.typography.bodyMedium) }
+                                        hadith?.displayNumber?.let { Text("رقم الحديث: $it", style = MaterialTheme.typography.bodyMedium) }
+                                        hadith?.reference?.let { Text("المرجع: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        hadith?.cleanNarrator?.let { Text("الراوي: $it", style = MaterialTheme.typography.bodyMedium) }
+                                        hadith?.cleanGrade?.let { g ->
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("الحكم:", style = MaterialTheme.typography.bodyMedium)
+                                                MishkatGradeBadge(grade = g)
+                                            }
+                                        }
+                                        hadith?.closingAr?.takeIf { it.isNotBlank() }?.let {
+                                            HorizontalDivider()
+                                            Text("التخريج والعزو: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        exp?.reference?.let { Text("مرجع HadeethEnc: $it", style = MaterialTheme.typography.bodySmall) }
+                                        exp?.attribution?.let { Text("العزو: $it", style = MaterialTheme.typography.bodySmall) }
+                                    }
+                                }
+                            }
                         }
+
+                        "isnad" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                hadith?.isnadAr?.takeIf { it.isNotBlank() }?.let { isnad ->
+                                    MishkatCard {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Text("الإسناد:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(isnad, style = MaterialTheme.typography.bodyMedium, lineHeight = 26.sp)
+                                        }
+                                    }
+                                }
+                                MishkatCard {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text("نص الحديث:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(hadith?.fullText ?: "", style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        "explanation" -> {
+                            if (!viewModel.explanationError.isNullOrBlank()) {
+                                Text(viewModel.explanationError!!, color = MaterialTheme.colorScheme.error)
+                            } else {
+                                Text(
+                                    text = exp?.explanation ?: "لا يتوفر شرح سردي منشور لهذا الحديث حالياً.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    lineHeight = 28.sp
+                                )
+                            }
+                        }
+
                         "words" -> {
                             val words = exp?.wordsMeanings ?: emptyList()
                             if (words.isEmpty()) {
-                                Text("لا تتوفر معاني مفردات لهذا الحديث.", color = MaterialTheme.colorScheme.outline)
+                                Text("لا تتوفر معاني مفردات مدرجة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     words.forEach { w ->
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface,
-                                            shape = RoundedCornerShape(10.dp),
-                                            tonalElevation = 1.dp,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
+                                        MishkatCard {
                                             Column(modifier = Modifier.padding(12.dp)) {
-                                                Text(
-                                                    text = w.word ?: "",
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontSize = 14.sp
-                                                )
+                                                Text(w.word ?: "", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = w.meaning ?: "",
-                                                    fontSize = 13.sp,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
+                                                Text(w.meaning ?: "", style = MaterialTheme.typography.bodyMedium)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+
                         "benefits" -> {
                             val hints = exp?.hints ?: emptyList()
                             if (hints.isEmpty()) {
-                                Text("لا تتوفر فوائد مدرجة لهذا الحديث.", color = MaterialTheme.colorScheme.outline)
+                                Text("لا تتوفر فوائد مدرجة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     hints.forEachIndexed { idx, hint ->
-                                        Text(
-                                            text = "${idx + 1}. $hint",
-                                            fontSize = 14.sp,
-                                            lineHeight = 24.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        Text("${idx + 1}. $hint", style = MaterialTheme.typography.bodyMedium, lineHeight = 24.sp)
                                     }
                                 }
-                            }
-                        }
-                        "source" -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(text = "المرجع: ${exp?.reference ?: "غير متوفر"}", fontSize = 13.sp)
-                                Text(text = "درجة الحديث: ${exp?.grade ?: "غير متوفرة"}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(text = "العزو: ${exp?.attribution ?: "غير متوفر"}", fontSize = 13.sp)
-                                Text(text = "معرّف الموسوعة: ${exp?.id ?: "غير متوفر"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "المصدر: HadeethEnc.com — موسوعة الأحاديث النبوية.",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.outline
-            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

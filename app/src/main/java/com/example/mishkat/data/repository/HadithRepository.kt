@@ -7,7 +7,9 @@ import com.example.mishkat.data.remote.HadithClient
 import com.example.mishkat.data.remote.HadeethEncRemoteApi
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 class HadithRepository(private val context: Context) {
     private val hadithApi = HadithClient.api
@@ -18,36 +20,45 @@ class HadithRepository(private val context: Context) {
 
     private val baseUrl = "https://nasseralahmed31.github.io/Hadith/data/"
 
-    suspend fun getManifest(): ManifestResponse {
-        return try {
+    private var cachedManifest: ManifestResponse? = null
+    private val cachedCollectionDetails = HashMap<String, CollectionDetail>()
+
+    suspend fun getManifest(): ManifestResponse = withContext(Dispatchers.IO) {
+        cachedManifest?.let { return@withContext it }
+        val loaded = try {
             val assetStream = context.assets.open("data/manifest.json")
             val json = assetStream.bufferedReader().use { it.readText() }
             gson.fromJson(json, ManifestResponse::class.java)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             hadithApi.getManifest("${baseUrl}manifest.json")
         }
+        cachedManifest = loaded
+        loaded
     }
 
-    suspend fun getCollectionDetail(collectionId: String): CollectionDetail {
-        return try {
+    suspend fun getCollectionDetail(collectionId: String): CollectionDetail = withContext(Dispatchers.IO) {
+        cachedCollectionDetails[collectionId]?.let { return@withContext it }
+        val loaded = try {
             val assetPath = "data/collections/$collectionId/index.json"
             val assetStream = context.assets.open(assetPath)
             val json = assetStream.bufferedReader().use { it.readText() }
             gson.fromJson(json, CollectionDetail::class.java)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             val url = "${baseUrl}collections/$collectionId/index.json"
             hadithApi.getCollectionDetail(url)
         }
+        cachedCollectionDetails[collectionId] = loaded
+        loaded
     }
 
-    suspend fun getPageHadiths(pagePath: String): List<Hadith> {
-        return try {
+    suspend fun getPageHadiths(pagePath: String): List<Hadith> = withContext(Dispatchers.IO) {
+        try {
             val assetPath = "data/$pagePath"
             val assetStream = context.assets.open(assetPath)
             val json = assetStream.bufferedReader().use { it.readText() }
             val type = object : TypeToken<List<Hadith>>() {}.type
             gson.fromJson(json, type) ?: emptyList()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             val url = "$baseUrl$pagePath"
             hadithApi.getHadiths(url)
         }
@@ -63,6 +74,7 @@ class HadithRepository(private val context: Context) {
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = extendedStorage.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = extendedStorage.notesFlow
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = extendedStorage.scheduleFlow
+    val historyFlow: StateFlow<List<SavedHadithRecord>> = extendedStorage.historyFlow
 
     fun saveHadith(hadith: Hadith, collectionName: String) {
         val json = gson.toJson(hadith)
@@ -75,6 +87,18 @@ class HadithRepository(private val context: Context) {
 
     fun isSaved(id: String): Boolean {
         return localStorage.isSaved(id)
+    }
+
+    fun recordHistory(hadith: Hadith, collectionName: String) {
+        val json = gson.toJson(hadith)
+        extendedStorage.addReadingHistory(
+            SavedHadithRecord(
+                id = hadith.uniqueId,
+                collectionName = collectionName,
+                hadithJson = json,
+                savedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     fun saveDownload(key: String, name: String, collectionName: String, pages: List<String>) {
@@ -103,13 +127,5 @@ class HadithRepository(private val context: Context) {
 
     fun getNote(hadithId: String): String? {
         return extendedStorage.getNote(hadithId)
-    }
-
-    fun saveSchedule(schedule: NotificationScheduleRecord) {
-        extendedStorage.saveSchedule(schedule)
-    }
-
-    fun removeSchedule(id: String) {
-        extendedStorage.removeSchedule(id)
     }
 }

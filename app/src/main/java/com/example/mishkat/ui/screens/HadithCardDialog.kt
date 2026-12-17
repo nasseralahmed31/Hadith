@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,13 +23,39 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mishkat.data.model.Hadith
+import com.example.mishkat.data.search.HadithTextHighlighter
+import com.example.mishkat.ui.components.MishkatCapsuleButton
+import com.example.mishkat.ui.components.MishkatIconBoxButton
+import com.example.mishkat.ui.components.MishkatPrimaryButton
 
-enum class CardTemplate(val title: String, val bg: Color, val textCol: Color, val accentCol: Color, val borderCol: Color) {
-    CLASSIC("كلاسيكية عاجية", Color(0xFFF4F1E8), Color(0xFF1D2925), Color(0xFFD4B77B), Color(0xFFD4B77B)),
-    ROYAL("ملكية خضراء", Color(0xFF102D2A), Color(0xFFFFFFFF), Color(0xFFD4B77B), Color(0xFF386B58)),
-    MODERN("عصرية نقية", Color(0xFFFFFFFF), Color(0xFF1D2925), Color(0xFF386B58), Color(0xFFEBE6D8)),
-    NIGHT("ليلية داكنة", Color(0xFF0A1C1A), Color(0xFFF4F1E8), Color(0xFFD4B77B), Color(0xFF386B58)),
-    MANUSCRIPT("مخطوطة تراثية", Color(0xFFFAF6EE), Color(0xFF2C221E), Color(0xFF9E7C45), Color(0xFFC8B494))
+enum class CardTemplate(
+    val title: String,
+    val bg: Color,
+    val textCol: Color,
+    val accentCol: Color,
+    val borderCol: Color,
+    val matnHighlightCol: Color
+) {
+    CLASSIC(
+        "كلاسيكية عاجية",
+        Color(0xFFF4F1E8), Color(0xFF1A2622), Color(0xFF9E7B34), Color(0xFFD4B77B), Color(0xFFE7EFEA)
+    ),
+    ROYAL(
+        "ملكية خضراء",
+        Color(0xFF102D2A), Color(0xFFFFFFFF), Color(0xFFD4B77B), Color(0xFF386B58), Color(0xFF19413A)
+    ),
+    MODERN(
+        "عصرية نقية",
+        Color(0xFFFFFFFF), Color(0xFF1A2622), Color(0xFF2C6350), Color(0xFFDAD4C4), Color(0xFFE9F0EC)
+    ),
+    NIGHT(
+        "ليلية داكنة",
+        Color(0xFF0A1C1A), Color(0xFFF4F1E8), Color(0xFFD4B77B), Color(0xFF2D554B), Color(0xFF173832)
+    ),
+    MANUSCRIPT(
+        "مخطوطة تراثية",
+        Color(0xFFFAF6EE), Color(0xFF2C221E), Color(0xFF8C6B32), Color(0xFFC8B494), Color(0xFFEFE7D4)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,12 +67,21 @@ fun HadithCardDialog(hadith: Hadith, collectionName: String, onDismiss: () -> Un
     var fontSize by remember { mutableStateOf(18f) }
     val context = LocalContext.current
 
+    val annotatedBody = remember(hadith.uniqueId, selectedTemplate) {
+        HadithTextHighlighter.buildHighlightedHadithAnnotatedString(
+            fullText = hadith.fullText,
+            isnadAr = hadith.isnadAr,
+            matnAr = hadith.matnAr,
+            matnHighlightBg = selectedTemplate.matnHighlightCol
+        )
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.9f)
-                .padding(20.dp)
+                .fillMaxHeight(0.88f)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             Row(
@@ -51,74 +89,79 @@ fun HadithCardDialog(hadith: Hadith, collectionName: String, onDismiss: () -> Un
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "مُحرر بطاقات الحديث", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = onDismiss) { Text("إغلاق ✕") }
+                Text(
+                    text = "مُحرر بطاقات الحديث",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                MishkatIconBoxButton(
+                    iconRes = com.example.R.drawable.ic_lucide_x,
+                    contentDescription = "إغلاق",
+                    circular = true,
+                    onClick = onDismiss
+                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Card Preview Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(selectedTemplate.bg)
-                    .border(2.dp, selectedTemplate.borderCol, RoundedCornerShape(20.dp))
-                    .padding(24.dp)
+                    .border(1.5.dp, selectedTemplate.borderCol, RoundedCornerShape(20.dp))
+                    .padding(22.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "مِشكاة · موسوعة الحديث الشريف",
-                        fontSize = 11.sp,
+                        text = "مِشكاة · مكتبة الحديث النبوي",
+                        style = MaterialTheme.typography.labelMedium,
                         color = selectedTemplate.accentCol,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "﴿ ۞ ﴾",
-                        fontSize = 20.sp,
-                        color = selectedTemplate.accentCol
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = hadith.fullText,
-                        fontSize = fontSize.sp,
-                        fontWeight = FontWeight.Medium,
+                        text = annotatedBody,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.75f).sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = selectedTemplate.textCol,
-                        textAlign = TextAlign.Center,
-                        lineHeight = (fontSize * 1.6f).sp
+                        textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (showNarrator && !hadith.narrator.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    if (showNarrator && !hadith.cleanNarrator.isNullOrBlank()) {
                         Text(
-                            text = "الراوي: ${hadith.narrator}",
-                            fontSize = 12.sp,
+                            text = "الراوي: ${hadith.cleanNarrator}",
+                            style = MaterialTheme.typography.labelMedium,
                             color = selectedTemplate.accentCol
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                     }
                     if (showSource) {
+                        val ref = hadith.bookNameAr ?: hadith.reference ?: ""
                         Text(
-                            text = "المصدر: $collectionName (${hadith.reference ?: hadith.inBookReference ?: ""})",
-                            fontSize = 11.sp,
-                            color = selectedTemplate.textCol.copy(alpha = 0.8f)
+                            text = if (ref.isNotBlank()) "المصدر: $collectionName · $ref" else "المصدر: $collectionName",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = selectedTemplate.textCol.copy(alpha = 0.85f)
                         )
                     }
-                    if (!hadith.gradeAr.isNullOrBlank()) {
+                    hadith.cleanGrade?.let { g ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "الدرجة: ${hadith.gradeAr}",
-                            fontSize = 11.sp,
+                            text = "الدرجة: $g",
+                            style = MaterialTheme.typography.labelSmall,
                             color = selectedTemplate.accentCol,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(text = "اختر القالب البصري", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("اختر القالب البصري", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -126,51 +169,61 @@ fun HadithCardDialog(hadith: Hadith, collectionName: String, onDismiss: () -> Un
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CardTemplate.values().forEach { t ->
-                    FilterChip(
+                CardTemplate.entries.forEach { t ->
+                    MishkatCapsuleButton(
+                        label = t.title,
                         selected = selectedTemplate == t,
-                        onClick = { selectedTemplate = t },
-                        label = { Text(t.title) }
+                        onClick = { selectedTemplate = t }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "حجم الخط: ${fontSize.toInt()}sp", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("حجم الخط: ${fontSize.toInt()}sp", style = MaterialTheme.typography.titleSmall)
             Slider(
                 value = fontSize,
                 onValueChange = { fontSize = it },
                 valueRange = 14f..26f
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = showNarrator, onCheckedChange = { showNarrator = it })
-                    Text("إظهار الراوي", fontSize = 13.sp)
+                    Text("إظهار الراوي", style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = showSource, onCheckedChange = { showSource = it })
-                    Text("إظهار المصدر", fontSize = 13.sp)
+                    Text("إظهار المصدر", style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Button(
+            MishkatPrimaryButton(
+                text = "مشاركة نص البطاقة",
+                iconRes = com.example.R.drawable.ic_lucide_share_2,
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     val shareIntent = Intent().apply {
                         action = Intent.ACTION_SEND
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "من تطبيق مِشكاة:\n\n${hadith.fullText}\n\nالراوي: ${hadith.narrator ?: "غير متوفر"}\nالمصدر: $collectionName")
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            buildString {
+                                append("من مكتبة مِشكاة:\n\n")
+                                append(hadith.fullText)
+                                if (showNarrator && !hadith.cleanNarrator.isNullOrBlank()) {
+                                    append("\n\nالراوي: ${hadith.cleanNarrator}")
+                                }
+                                if (showSource) {
+                                    append("\nالمصدر: $collectionName")
+                                }
+                            }
+                        )
                     }
                     context.startActivity(Intent.createChooser(shareIntent, "مشاركة بطاقة الحديث"))
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Text(text = "مشاركة بطاقة الحديث", fontSize = 15.sp)
-            }
+                }
+            )
             Spacer(modifier = Modifier.height(20.dp))
         }
     }

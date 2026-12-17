@@ -6,23 +6,39 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.mishkat.data.local.DownloadRecord
-import com.example.mishkat.data.local.ExtendedStorage
-import com.example.mishkat.data.local.SavedHadithRecord
+import com.example.mishkat.data.local.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.util.NotificationHelper
+import com.example.mishkat.util.NotificationScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+data class HadithDetailContext(
+    val hadith: Hadith,
+    val collectionName: String,
+    val siblings: List<Pair<Hadith, String>>,
+    val currentIndex: Int
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HadithRepository(application)
     val searchEngine = SearchEngine(application)
     val extendedStorage = ExtendedStorage(application)
 
+    // Flows
+    val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
+    val downloadsFlow: StateFlow<List<DownloadRecord>> = repository.downloads
+    val progressFlow: StateFlow<List<ReadingProgressRecord>> = repository.progressFlow
+    val bookmarkFlow: StateFlow<List<BookmarkRecord>> = repository.bookmarkFlow
+    val notesFlow: StateFlow<List<NoteRecord>> = repository.notesFlow
+    val historyFlow: StateFlow<List<SavedHadithRecord>> = repository.historyFlow
+    val prefsFlow: StateFlow<AppPreferences> = extendedStorage.prefsFlow
+
+    // Manifest & Library
     var manifest by mutableStateOf<ManifestResponse?>(null)
         private set
     var isLoadingManifest by mutableStateOf(false)
@@ -30,8 +46,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var manifestError by mutableStateOf<String?>(null)
         private set
 
-    // Navigation & active views
-    var currentTab by mutableStateOf("home") // home, book, search, encyclopedia, saved, settings
+    // Navigation
+    var currentTab by mutableStateOf("home")
+    var detailContext by mutableStateOf<HadithDetailContext?>(null)
+        private set
+    var detailRelatedTopics by mutableStateOf<List<TopicItem>>(emptyList())
+        private set
+    var detailRelatedHadiths by mutableStateOf<List<TopicHadithItem>>(emptyList())
+        private set
+
+    // Book Reader state
     var selectedCollection by mutableStateOf<CollectionItem?>(null)
         private set
     var collectionDetail by mutableStateOf<CollectionDetail?>(null)
@@ -45,10 +69,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var isLoadingHadiths by mutableStateOf(false)
         private set
 
+    // Random Hadith state
+    var randomHadith by mutableStateOf<Pair<Hadith, String>?>(null)
+        private set
+    var isLoadingRandomHadith by mutableStateOf(false)
+        private set
+    private val recentRandomUids = ArrayDeque<String>()
+
+    // Daily Hadith
+    var dailyHadith by mutableStateOf<Pair<Hadith, String>?>(null)
+        private set
+
     // Explanation Modal
     var explanationModalVisible by mutableStateOf(false)
         private set
     var explanationLoading by mutableStateOf(false)
+        private set
+    var explanationHadith by mutableStateOf<Hadith?>(null)
+        private set
+    var explanationCollectionName by mutableStateOf("")
         private set
     var currentExplanation by mutableStateOf<ExplanationResponse?>(null)
         private set
@@ -57,15 +96,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var activeExplanationTab by mutableStateOf("explanation")
 
     // Card Dialog State
-    var cardDialogHadith by mutableStateOf<Hadith?>(null)
-
-    fun openCardDialog(hadith: Hadith) {
-        cardDialogHadith = hadith
-    }
-
-    // Downloads & Saved flows
-    val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
-    val downloadsFlow: StateFlow<List<DownloadRecord>> = repository.downloads
+    var cardDialogHadith by mutableStateOf<Pair<Hadith, String>?>(null)
 
     // Download progress
     var isDownloadingBook by mutableStateOf(false)
@@ -73,73 +104,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var downloadProgress by mutableStateOf(0f)
         private set
 
-    // Theme Mode: "system", "light", "dark"
-    var themeMode by mutableStateOf(extendedStorage.getThemeMode())
-        private set
-
-    fun setTheme(mode: String) {
-        themeMode = mode
-        extendedStorage.setThemeMode(mode)
-    }
-
-    // Notifications
-    var notificationsEnabled by mutableStateOf(extendedStorage.getNotificationsEnabled())
-        private set
-
-    fun toggleNotifications(enabled: Boolean) {
-        notificationsEnabled = enabled
-        extendedStorage.setNotificationsEnabled(enabled)
-    }
-
-    fun testNotification() {
-        val daily = dailyHadith
-        val h = daily?.first ?: currentHadiths.firstOrNull() ?: Hadith(
-            id = "1", hadithId = "1", reference = "صحيح البخاري ١",
-            inBookReference = "١", hadithNumber = "1", narrator = "عمر بن الخطاب رضي الله عنه",
-            textAr = "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى.",
-            matnAr = "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى.",
-            gradeAr = "صحيح", hadeethencId1 = "1", explanationId = "1", hadeethencId2 = "1"
-        )
-        NotificationHelper.showHadithNotification(
-            context = getApplication(),
-            title = "حديث اليوم · مِشكاة",
-            hadithText = h.fullText,
-            narrator = h.narrator,
-            source = daily?.second ?: "مِشكاة",
-            hadithId = h.uniqueId
-        )
-    }
-
     // Search State
     var searchQuery by mutableStateOf("")
+    var withinResultsQuery by mutableStateOf("")
     var searchResults by mutableStateOf<List<SearchResult>>(emptyList())
+        private set
+    var totalSearchMatches by mutableStateOf(0)
+        private set
+    var searchDurationMs by mutableStateOf(0L)
+        private set
+    var highlightTokens by mutableStateOf<List<String>>(emptyList())
         private set
     var spellingSuggestion by mutableStateOf<String?>(null)
         private set
+    var liveSuggestions by mutableStateOf<List<String>>(emptyList())
+        private set
     var isSearching by mutableStateOf(false)
+        private set
+    var searchLimit by mutableStateOf(60)
         private set
     var searchFilterCollection by mutableStateOf<String?>(null)
     var searchFilterQudsi by mutableStateOf(false)
+    var searchFilterGrade by mutableStateOf<String?>(null)
+    var searchFilterTopicId by mutableStateOf<String?>(null)
+    var searchFilterNarrator by mutableStateOf("")
     private var searchJob: Job? = null
 
-    // Topics & Encyclopedia State
+    // Encyclopedia State
+    var encyclopediaCategories by mutableStateOf<List<EncyclopediaCategory>>(emptyList())
+        private set
     var topicsList by mutableStateOf<List<TopicItem>>(emptyList())
+        private set
+    var selectedCategory by mutableStateOf<EncyclopediaCategory?>(null)
         private set
     var selectedTopic by mutableStateOf<TopicItem?>(null)
         private set
-    var topicHadiths by mutableStateOf<List<Hadith>>(emptyList())
+    var topicHadiths by mutableStateOf<List<TopicHadithItem>>(emptyList())
         private set
+    var topicSearchQuery by mutableStateOf("")
+    var topicCollectionFilter by mutableStateOf<String?>(null)
     var isLoadingTopicHadiths by mutableStateOf(false)
         private set
 
-    // Daily Hadith
-    var dailyHadith by mutableStateOf<Pair<Hadith, String>?>(null)
+    // Snackbar feedback
+    var snackbarMessage by mutableStateOf<String?>(null)
         private set
 
     init {
         loadManifest()
-        loadTopics()
+        loadEncyclopedia()
         loadDailyHadith()
+        restoreOrPickRandomHadith()
+        if (prefsFlow.value.notificationsEnabled) {
+            NotificationScheduler.scheduleDaily(
+                getApplication(),
+                prefsFlow.value.notificationHour,
+                prefsFlow.value.notificationMinute
+            )
+        }
+    }
+
+    fun showMessage(msg: String) {
+        snackbarMessage = msg
+    }
+
+    fun clearMessage() {
+        snackbarMessage = null
     }
 
     fun loadManifest() {
@@ -149,16 +179,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 manifest = repository.getManifest()
             } catch (e: Exception) {
-                manifestError = "تعذّر تحميل الفهرس: ${e.localizedMessage}"
+                manifestError = "تعذّر تحميل فهرس المصنفات: ${e.localizedMessage ?: "خطأ غير معروف"}"
             } finally {
                 isLoadingManifest = false
             }
         }
     }
 
-    private fun loadTopics() {
+    private fun loadEncyclopedia() {
         viewModelScope.launch {
             topicsList = searchEngine.getTopics()
+            encyclopediaCategories = searchEngine.getEncyclopediaCategories()
         }
     }
 
@@ -168,42 +199,245 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectTopic(topic: TopicItem?) {
+    private fun restoreOrPickRandomHadith() {
+        viewModelScope.launch {
+            val savedUid = prefsFlow.value.lastRandomHadithUid
+            if (!savedUid.isNullOrBlank()) {
+                val restored = searchEngine.getHadithByUid(savedUid)
+                if (restored != null) {
+                    randomHadith = restored
+                    recentRandomUids.addLast(savedUid)
+                    return@launch
+                }
+            }
+            pickNextRandomHadith(saveToRecent = false)
+        }
+    }
+
+    fun pickNextRandomHadith(saveToRecent: Boolean = true) {
+        if (isLoadingRandomHadith) return
+        viewModelScope.launch {
+            isLoadingRandomHadith = true
+            try {
+                val exclude = recentRandomUids.toSet()
+                val picked = searchEngine.getRandomHadith(exclude, repository)
+                randomHadith = picked
+                val uid = picked.first.uniqueId
+                if (recentRandomUids.size >= 16) recentRandomUids.removeFirst()
+                recentRandomUids.addLast(uid)
+                if (saveToRecent) {
+                    extendedStorage.setLastRandomHadithUid(uid)
+                } else if (prefsFlow.value.lastRandomHadithUid == null) {
+                    extendedStorage.setLastRandomHadithUid(uid)
+                }
+            } finally {
+                isLoadingRandomHadith = false
+            }
+        }
+    }
+
+    // Preferences Actions
+    fun setTheme(mode: String) = extendedStorage.setThemeMode(mode)
+    fun setReadingFontSize(sizeSp: Float) = extendedStorage.setReadingFontSize(sizeSp)
+    fun setComfortableReadingMode(enabled: Boolean) = extendedStorage.setComfortableReadingMode(enabled)
+    fun setReduceMotion(enabled: Boolean) = extendedStorage.setReduceMotion(enabled)
+
+    fun toggleNotifications(enabled: Boolean) {
+        extendedStorage.setNotificationsEnabled(enabled)
+        if (enabled) {
+            NotificationScheduler.scheduleDaily(
+                getApplication(),
+                prefsFlow.value.notificationHour,
+                prefsFlow.value.notificationMinute
+            )
+            showMessage("تم تفعيل تذكير حديث اليوم")
+        } else {
+            NotificationScheduler.cancelDaily(getApplication())
+            showMessage("تم إيقاف الإشعارات اليومية")
+        }
+    }
+
+    fun updateNotificationTime(hour: Int, minute: Int) {
+        extendedStorage.setNotificationTime(hour, minute)
+        if (prefsFlow.value.notificationsEnabled) {
+            NotificationScheduler.scheduleDaily(getApplication(), hour, minute)
+        }
+        showMessage("تم تحديث موعد الإشعار اليومي")
+    }
+
+    fun testNotification(): Boolean {
+        val daily = dailyHadith ?: randomHadith
+        val h = daily?.first ?: currentHadiths.firstOrNull() ?: return false
+        val sent = NotificationHelper.showHadithNotification(
+            context = getApplication(),
+            title = "حديث اليوم · مِشكاة",
+            hadithText = h.fullText,
+            narrator = h.cleanNarrator,
+            source = daily?.second ?: "مِشكاة",
+            hadithId = h.uniqueId
+        )
+        showMessage(if (sent) "تم إرسال إشعار حديث اليوم" else "يرجى السماح بصلاحية الإشعارات أولاً")
+        return sent
+    }
+
+    // Independent Hadith Detail Navigation
+    fun openHadithDetail(
+        hadith: Hadith,
+        collectionName: String,
+        siblings: List<Pair<Hadith, String>> = listOf(hadith to collectionName)
+    ) {
+        val list = if (siblings.isEmpty()) listOf(hadith to collectionName) else siblings
+        val idx = list.indexOfFirst { it.first.uniqueId == hadith.uniqueId }.coerceAtLeast(0)
+        detailContext = HadithDetailContext(
+            hadith = hadith,
+            collectionName = collectionName,
+            siblings = list,
+            currentIndex = idx
+        )
+        repository.recordHistory(hadith, collectionName)
+        loadDetailRelations(hadith)
+    }
+
+    fun openHadithByUid(uid: String) {
+        viewModelScope.launch {
+            val found = searchEngine.getHadithByUid(uid)
+            if (found != null) {
+                openHadithDetail(found.first, found.second)
+            }
+        }
+    }
+
+    fun navigateDetailSibling(delta: Int) {
+        val ctx = detailContext ?: return
+        val newIdx = ctx.currentIndex + delta
+        if (newIdx !in ctx.siblings.indices) return
+        val (h, col) = ctx.siblings[newIdx]
+        detailContext = ctx.copy(hadith = h, collectionName = col, currentIndex = newIdx)
+        repository.recordHistory(h, col)
+        loadDetailRelations(h)
+    }
+
+    fun closeHadithDetail() {
+        detailContext = null
+        detailRelatedTopics = emptyList()
+        detailRelatedHadiths = emptyList()
+    }
+
+    private fun loadDetailRelations(hadith: Hadith) {
+        viewModelScope.launch {
+            detailRelatedTopics = searchEngine.getTopicsForHadith(hadith)
+            detailRelatedHadiths = searchEngine.getRelatedHadiths(hadith, limit = 4)
+        }
+    }
+
+    // Encyclopedia Actions
+    fun selectCategory(category: EncyclopediaCategory?) {
+        selectedCategory = category
+        selectedTopic = null
+        topicHadiths = emptyList()
+    }
+
+    fun selectTopic(topic: TopicItem?, fromOutside: Boolean = false) {
         selectedTopic = topic
+        topicSearchQuery = ""
+        topicCollectionFilter = null
         if (topic == null) {
             topicHadiths = emptyList()
             return
         }
+        if (fromOutside) {
+            currentTab = "encyclopedia"
+            selectedCategory = encyclopediaCategories.find { it.id == topic.categoryId }
+        }
+        extendedStorage.setLastVisitedTopicId(topic.id)
+        loadCurrentTopicHadiths()
+    }
+
+    fun onTopicFilterChanged(query: String = topicSearchQuery, collectionId: String? = topicCollectionFilter) {
+        topicSearchQuery = query
+        topicCollectionFilter = collectionId
+        loadCurrentTopicHadiths()
+    }
+
+    private fun loadCurrentTopicHadiths() {
+        val topic = selectedTopic ?: return
         viewModelScope.launch {
             isLoadingTopicHadiths = true
             try {
-                topicHadiths = searchEngine.getHadithsForTopic(topic.id)
+                topicHadiths = searchEngine.getTopicHadiths(
+                    topicId = topic.id,
+                    collectionFilter = topicCollectionFilter,
+                    queryFilter = topicSearchQuery
+                )
             } finally {
                 isLoadingTopicHadiths = false
             }
         }
     }
 
-    fun onSearchQueryChanged(q: String) {
+    fun toggleFavoriteTopic(topicId: String) {
+        extendedStorage.toggleFavoriteTopic(topicId)
+    }
+
+    // Search Actions
+    fun onSearchQueryChanged(q: String, saveHistory: Boolean = false) {
         searchQuery = q
+        searchLimit = 60
+        runSearch(q, saveHistory)
+    }
+
+    fun onWithinQueryChanged(q: String) {
+        withinResultsQuery = q
+        runSearch(searchQuery, saveHistory = false)
+    }
+
+    fun loadMoreSearchResults() {
+        searchLimit += 60
+        runSearch(searchQuery, saveHistory = false)
+    }
+
+    fun refreshSearchFilters() {
+        searchLimit = 60
+        if (searchQuery.isNotBlank()) {
+            runSearch(searchQuery, saveHistory = false)
+        }
+    }
+
+    private fun runSearch(q: String, saveHistory: Boolean) {
         searchJob?.cancel()
         if (q.isBlank()) {
             searchResults = emptyList()
+            totalSearchMatches = 0
             spellingSuggestion = null
+            liveSuggestions = emptyList()
+            highlightTokens = emptyList()
             isSearching = false
             return
         }
         searchJob = viewModelScope.launch {
-            delay(300) // Debounce 300ms
+            liveSuggestions = searchEngine.getLiveSuggestions(q)
+            delay(260)
             isSearching = true
             try {
-                val (res, sug) = searchEngine.search(
+                if (saveHistory) extendedStorage.addRecentSearch(q)
+                val resp = searchEngine.search(
                     rawQuery = q,
                     collectionFilter = searchFilterCollection,
-                    qudsiOnly = searchFilterQudsi
+                    qudsiOnly = searchFilterQudsi,
+                    gradeFilter = searchFilterGrade,
+                    topicFilter = searchFilterTopicId,
+                    narratorFilter = searchFilterNarrator,
+                    withinQuery = withinResultsQuery,
+                    limit = searchLimit
                 )
-                searchResults = res
-                spellingSuggestion = sug
+                searchResults = resp.results
+                totalSearchMatches = resp.totalMatches
+                spellingSuggestion = resp.spellingSuggestion
+                highlightTokens = resp.queryTokensForHighlight
+                searchDurationMs = resp.searchDurationMs
+                if (resp.results.isNotEmpty() && q.trim().length >= 3) {
+                    extendedStorage.addRecentSearch(q)
+                }
             } finally {
                 isSearching = false
             }
@@ -211,11 +445,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applySpellingSuggestion(sug: String) {
-        searchQuery = sug
-        onSearchQueryChanged(sug)
+        onSearchQueryChanged(sug, saveHistory = true)
     }
 
-    fun openCollection(collection: CollectionItem) {
+    fun clearAllSearchFilters() {
+        searchFilterCollection = null
+        searchFilterQudsi = false
+        searchFilterGrade = null
+        searchFilterTopicId = null
+        searchFilterNarrator = ""
+        withinResultsQuery = ""
+        refreshSearchFilters()
+    }
+
+    // Collection & Book Reader Actions
+    fun openCollection(collection: CollectionItem, initialBookKey: String? = null, initialPage: Int = 0) {
         selectedCollection = collection
         currentTab = "book"
         viewModelScope.launch {
@@ -223,17 +467,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val detail = repository.getCollectionDetail(collection.id)
                 collectionDetail = detail
                 if (detail.books.isNotEmpty()) {
-                    openBook(detail.books[0])
+                    val targetBook = if (initialBookKey != null) {
+                        detail.books.find { it.key == initialBookKey } ?: detail.books[0]
+                    } else {
+                        detail.books[0]
+                    }
+                    openBook(targetBook, initialPage)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 collectionDetail = null
             }
         }
     }
 
-    fun openBook(book: BookItem) {
+    fun resumeReading(progress: ReadingProgressRecord) {
+        val col = manifest?.collections?.find { it.id == progress.collectionId }
+            ?: CollectionItem(progress.collectionId, progress.collectionName, progress.collectionName)
+        openCollection(col, initialBookKey = progress.bookKey, initialPage = progress.pageIndex)
+    }
+
+    fun openBook(book: BookItem, startPage: Int = 0) {
         selectedBook = book
-        currentPageIndex = 0
+        currentPageIndex = startPage.coerceIn(0, (book.pages.size - 1).coerceAtLeast(0))
         loadCurrentPageHadiths()
     }
 
@@ -246,13 +501,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadCurrentPageHadiths() {
+        val col = selectedCollection ?: return
         val book = selectedBook ?: return
         val pagePath = book.pages.getOrNull(currentPageIndex) ?: return
         viewModelScope.launch {
             isLoadingHadiths = true
             try {
                 currentHadiths = repository.getPageHadiths(pagePath)
-            } catch (e: Exception) {
+                repository.saveProgress(
+                    ReadingProgressRecord(
+                        collectionId = col.id,
+                        collectionName = col.displayName,
+                        bookKey = book.key,
+                        bookName = book.displayName,
+                        pageIndex = currentPageIndex,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            } catch (_: Exception) {
                 currentHadiths = emptyList()
             } finally {
                 isLoadingHadiths = false
@@ -260,49 +526,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleSaveHadith(hadith: Hadith) {
+    // Favorites, Bookmarks, Notes
+    fun toggleSaveHadith(hadith: Hadith, collectionName: String? = null) {
+        val colName = collectionName ?: selectedCollection?.displayName ?: "مكتبة مشكاة"
         viewModelScope.launch {
             val id = hadith.uniqueId
-            val isAlreadySaved = repository.isSaved(id)
-            if (isAlreadySaved) {
+            if (repository.isSaved(id)) {
                 repository.removeSavedHadith(id)
+                showMessage("تمت إزالة الحديث من المفضلة")
             } else {
-                repository.saveHadith(hadith, selectedCollection?.displayName ?: "مجموعة عامة")
+                repository.saveHadith(hadith, colName)
+                showMessage("تم حفظ الحديث في المفضلة")
             }
         }
     }
 
-    fun removeSaved(id: String) {
-        viewModelScope.launch {
-            repository.removeSavedHadith(id)
+    fun toggleBookmarkHadith(hadith: Hadith, collectionName: String, bookName: String) {
+        val id = hadith.uniqueId
+        val exists = bookmarkFlow.value.any { it.id == id }
+        if (exists) {
+            repository.removeBookmark(id)
+            showMessage("تمت إزالة العلامة المرجعية")
+        } else {
+            val json = com.google.gson.Gson().toJson(hadith)
+            repository.addBookmark(
+                BookmarkRecord(
+                    id = id,
+                    collectionName = collectionName,
+                    bookName = bookName,
+                    hadithJson = json,
+                    label = hadith.displayNumber?.let { "حديث $it" } ?: "علامة مرجعية",
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+            showMessage("تمت إضافة العلامة المرجعية")
         }
     }
 
-    fun removeDownload(key: String) {
-        viewModelScope.launch {
-            repository.removeDownload(key)
-        }
+    fun saveHadithNote(hadithId: String, note: String) {
+        repository.saveNote(hadithId, note)
+        showMessage("تم حفظ الفائدة الشخصية")
     }
 
-    fun openExplanation(hadith: Hadith) {
+    fun openCardDialog(hadith: Hadith, collectionName: String) {
+        cardDialogHadith = hadith to collectionName
+    }
+
+    fun openExplanation(hadith: Hadith, collectionName: String = "") {
         explanationModalVisible = true
+        explanationHadith = hadith
+        explanationCollectionName = collectionName
         currentExplanation = null
         explanationError = null
         activeExplanationTab = "explanation"
 
         val encId = hadith.resolvedHadeethEncId
         if (encId.isNullOrBlank()) {
-            explanationError = "لم يُربط هذا الحديث بمعرّف في موسوعة HadeethEnc."
+            // Do NOT show a dead-end error; display rich offline information tab cleanly
+            activeExplanationTab = "source"
             return
         }
 
         viewModelScope.launch {
             explanationLoading = true
             try {
-                val resp = repository.getExplanation(encId)
-                currentExplanation = resp
-            } catch (e: Exception) {
-                explanationError = "تعذّر جلب الشرح. تحقق من الاتصال."
+                currentExplanation = repository.getExplanation(encId)
+            } catch (_: Exception) {
+                explanationError = "تعذّر الاتصال بموسوعة الشروح. يمكنك تصفح التخريج والمعلومات المحلية."
             } finally {
                 explanationLoading = false
             }
@@ -316,7 +606,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadCurrentBook() {
         val col = selectedCollection ?: return
         val book = selectedBook ?: return
-        if (book.pages.isEmpty()) return
+        if (book.pages.isEmpty() || isDownloadingBook) return
 
         viewModelScope.launch {
             isDownloadingBook = true
@@ -334,11 +624,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     collectionName = col.displayName,
                     pages = book.pages
                 )
-            } catch (e: Exception) {
-                // failed
+                showMessage("تم حفظ «${book.displayName}» للقراءة دون اتصال")
+            } catch (_: Exception) {
+                showMessage("تعذّر حفظ الكتاب")
             } finally {
                 isDownloadingBook = false
             }
+        }
+    }
+
+    fun removeDownload(key: String) {
+        viewModelScope.launch {
+            repository.removeDownload(key)
         }
     }
 }

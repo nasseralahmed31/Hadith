@@ -5,14 +5,29 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.mishkat.MainActivity
 
 object NotificationHelper {
     const val CHANNEL_ID = "mishkat_daily_hadith_channel"
-    private const val NOTIFICATION_ID = 1001
+    const val EXTRA_HADITH_ID = "EXTRA_HADITH_ID"
+    private const val DAILY_NOTIFICATION_ID = 1001
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+    }
 
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -24,7 +39,7 @@ object NotificationHelper {
                 enableVibration(true)
                 enableLights(true)
             }
-            val notificationManager: NotificationManager =
+            val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.createNotificationChannel(channel)
         }
@@ -37,17 +52,17 @@ object NotificationHelper {
         narrator: String?,
         source: String?,
         hadithId: String? = null
-    ) {
+    ): Boolean {
         createNotificationChannel(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            putExtra("EXTRA_HADITH_ID", hadithId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_HADITH_ID, hadithId)
         }
 
-        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+        val pendingIntent = PendingIntent.getActivity(
             context,
-            0,
+            (hadithId?.hashCode() ?: 1001),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -60,13 +75,13 @@ object NotificationHelper {
                 append(narrator)
             }
             if (!source.isNullOrBlank()) {
-                append(" | المصدر: ")
+                append(" · المصدر: ")
                 append(source)
             }
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(hadithText)
             .setSubText(subtext)
@@ -74,13 +89,14 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
 
-        try {
-            with(NotificationManagerCompat.from(context)) {
-                notify(NOTIFICATION_ID, builder.build())
-            }
-        } catch (e: SecurityException) {
-            // Permission not granted on Android 13+
+        return try {
+            if (!hasNotificationPermission(context)) return false
+            NotificationManagerCompat.from(context).notify(DAILY_NOTIFICATION_ID, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
         }
     }
 }

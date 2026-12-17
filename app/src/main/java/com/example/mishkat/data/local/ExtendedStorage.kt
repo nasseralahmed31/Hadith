@@ -42,12 +42,29 @@ data class NotificationScheduleRecord(
     val enabled: Boolean
 )
 
+data class AppPreferences(
+    val themeMode: String = "system",
+    val notificationsEnabled: Boolean = true,
+    val notificationHour: Int = 8,
+    val notificationMinute: Int = 0,
+    val readingFontSize: Float = 17.5f,
+    val comfortableReadingMode: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val lastVisitedTopicId: String? = null,
+    val lastRandomHadithUid: String? = null,
+    val favoriteTopicIds: List<String> = emptyList(),
+    val recentSearches: List<String> = emptyList()
+)
+
 class ExtendedStorage(context: Context) {
     private val gson = Gson()
     private val progressFile = File(context.filesDir, "reading_progress.json")
     private val bookmarkFile = File(context.filesDir, "bookmarks.json")
     private val notesFile = File(context.filesDir, "hadith_notes.json")
     private val scheduleFile = File(context.filesDir, "notification_schedules.json")
+    private val historyFile = File(context.filesDir, "reading_history.json")
+    private val prefsFile = File(context.filesDir, "app_preferences_v2.json")
+    private val legacyPrefsFile = File(context.filesDir, "app_preferences.json")
 
     private val _progressFlow = MutableStateFlow<List<ReadingProgressRecord>>(loadList(progressFile))
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = _progressFlow.asStateFlow()
@@ -60,6 +77,12 @@ class ExtendedStorage(context: Context) {
 
     private val _scheduleFlow = MutableStateFlow<List<NotificationScheduleRecord>>(loadList(scheduleFile))
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = _scheduleFlow.asStateFlow()
+
+    private val _historyFlow = MutableStateFlow<List<SavedHadithRecord>>(loadList(historyFile))
+    val historyFlow: StateFlow<List<SavedHadithRecord>> = _historyFlow.asStateFlow()
+
+    private val _prefsFlow = MutableStateFlow(loadPreferences())
+    val prefsFlow: StateFlow<AppPreferences> = _prefsFlow.asStateFlow()
 
     private inline fun <reified T> loadList(file: File): List<T> {
         return try {
@@ -77,95 +100,139 @@ class ExtendedStorage(context: Context) {
         try {
             file.writeText(gson.toJson(list))
             flow.value = list
-        } catch (e: Exception) {}
+        } catch (_: Exception) {}
+    }
+
+    private fun loadPreferences(): AppPreferences {
+        try {
+            if (prefsFile.exists()) {
+                val parsed = gson.fromJson(prefsFile.readText(), AppPreferences::class.java)
+                if (parsed != null) return parsed
+            }
+            if (legacyPrefsFile.exists()) {
+                val map = gson.fromJson<Map<String, Any>>(
+                    legacyPrefsFile.readText(),
+                    object : TypeToken<Map<String, Any>>() {}.type
+                )
+                return AppPreferences(
+                    themeMode = (map["themeMode"] as? String) ?: "system",
+                    notificationsEnabled = (map["notificationsEnabled"] as? Boolean) ?: true
+                )
+            }
+        } catch (_: Exception) {}
+        return AppPreferences()
+    }
+
+    private fun updatePrefs(transform: (AppPreferences) -> AppPreferences) {
+        val updated = transform(_prefsFlow.value)
+        _prefsFlow.value = updated
+        try {
+            prefsFile.writeText(gson.toJson(updated))
+        } catch (_: Exception) {}
     }
 
     fun saveProgress(progress: ReadingProgressRecord) {
-        val list = loadList<ReadingProgressRecord>(progressFile).toMutableList()
+        val list = _progressFlow.value.toMutableList()
         list.removeAll { it.collectionId == progress.collectionId }
         list.add(0, progress)
-        saveList(progressFile, list, _progressFlow)
+        saveList(progressFile, list.take(20), _progressFlow)
+    }
+
+    fun addReadingHistory(record: SavedHadithRecord) {
+        val list = _historyFlow.value.toMutableList()
+        list.removeAll { it.id == record.id }
+        list.add(0, record)
+        saveList(historyFile, list.take(40), _historyFlow)
+    }
+
+    fun clearReadingHistory() {
+        saveList(historyFile, emptyList(), _historyFlow)
     }
 
     fun addBookmark(bookmark: BookmarkRecord) {
-        val list = loadList<BookmarkRecord>(bookmarkFile).toMutableList()
+        val list = _bookmarkFlow.value.toMutableList()
         list.removeAll { it.id == bookmark.id }
         list.add(0, bookmark)
         saveList(bookmarkFile, list, _bookmarkFlow)
     }
 
     fun removeBookmark(id: String) {
-        val list = loadList<BookmarkRecord>(bookmarkFile).toMutableList()
+        val list = _bookmarkFlow.value.toMutableList()
         list.removeAll { it.id == id }
         saveList(bookmarkFile, list, _bookmarkFlow)
     }
 
     fun saveNote(hadithId: String, note: String) {
-        val list = loadList<NoteRecord>(notesFile).toMutableList()
-        list.removeAll { hadithId == it.hadithId }
-        list.add(0, NoteRecord(hadithId, note, System.currentTimeMillis()))
+        val list = _notesFlow.value.toMutableList()
+        list.removeAll { it.hadithId == hadithId }
+        if (note.isNotBlank()) {
+            list.add(0, NoteRecord(hadithId, note.trim(), System.currentTimeMillis()))
+        }
         saveList(notesFile, list, _notesFlow)
     }
 
     fun getNote(hadithId: String): String? {
-        return loadList<NoteRecord>(notesFile).find { it.hadithId == hadithId }?.note
+        return _notesFlow.value.find { it.hadithId == hadithId }?.note
     }
 
     fun saveSchedule(schedule: NotificationScheduleRecord) {
-        val list = loadList<NotificationScheduleRecord>(scheduleFile).toMutableList()
+        val list = _scheduleFlow.value.toMutableList()
         list.removeAll { it.id == schedule.id }
         list.add(schedule)
         saveList(scheduleFile, list, _scheduleFlow)
     }
 
     fun removeSchedule(id: String) {
-        val list = loadList<NotificationScheduleRecord>(scheduleFile).toMutableList()
+        val list = _scheduleFlow.value.toMutableList()
         list.removeAll { it.id == id }
         saveList(scheduleFile, list, _scheduleFlow)
     }
 
-    private val prefsFile = File(context.filesDir, "app_preferences.json")
+    fun getThemeMode(): String = _prefsFlow.value.themeMode
+    fun setThemeMode(mode: String) = updatePrefs { it.copy(themeMode = mode) }
 
-    fun getThemeMode(): String {
-        return try {
-            if (prefsFile.exists()) {
-                val json = prefsFile.readText()
-                val map = gson.fromJson<Map<String, Any>>(json, object : TypeToken<Map<String, Any>>() {}.type)
-                (map["themeMode"] as? String) ?: "system"
-            } else "system"
-        } catch (e: Exception) {
-            "system"
+    fun getNotificationsEnabled(): Boolean = _prefsFlow.value.notificationsEnabled
+    fun setNotificationsEnabled(enabled: Boolean) = updatePrefs { it.copy(notificationsEnabled = enabled) }
+
+    fun setNotificationTime(hour: Int, minute: Int) = updatePrefs {
+        it.copy(notificationHour = hour.coerceIn(0, 23), notificationMinute = minute.coerceIn(0, 59))
+    }
+
+    fun setReadingFontSize(sizeSp: Float) = updatePrefs {
+        it.copy(readingFontSize = sizeSp.coerceIn(14f, 26f))
+    }
+
+    fun setComfortableReadingMode(enabled: Boolean) = updatePrefs {
+        it.copy(comfortableReadingMode = enabled)
+    }
+
+    fun setReduceMotion(enabled: Boolean) = updatePrefs {
+        it.copy(reduceMotion = enabled)
+    }
+
+    fun setLastVisitedTopicId(topicId: String?) = updatePrefs {
+        it.copy(lastVisitedTopicId = topicId)
+    }
+
+    fun setLastRandomHadithUid(uid: String?) = updatePrefs {
+        it.copy(lastRandomHadithUid = uid)
+    }
+
+    fun toggleFavoriteTopic(topicId: String) = updatePrefs { prefs ->
+        val next = prefs.favoriteTopicIds.toMutableList()
+        if (topicId in next) next.remove(topicId) else next.add(0, topicId)
+        prefs.copy(favoriteTopicIds = next)
+    }
+
+    fun addRecentSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return
+        updatePrefs { prefs ->
+            val next = prefs.recentSearches.filterNot { it == trimmed }.toMutableList()
+            next.add(0, trimmed)
+            prefs.copy(recentSearches = next.take(12))
         }
     }
 
-    fun setThemeMode(mode: String) {
-        try {
-            val map = if (prefsFile.exists()) {
-                gson.fromJson<MutableMap<String, Any>>(prefsFile.readText(), object : TypeToken<MutableMap<String, Any>>() {}.type) ?: mutableMapOf()
-            } else mutableMapOf()
-            map["themeMode"] = mode
-            prefsFile.writeText(gson.toJson(map))
-        } catch (e: Exception) {}
-    }
-
-    fun getNotificationsEnabled(): Boolean {
-        return try {
-            if (prefsFile.exists()) {
-                val map = gson.fromJson<Map<String, Any>>(prefsFile.readText(), object : TypeToken<Map<String, Any>>() {}.type)
-                (map["notificationsEnabled"] as? Boolean) ?: true
-            } else true
-        } catch (e: Exception) {
-            true
-        }
-    }
-
-    fun setNotificationsEnabled(enabled: Boolean) {
-        try {
-            val map = if (prefsFile.exists()) {
-                gson.fromJson<MutableMap<String, Any>>(prefsFile.readText(), object : TypeToken<MutableMap<String, Any>>() {}.type) ?: mutableMapOf()
-            } else mutableMapOf()
-            map["notificationsEnabled"] = enabled
-            prefsFile.writeText(gson.toJson(map))
-        } catch (e: Exception) {}
-    }
+    fun clearRecentSearches() = updatePrefs { it.copy(recentSearches = emptyList()) }
 }
