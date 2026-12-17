@@ -47,8 +47,10 @@ data class AppPreferences(
     val notificationsEnabled: Boolean = true,
     val notificationHour: Int = 8,
     val notificationMinute: Int = 0,
-    val readingFontSize: Float = 17.5f,
+    val readingFontSize: Float = 18f,
     val comfortableReadingMode: Boolean = false,
+    val highlightMatnEnabled: Boolean = true,
+    val showTashkeel: Boolean = true,
     val reduceMotion: Boolean = false,
     val lastVisitedTopicId: String? = null,
     val lastRandomHadithUid: String? = null,
@@ -204,6 +206,14 @@ class ExtendedStorage(context: Context) {
 
     fun setComfortableReadingMode(enabled: Boolean) = updatePrefs {
         it.copy(comfortableReadingMode = enabled)
+    }
+
+    fun setHighlightMatnEnabled(enabled: Boolean) = updatePrefs {
+        it.copy(highlightMatnEnabled = enabled)
+    }
+
+    fun setShowTashkeel(enabled: Boolean) = updatePrefs {
+        it.copy(showTashkeel = enabled)
     }
 
     fun setReduceMotion(enabled: Boolean) = updatePrefs {

@@ -17,17 +17,17 @@ val CairoFontFamily: FontFamily = if (Build.VERSION.SDK_INT >= Build.VERSION_COD
         Font(
             resId = R.font.cairo,
             weight = FontWeight.Normal,
-            variationSettings = FontVariation.Settings(FontVariation.weight(450))
+            variationSettings = FontVariation.Settings(FontVariation.weight(400))
         ),
         Font(
             resId = R.font.cairo,
             weight = FontWeight.Medium,
-            variationSettings = FontVariation.Settings(FontVariation.weight(550))
+            variationSettings = FontVariation.Settings(FontVariation.weight(500))
         ),
         Font(
             resId = R.font.cairo,
             weight = FontWeight.SemiBold,
-            variationSettings = FontVariation.Settings(FontVariation.weight(650))
+            variationSettings = FontVariation.Settings(FontVariation.weight(600))
         ),
         Font(
             resId = R.font.cairo,
@@ -44,36 +44,56 @@ val CairoFontFamily: FontFamily = if (Build.VERSION.SDK_INT >= Build.VERSION_COD
     )
 }
 
+val HadithLargeStyle = TextStyle(
+    fontFamily = CairoFontFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 20.sp,
+    lineHeight = 38.sp
+)
+
+val HadithMediumStyle = TextStyle(
+    fontFamily = CairoFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 17.sp,
+    lineHeight = 32.sp
+)
+
 val MishkatTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 42.sp
+        fontSize = 34.sp,
+        lineHeight = 46.sp
     ),
     displaySmall = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 36.sp
+        fontSize = 28.sp,
+        lineHeight = 38.sp
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = CairoFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 34.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 32.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        lineHeight = 30.sp
     ),
     headlineSmall = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 28.sp
     ),
     titleLarge = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
-        lineHeight = 26.sp
+        lineHeight = 28.sp
     ),
     titleMedium = TextStyle(
         fontFamily = CairoFontFamily,
@@ -90,12 +110,12 @@ val MishkatTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        lineHeight = 28.sp
+        fontSize = 15.sp,
+        lineHeight = 25.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 22.sp
     ),
@@ -108,8 +128,8 @@ val MishkatTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = CairoFontFamily,
@@ -119,8 +139,8 @@ val MishkatTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
-        lineHeight = 15.sp
+        lineHeight = 16.sp
     )
 )

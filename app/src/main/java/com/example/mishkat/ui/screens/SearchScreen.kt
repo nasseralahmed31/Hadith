@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,8 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -28,6 +31,7 @@ fun SearchScreen(viewModel: MainViewModel) {
     val liveSuggestions = viewModel.liveSuggestions
     val isSearching = viewModel.isSearching
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val extColors = LocalMishkatColors.current
     var showAdvancedFilters by remember { mutableStateOf(false) }
 
     val activeFiltersCount = listOfNotNull(
@@ -43,56 +47,98 @@ fun SearchScreen(viewModel: MainViewModel) {
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        MishkatSectionHeader(
-            title = "محرك البحث الحديثي الهجين",
-            subtitle = "بحث نصي وصرفي ودلالي في كامل قاعدة البيانات (47,159 نصاً)",
-            trailing = {
-                MishkatCapsuleButton(
-                    label = if (activeFiltersCount > 0) "فلاتر ($activeFiltersCount)" else "فلاتر",
-                    selected = showAdvancedFilters || activeFiltersCount > 0,
-                    iconRes = com.example.R.drawable.ic_lucide_sliders,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { showAdvancedFilters = !showAdvancedFilters }
+        // 1. Header with result count pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "البحث في الأحاديث",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                color = extColors.surfaceContainer,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = if (viewModel.searchQuery.isNotBlank() && !isSearching) {
+                        "${totalMatches.toLocaleString()} نتيجة"
+                    } else {
+                        "47,159 نصاً"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 2. Prominent Rounded Search Input
+        MishkatRoundedSearchBar(
+            query = viewModel.searchQuery,
+            onQueryChange = { viewModel.onSearchQueryChanged(it) },
+            placeholder = "ابحث باللفظ أو المعنى أو الراوي أو رقم الحديث...",
+            focusedBorder = true,
+            inputModifier = Modifier.testTag("search_input")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Search Input Field
-        OutlinedTextField(
-            value = viewModel.searchQuery,
-            onValueChange = { viewModel.onSearchQueryChanged(it) },
+        // 3. Horizontal Filter Chips Row
+        val selectedColName = viewModel.manifest?.collections
+            ?.find { it.id == viewModel.searchFilterCollection }?.displayName ?: "الكل"
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("search_input"),
-            placeholder = { Text("ابحث باللفظ أو المعنى أو الراوي أو رقم الحديث...") },
-            singleLine = true,
-            leadingIcon = {
-                Icon(
-                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_search),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            trailingIcon = {
-                if (viewModel.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_x),
-                            contentDescription = "مسح البحث",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MishkatCapsuleButton(
+                label = if (activeFiltersCount > 0) "تصفية ($activeFiltersCount)" else "تصفية",
+                selected = true,
+                iconRes = R.drawable.ic_lucide_sliders,
+                reduceMotion = prefs.reduceMotion,
+                onClick = { showAdvancedFilters = !showAdvancedFilters }
+            )
+            MishkatCapsuleButton(
+                label = "المصنف: $selectedColName",
+                selected = viewModel.searchFilterCollection != null,
+                reduceMotion = prefs.reduceMotion,
+                onClick = { showAdvancedFilters = true }
+            )
+            MishkatCapsuleButton(
+                label = "الراوي",
+                selected = viewModel.searchFilterNarrator.isNotBlank(),
+                reduceMotion = prefs.reduceMotion,
+                onClick = { showAdvancedFilters = true }
+            )
+            MishkatCapsuleButton(
+                label = "القدسي",
+                selected = viewModel.searchFilterQudsi,
+                iconRes = R.drawable.ic_lucide_sparkles,
+                reduceMotion = prefs.reduceMotion,
+                onClick = {
+                    viewModel.searchFilterQudsi = !viewModel.searchFilterQudsi
+                    viewModel.refreshSearchFilters()
                 }
-            },
-            shape = RoundedCornerShape(14.dp)
-        )
+            )
+            MishkatCapsuleButton(
+                label = "الموضوع",
+                selected = viewModel.searchFilterTopicId != null,
+                reduceMotion = prefs.reduceMotion,
+                onClick = { showAdvancedFilters = true }
+            )
+        }
 
         // Live Autocomplete Suggestions while typing
         if (viewModel.searchQuery.length >= 2 && liveSuggestions.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -103,7 +149,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                     MishkatCapsuleButton(
                         label = sug,
                         selected = false,
-                        iconRes = com.example.R.drawable.ic_lucide_search,
+                        iconRes = R.drawable.ic_lucide_search,
                         reduceMotion = prefs.reduceMotion,
                         onClick = { viewModel.onSearchQueryChanged(sug, saveHistory = true) }
                     )
@@ -113,20 +159,20 @@ fun SearchScreen(viewModel: MainViewModel) {
 
         // Spelling Correction Suggestion
         if (!suggestion.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("هل تقصد:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 MishkatCapsuleButton(
                     label = suggestion,
                     selected = true,
-                    iconRes = com.example.R.drawable.ic_lucide_search,
+                    iconRes = R.drawable.ic_lucide_search,
                     reduceMotion = prefs.reduceMotion,
                     onClick = { viewModel.applySpellingSuggestion(suggestion) }
                 )
             }
         }
 
-        // Advanced Filters Drawer (Collections 1..18, Qudsi, Grade, Topic, Narrator)
+        // Advanced Filters Drawer
         AnimatedVisibility(visible = showAdvancedFilters) {
             MishkatCard(
                 modifier = Modifier.padding(top = 10.dp),
@@ -142,28 +188,19 @@ fun SearchScreen(viewModel: MainViewModel) {
                         if (activeFiltersCount > 0) {
                             MishkatTextIconButton(
                                 text = "مسح الكل",
-                                iconRes = com.example.R.drawable.ic_lucide_trash_2,
+                                iconRes = R.drawable.ic_lucide_trash_2,
                                 onClick = { viewModel.clearAllSearchFilters() }
                             )
                         }
                     }
 
-                    // Grade + Qudsi row
+                    // Grade row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MishkatCapsuleButton(
-                            label = "الأحاديث القدسية",
-                            selected = viewModel.searchFilterQudsi,
-                            reduceMotion = prefs.reduceMotion,
-                            onClick = {
-                                viewModel.searchFilterQudsi = !viewModel.searchFilterQudsi
-                                viewModel.refreshSearchFilters()
-                            }
-                        )
                         listOf("صحيح", "حسن", "حسن صحيح", "ضعيف").forEach { g ->
                             MishkatCapsuleButton(
                                 label = g,
@@ -241,63 +278,42 @@ fun SearchScreen(viewModel: MainViewModel) {
                             viewModel.refreshSearchFilters()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("تصفية باسم الراوي (مثال: أبو هريرة أو Anas)") },
+                        placeholder = { Text("تصفية باسم الراوي (مثال: أبو هريرة)") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                 }
             }
         }
 
-        // Search Within Results bar (when results exist)
+        // Search Within Results bar
         if (results.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = viewModel.withinResultsQuery,
-                onValueChange = { viewModel.onWithinQueryChanged(it) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("تضييق البحث داخل النتائج الحالية...") },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_sliders),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (viewModel.withinResultsQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onWithinQueryChanged("") }) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_x),
-                                contentDescription = "مسح",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(12.dp)
+            MishkatRoundedSearchBar(
+                query = viewModel.withinResultsQuery,
+                onQueryChange = { viewModel.onWithinQueryChanged(it) },
+                placeholder = "تضييق البحث داخل النتائج الحالية..."
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
         // Results Summary Bar
-        if (viewModel.searchQuery.isNotBlank() && !isSearching) {
+        if (viewModel.searchQuery.isNotBlank() && !isSearching && results.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "عُثر على ${totalMatches.toLocaleString()} نتيجة (${viewModel.searchDurationMs} مللي ثانية)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "نتائج البحث (${totalMatches.toLocaleString()} • ${viewModel.searchDurationMs} مللي ثانية)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 if (results.size < totalMatches) {
                     Text(
                         text = "معروض ${results.size}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -324,10 +340,14 @@ fun SearchScreen(viewModel: MainViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("عمليات البحث الأخيرة", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "عمليات بحث سابقة",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 MishkatTextIconButton(
-                                    text = "مسح",
-                                    iconRes = com.example.R.drawable.ic_lucide_trash_2,
+                                    text = "مسح السجل",
+                                    iconRes = R.drawable.ic_lucide_trash_2,
                                     onClick = { viewModel.extendedStorage.clearRecentSearches() }
                                 )
                             }
@@ -339,7 +359,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                                     MishkatCapsuleButton(
                                         label = q,
                                         selected = false,
-                                        iconRes = com.example.R.drawable.ic_lucide_search,
+                                        iconRes = R.drawable.ic_lucide_history,
                                         reduceMotion = prefs.reduceMotion,
                                         onClick = { viewModel.onSearchQueryChanged(q, saveHistory = true) }
                                     )
@@ -347,7 +367,11 @@ fun SearchScreen(viewModel: MainViewModel) {
                             }
                         }
 
-                        Text("جرّب استعلامات ذكية أو طبيعية:", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "اقتراحات البحث الذكي:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -363,7 +387,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                                 MishkatCapsuleButton(
                                     label = sample,
                                     selected = false,
-                                    iconRes = com.example.R.drawable.ic_lucide_search,
+                                    iconRes = R.drawable.ic_lucide_search,
                                     reduceMotion = prefs.reduceMotion,
                                     onClick = { viewModel.onSearchQueryChanged(sample, saveHistory = true) }
                                 )
@@ -375,13 +399,13 @@ fun SearchScreen(viewModel: MainViewModel) {
                     MishkatEmptyState(
                         icon = Icons.Rounded.SearchOff,
                         title = "لا توجد نتائج مطابقة لهذا الاستعلام",
-                        subtitle = "جرّب استخدام كلمات أقل، أو صيغة معنوية أوسع، أو أزل بعض الفلاتر المفعّلة.",
+                        subtitle = "لم نجد أحاديث مطابقة — جرّب إزالة بعض الفلاتر أو البحث بكلمة أعم.",
                         actionLabel = if (activeFiltersCount > 0 || viewModel.withinResultsQuery.isNotBlank()) "إزالة جميع الفلاتر" else "استعراض الموسوعة",
                         onAction = {
                             if (activeFiltersCount > 0 || viewModel.withinResultsQuery.isNotBlank()) {
                                 viewModel.clearAllSearchFilters()
                             } else {
-                                viewModel.currentTab = "encyclopedia"
+                                viewModel.navigateToTab("encyclopedia")
                             }
                         }
                     )
@@ -409,7 +433,8 @@ fun SearchScreen(viewModel: MainViewModel) {
                             item {
                                 MishkatSecondaryButton(
                                     text = "عرض المزيد من النتائج (${totalMatches - results.size} متبقية)",
-                                    iconRes = com.example.R.drawable.ic_lucide_chevron_down,
+                                    iconRes = R.drawable.ic_lucide_chevron_down,
+                                    pillShape = true,
                                     onClick = { viewModel.loadMoreSearchResults() },
                                     modifier = Modifier.fillMaxWidth(),
                                     reduceMotion = prefs.reduceMotion

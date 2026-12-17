@@ -175,4 +175,108 @@ class MishkatCoreRobolectricTest {
         assertTrue("NotificationHelper should enqueue notification once POST_NOTIFICATIONS is granted", sent)
         com.example.mishkat.util.NotificationScheduler.cancelDaily(app)
     }
+
+    @Test
+    fun `repaired bulugh shamail nawawi40 and bukhari records have separated isnad and matn`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = SearchEngine(context)
+
+        val repairedUids = listOf(
+            "bulugh:8:0001:75",
+            "shamail:6:0001:1",
+            "shamail:9:0001:1",
+            "shamail:12:0001:7",
+            "shamail:25:0001:10",
+            "shamail:43:0001:10",
+            "shamail:54:0001:3",
+            "shamail:56:0001:5",
+            "nawawi40:general:0001:3",
+            "nawawi40:general:0001:7",
+            "bukhari:2:0001:5"
+        )
+        for (uid in repairedUids) {
+            val pair = engine.getHadithByUid(uid)
+            assertNotNull("Missing UID $uid in catalog", pair)
+            val hadith = pair!!.first
+            assertFalse("UID $uid must not have missing matn", hadith.hasMissingMatn)
+            assertTrue("UID $uid must have separated isnad and matn", hadith.hasSeparateIsnadAndMatn)
+            assertFalse("UID $uid resolvedIsnad must be non-blank", hadith.resolvedIsnad.isNullOrBlank())
+            assertFalse("UID $uid resolvedMatn must be non-blank", hadith.resolvedMatn.isNullOrBlank())
+            assertNotEquals("UID $uid isnad must not equal matn", hadith.resolvedIsnad, hadith.resolvedMatn)
+        }
+    }
+
+    @Test
+    fun `database safeguard verifies zero records have isnad without matn across catalog and pages`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val gson = com.google.gson.Gson()
+
+        // 1. Check catalog.json.gz / catalog.json
+        val rawCatalog = try {
+            context.assets.open("data/catalog.json")
+        } catch (_: Exception) {
+            java.util.zip.GZIPInputStream(context.assets.open("data/catalog.json.gz"))
+        }
+        val listType = object : com.google.gson.reflect.TypeToken<List<com.example.mishkat.data.model.CatalogItem>>() {}.type
+        val catalogItems: List<com.example.mishkat.data.model.CatalogItem> = rawCatalog.bufferedReader().use {
+            gson.fromJson(it, listType)
+        }
+        assertEquals(47159, catalogItems.size)
+        val brokenCatalog = catalogItems.filter { it.isnad.isNotBlank() && it.matn.isBlank() }
+        assertTrue(
+            "Catalog must have 0 records with non-empty isnad and empty matn, found: ${brokenCatalog.map { it.safeUid }}",
+            brokenCatalog.isEmpty()
+        )
+        val duplicatedIsnadCatalog = catalogItems.filter { it.isnad.isNotBlank() && it.isnad == it.txt }
+        assertTrue(
+            "Catalog must have 0 records with isnad == txt, found: ${duplicatedIsnadCatalog.map { it.safeUid }}",
+            duplicatedIsnadCatalog.isEmpty()
+        )
+
+        // 2. Spot check page files in bulugh, shamail, nawawi40
+        val repo = HadithRepository(context)
+        runBlocking {
+            val shamailPages = repo.getCollectionDetail("shamail").books.flatMap { it.pages }
+            var shamailTotal = 0
+            for (pagePath in shamailPages) {
+                val pageHadiths = repo.getPageHadiths(pagePath)
+                shamailTotal += pageHadiths.size
+                assertTrue(
+                    "Shamail page $pagePath contains isnad without matn",
+                    pageHadiths.none { !it.isnadAr.isNullOrBlank() && it.matnAr.isNullOrBlank() }
+                )
+            }
+            assertEquals(402, shamailTotal)
+        }
+    }
+
+    @Test
+    fun `hadith model guards missing matn and never treats standalone isnad as matn`() {
+        val isnadOnlyHadith = com.example.mishkat.data.model.Hadith(
+            uid = "test:isnad_only",
+            textAr = "حَدَّثَنَا فُلَانٌ عَنْ فُلَانٍ",
+            isnadAr = "حَدَّثَنَا فُلَانٌ عَنْ فُلَانٍ",
+            matnAr = ""
+        )
+        assertTrue(isnadOnlyHadith.hasMissingMatn)
+        assertNull(isnadOnlyHadith.resolvedMatn)
+        assertFalse(isnadOnlyHadith.hasSeparateIsnadAndMatn)
+    }
+
+    @Test
+    fun `qudsi collection and tashkeel display preferences work properly`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = SearchEngine(context)
+        val qudsi = engine.getQudsiHadiths()
+        assertTrue("Expected Qudsi hadiths", qudsi.size >= 40)
+
+        val storage = ExtendedStorage(context)
+        storage.setHighlightMatnEnabled(false)
+        storage.setShowTashkeel(false)
+        val reloaded = ExtendedStorage(context)
+        assertFalse(reloaded.prefsFlow.value.highlightMatnEnabled)
+        assertFalse(reloaded.prefsFlow.value.showTashkeel)
+        assertEquals("انما الاعمال", ArabicNormalizer.stripTashkeelForDisplay("إِنَّمَا الأَعْمَالُ").replace("إ", "ا").replace("أ", "ا"))
+        assertEquals("إِنَّمَا الأَعْمَالُ".filterNot { it in '\u064B'..'\u065F' }, ArabicNormalizer.stripTashkeelForDisplay("إِنَّمَا الأَعْمَالُ"))
+    }
 }

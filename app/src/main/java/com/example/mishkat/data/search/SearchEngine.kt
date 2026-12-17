@@ -21,11 +21,14 @@ import kotlin.random.Random
 
 class SearchEngine(private val context: Context) {
     private val gson = Gson()
-    private val loadMutex = Mutex()
-    private var catalog: List<CatalogItem>? = null
-    private var catalogByUid: Map<String, CatalogItem>? = null
-    private var catalogById: Map<String, CatalogItem>? = null
-    private var topics: List<TopicItem>? = null
+
+    companion object {
+        private val loadMutex = Mutex()
+        @Volatile private var catalog: List<CatalogItem>? = null
+        @Volatile private var catalogByUid: Map<String, CatalogItem>? = null
+        @Volatile private var catalogById: Map<String, CatalogItem>? = null
+        @Volatile private var topics: List<TopicItem>? = null
+    }
 
     val dictionary = listOf(
         "النيات", "الصلاة", "الصيام", "الزكاة", "الصدقة", "الوضوء", "الإيمان",
@@ -105,12 +108,14 @@ class SearchEngine(private val context: Context) {
                             while (jr.hasNext()) {
                                 val raw = gson.fromJson<CatalogItem>(jr, CatalogItem::class.java)
                                 val pooledTids = if (raw.tids.isEmpty()) emptyList() else raw.tids.map { intern(it) }
+                                val sharedMatn = if (raw.matn == raw.txt) raw.txt else raw.matn
                                 items.add(
                                     raw.copy(
                                         cid = intern(raw.cid),
                                         cname = intern(raw.cname),
                                         bkey = intern(raw.bkey),
                                         bname = intern(raw.bname),
+                                        matn = sharedMatn,
                                         grd = intern(raw.grd),
                                         tids = pooledTids
                                     )
@@ -409,6 +414,35 @@ class SearchEngine(private val context: Context) {
         } else {
             allTopics.filter { uid in it.hadithIds }
         }
+    }
+
+    suspend fun getQudsiHadiths(
+        collectionFilter: String? = null,
+        queryFilter: String? = null
+    ): List<TopicHadithItem> = withContext(Dispatchers.Default) {
+        val allItems = ensureCatalogLoaded()
+        val queryNorm = ArabicNormalizer.normalize(queryFilter)
+        val qTokens = if (queryNorm.isNotBlank()) ArabicNormalizer.extractContentTokens(queryNorm) else emptyList()
+
+        val result = ArrayList<TopicHadithItem>(280)
+        for (item in allItems) {
+            val isQudsi = item.cid == "qudsi40" ||
+                "qudsi" in item.tids ||
+                item.txt.contains("قال الله") ||
+                item.txt.contains("يقول الله")
+            if (!isQudsi) continue
+            if (!collectionFilter.isNullOrBlank() && item.cid != collectionFilter) continue
+            if (qTokens.isNotEmpty() && !qTokens.all { containsWholeOrStem(item.norm, it) }) continue
+            result.add(
+                TopicHadithItem(
+                    hadith = item.toHadith(),
+                    collectionId = item.cid,
+                    collectionName = item.cname,
+                    bookName = item.bname
+                )
+            )
+        }
+        result.distinctBy { it.hadith.uniqueId }
     }
 
     suspend fun getDailyHadith(): Pair<Hadith, String> = withContext(Dispatchers.Default) {

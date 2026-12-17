@@ -149,13 +149,19 @@ object HadithTextHighlighter {
         queryTerms: List<String> = emptyList(),
         queryHighlightBg: Color = Color.Transparent,
         queryHighlightTextColor: Color = Color.Unspecified,
-        isnadColor: Color = Color.Unspecified
+        isnadColor: Color = Color.Unspecified,
+        highlightMatn: Boolean = true,
+        showTashkeel: Boolean = true
     ): AnnotatedString {
-        val matnRange = findMatnHighlightRange(fullText, isnadAr, matnAr)
-        val queryRanges = findQueryMatchRanges(fullText, queryTerms)
+        val displayText = if (showTashkeel) fullText else ArabicNormalizer.stripTashkeelForDisplay(fullText)
+        val displayIsnad = if (showTashkeel) isnadAr else isnadAr?.let { ArabicNormalizer.stripTashkeelForDisplay(it) }
+        val displayMatn = if (showTashkeel) matnAr else matnAr?.let { ArabicNormalizer.stripTashkeelForDisplay(it) }
+
+        val matnRange = findMatnHighlightRange(displayText, displayIsnad, displayMatn)
+        val queryRanges = findQueryMatchRanges(displayText, queryTerms)
 
         return buildAnnotatedString {
-            append(fullText)
+            append(displayText)
 
             // Style Isnad portion slightly calmer if a Matn boundary exists after index 0
             if (matnRange != null && matnRange.first > 0 && isnadColor != Color.Unspecified) {
@@ -170,7 +176,7 @@ object HadithTextHighlighter {
             }
 
             // Highlight Prophetic Matn softly from the start of the prophetic marker through end
-            if (matnRange != null && !matnRange.isEmpty()) {
+            if (highlightMatn && matnRange != null && !matnRange.isEmpty()) {
                 addStyle(
                     style = SpanStyle(
                         background = matnHighlightBg,
@@ -183,7 +189,7 @@ object HadithTextHighlighter {
 
             // Overlay matched search terms distinctly
             for (qr in queryRanges) {
-                if (!qr.isEmpty() && qr.first >= 0 && qr.last < fullText.length) {
+                if (!qr.isEmpty() && qr.first >= 0 && qr.last < displayText.length) {
                     addStyle(
                         style = SpanStyle(
                             background = queryHighlightBg,

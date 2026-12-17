@@ -7,9 +7,8 @@ import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +34,7 @@ fun HadithCard(
     modifier: Modifier = Modifier,
     matchBadge: String? = null,
     highlightQueryTerms: List<String> = emptyList(),
+    accentStartBar: Boolean = false,
     onOpenDetail: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -43,29 +43,38 @@ fun HadithCard(
     val extColors = LocalMishkatColors.current
     val isSaved = savedList.any { it.id == hadith.uniqueId }
 
-    val fullText = hadith.fullText
-    val isLongText = fullText.length > 380
+    val resolvedIsnad = hadith.resolvedIsnad
+    val resolvedMatn = hadith.resolvedMatn
+    val hasSeparatedMatn = hadith.hasSeparateIsnadAndMatn && resolvedMatn != null
+    val displayBodyText = if (hasSeparatedMatn) resolvedMatn!! else (resolvedMatn ?: "")
+    val isLongText = displayBodyText.length > 360
     var expanded by remember(hadith.uniqueId) { mutableStateOf(!isLongText) }
     var moreMenuExpanded by remember(hadith.uniqueId) { mutableStateOf(false) }
 
     val matnAnnotated = remember(
         hadith.uniqueId,
-        fullText,
-        hadith.isnadAr,
-        hadith.matnAr,
+        displayBodyText,
+        resolvedIsnad,
+        resolvedMatn,
         highlightQueryTerms,
+        prefs.highlightMatnEnabled,
+        prefs.showTashkeel,
         extColors.matnHighlightBg,
-        extColors.queryHighlightBg
+        extColors.queryHighlightBg,
+        extColors.queryHighlightText,
+        extColors.isnadText
     ) {
         HadithTextHighlighter.buildHighlightedHadithAnnotatedString(
-            fullText = fullText,
-            isnadAr = hadith.isnadAr,
-            matnAr = hadith.matnAr,
+            fullText = displayBodyText,
+            isnadAr = if (hasSeparatedMatn) null else resolvedIsnad,
+            matnAr = resolvedMatn,
             matnHighlightBg = extColors.matnHighlightBg,
             queryTerms = highlightQueryTerms,
             queryHighlightBg = extColors.queryHighlightBg,
             queryHighlightTextColor = extColors.queryHighlightText,
-            isnadColor = extColors.isnadText
+            isnadColor = extColors.isnadText,
+            highlightMatn = prefs.highlightMatnEnabled && !hadith.hasMissingMatn,
+            showTashkeel = prefs.showTashkeel
         )
     }
 
@@ -77,60 +86,34 @@ fun HadithCard(
             )
             .testTag("hadith_card_${hadith.uniqueId}"),
         onClick = onOpenDetail,
-        reduceMotion = prefs.reduceMotion
+        reduceMotion = prefs.reduceMotion,
+        cornerRadius = 20.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. Header Row
+            // 1. Header Row: Collection • Hadith # + Grade + Match badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val numStr = hadith.displayNumber
-                    if (!numStr.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "#$numStr",
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = collectionName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val bookOrRef = hadith.bookNameAr ?: hadith.inBookReference ?: hadith.reference
-                        if (!bookOrRef.isNullOrBlank()) {
-                            Text(
-                                text = bookOrRef,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                val sourceTitle = buildString {
+                    append(collectionName)
+                    hadith.displayNumber?.let { append(" • حديث $it") }
                 }
+                Text(
+                    text = sourceTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -139,14 +122,14 @@ fun HadithCard(
                     hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
                     if (!matchBadge.isNullOrBlank()) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            color = extColors.surfaceContainer,
+                            shape = CircleShape
                         ) {
                             Text(
                                 text = matchBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -154,78 +137,81 @@ fun HadithCard(
                 }
             }
 
-            // 2. Independent Narrator Row
-            val narrator = hadith.cleanNarrator
-            if (!narrator.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = "الراوي",
-                            tint = extColors.warmGoldAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "الراوي: $narrator",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+            // 2. Separated Isnad / Narrator Line (clean & legible)
+            val narratorHeader = when {
+                hasSeparatedMatn && !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                !hadith.cleanNarrator.isNullOrBlank() -> "عن ${hadith.cleanNarrator}"
+                !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                else -> null
+            }
+            if (!narratorHeader.isNullOrBlank()) {
+                val headerDisplay = if (prefs.showTashkeel) {
+                    narratorHeader
+                } else {
+                    com.example.mishkat.data.search.ArabicNormalizer.stripTashkeelForDisplay(narratorHeader)
+                }
+                Text(
+                    text = headerDisplay,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extColors.isnadText,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // 3. Dedicated Matn Container (`matn-surface`) or Missing-Matn Guard
+            val fontSize = prefs.readingFontSize
+            val lineHeight = if (prefs.comfortableReadingMode) fontSize * 1.9f else fontSize * 1.75f
+            MatnSurfaceBox(
+                accentStartBar = accentStartBar,
+                cornerRadius = 12.dp,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                if (hadith.hasMissingMatn) {
+                    Text(
+                        text = "تنبيه: المتن النبوي غير متوفر في المصدر لهذا السجل (ورد الإسناد فقط).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text(
+                        text = matnAnnotated,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = fontSize.sp,
+                            lineHeight = lineHeight.sp,
                             fontWeight = FontWeight.Medium
+                        ),
+                        color = extColors.onMatnSurface,
+                        maxLines = if (expanded) Int.MAX_VALUE else 6,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (isLongText) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        MishkatTextIconButton(
+                            text = if (expanded) "طيّ النص" else "اقرأ الحديث كاملاً",
+                            iconRes = if (expanded) R.drawable.ic_lucide_chevron_up else R.drawable.ic_lucide_chevron_down,
+                            onClick = { expanded = !expanded }
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.55f))
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 3. Highlighted Hadith Text
-            val fontSize = prefs.readingFontSize
-            val lineHeight = if (prefs.comfortableReadingMode) fontSize * 1.9f else fontSize * 1.72f
-            Text(
-                text = matnAnnotated,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = fontSize.sp,
-                    lineHeight = lineHeight.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (expanded) Int.MAX_VALUE else 6,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (isLongText) {
-                Spacer(modifier = Modifier.height(6.dp))
-                MishkatTextIconButton(
-                    text = if (expanded) "طيّ النص" else "اقرأ الحديث كاملاً",
-                    iconRes = if (expanded) R.drawable.ic_lucide_chevron_up else R.drawable.ic_lucide_chevron_down,
-                    onClick = { expanded = !expanded }
-                )
-            }
-
-            hadith.closingAr?.takeIf { it.isNotBlank() }?.let { closing ->
-                Spacer(modifier = Modifier.height(8.dp))
+            val bookOrClosing = hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
+            if (!bookOrClosing.isNullOrBlank()) {
                 Text(
-                    text = closing,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
+                    text = bookOrClosing,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.55f))
-            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.65f))
 
-            // 4. Unified Lucide Action Buttons: copy, share-2, heart, ellipsis
+            // 4. Unified Lucide Action Buttons: copy, share-2, heart, ellipsis + قراءة الحديث
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -238,6 +224,7 @@ fun HadithCard(
                     MishkatIconBoxButton(
                         iconRes = R.drawable.ic_lucide_copy,
                         contentDescription = "نسخ الحديث",
+                        circular = true,
                         reduceMotion = prefs.reduceMotion,
                         modifier = Modifier.testTag("copy_hadith_btn"),
                         onClick = {
@@ -256,6 +243,7 @@ fun HadithCard(
                     MishkatIconBoxButton(
                         iconRes = R.drawable.ic_lucide_share_2,
                         contentDescription = "مشاركة الحديث",
+                        circular = true,
                         reduceMotion = prefs.reduceMotion,
                         modifier = Modifier.testTag("share_hadith_btn"),
                         onClick = {
@@ -275,6 +263,7 @@ fun HadithCard(
                     MishkatIconBoxButton(
                         iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
                         contentDescription = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
+                        circular = true,
                         selected = isSaved,
                         activeTint = extColors.warmGoldAccent,
                         reduceMotion = prefs.reduceMotion,
@@ -284,12 +273,12 @@ fun HadithCard(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onOpenDetail != null) {
                         MishkatTextIconButton(
-                            text = "قراءة مستقلة",
+                            text = "قراءة الحديث",
                             iconRes = R.drawable.ic_lucide_book_open,
                             onClick = onOpenDetail
                         )
@@ -299,6 +288,7 @@ fun HadithCard(
                         MishkatIconBoxButton(
                             iconRes = R.drawable.ic_lucide_ellipsis,
                             contentDescription = "المزيد",
+                            circular = true,
                             reduceMotion = prefs.reduceMotion,
                             modifier = Modifier.testTag("more_hadith_btn"),
                             onClick = { moreMenuExpanded = true }

@@ -10,10 +10,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.google.gson.Gson
 
 @Composable
@@ -23,6 +26,7 @@ fun SavedScreen(viewModel: MainViewModel) {
     val historyItems = viewModel.historyFlow.collectAsState().value
     val notes = viewModel.notesFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val extColors = LocalMishkatColors.current
     val gson = remember { Gson() }
 
     var activeTab by remember { mutableStateOf(0) } // 0 = Saved, 1 = Bookmarks, 2 = History & Notes
@@ -31,13 +35,38 @@ fun SavedScreen(viewModel: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("saved_screen")
     ) {
-        MishkatSectionHeader(
-            title = "المحفوظات وسجل القراءة",
-            subtitle = "المفضلة (${savedItems.size}) · العلامات (${bookmarks.size}) · السجل (${historyItems.size})"
-        )
+        // Header with Settings Gear Trigger
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "مكتبتي والمفضلة",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${savedItems.size} حديثاً محفوظاً على جهازك · ${bookmarks.size} علامة",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            MishkatIconBoxButton(
+                iconRes = R.drawable.ic_lucide_settings,
+                contentDescription = "الإعدادات",
+                circular = true,
+                reduceMotion = prefs.reduceMotion,
+                modifier = Modifier.testTag("saved_settings_btn"),
+                onClick = { viewModel.openSettingsScreen() }
+            )
+        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             val labels = listOf("المفضلة", "العلامات", "السجل والملاحظات")
@@ -48,7 +77,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
         }
@@ -59,11 +88,11 @@ fun SavedScreen(viewModel: MainViewModel) {
             0 -> {
                 if (savedItems.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.BookmarkBorder,
-                        title = "لا توجد أحاديث في المفضلة بعد",
-                        subtitle = "اضغط على أيقونة الحفظ داخل أي حديث للرجوع إليه سريعاً دون إنترنت.",
+                        icon = Icons.Rounded.BookmarkAdd,
+                        title = "لا توجد أحاديث محفوظة بعد",
+                        subtitle = "احفظ الأحاديث التي ترغب في الرجوع إليها لتظهر هنا دون اتصال بالإنترنت.",
                         actionLabel = "تصفح المصنفات",
-                        onAction = { viewModel.currentTab = "home" }
+                        onAction = { viewModel.navigateToTab("collections") }
                     )
                 } else {
                     val parsed = remember(savedItems) {
@@ -82,13 +111,65 @@ fun SavedScreen(viewModel: MainViewModel) {
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
                         items(parsed, key = { it.first.uniqueId }) { (hadith, colName) ->
-                            HadithCard(
-                                hadith = hadith,
-                                collectionName = colName,
-                                viewModel = viewModel,
-                                matchBadge = "محفوظ",
-                                onOpenDetail = { viewModel.openHadithDetail(hadith, colName, parsed) }
-                            )
+                            MishkatCard(
+                                onClick = { viewModel.openHadithDetail(hadith, colName, parsed) },
+                                reduceMotion = prefs.reduceMotion,
+                                cornerRadius = 20.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = buildString {
+                                                append(colName)
+                                                hadith.displayNumber?.let { append(" • حديث $it") }
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        MishkatTextIconButton(
+                                            text = "إزالة",
+                                            iconRes = R.drawable.ic_lucide_trash_2,
+                                            contentColor = MaterialTheme.colorScheme.error,
+                                            onClick = { viewModel.toggleSaveHadith(hadith, colName) }
+                                        )
+                                    }
+
+                                    MatnSurfaceBox(cornerRadius = 12.dp) {
+                                        Text(
+                                            text = if (prefs.showTashkeel) hadith.fullText else com.example.mishkat.data.search.ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = extColors.onMatnSurface,
+                                            maxLines = 5
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = hadith.cleanNarrator?.let { "عن $it" } ?: colName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        MishkatTextIconButton(
+                                            text = "فتح الحديث",
+                                            iconRes = R.drawable.ic_lucide_book_open,
+                                            onClick = { viewModel.openHadithDetail(hadith, colName, parsed) }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -123,7 +204,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 onClick = { viewModel.openHadithDetail(hadith, colName, siblings) },
                                 reduceMotion = prefs.reduceMotion
                             ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -135,19 +216,23 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         MishkatIconBoxButton(
-                                            iconRes = com.example.R.drawable.ic_lucide_trash_2,
+                                            iconRes = R.drawable.ic_lucide_trash_2,
                                             contentDescription = "حذف العلامة",
+                                            circular = true,
                                             selected = true,
                                             activeTint = MaterialTheme.colorScheme.error,
                                             reduceMotion = prefs.reduceMotion,
                                             onClick = { viewModel.toggleBookmarkHadith(hadith, colName, rec.bookName) }
                                         )
                                     }
-                                    Text(
-                                        text = hadith.fullText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 3
-                                    )
+                                    MatnSurfaceBox(cornerRadius = 10.dp) {
+                                        Text(
+                                            text = hadith.fullText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = extColors.onMatnSurface,
+                                            maxLines = 3
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -173,7 +258,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 Text("سجل القراءة الأخيرة", style = MaterialTheme.typography.titleSmall)
                                 MishkatTextIconButton(
                                     text = "مسح السجل",
-                                    iconRes = com.example.R.drawable.ic_lucide_trash_2,
+                                    iconRes = R.drawable.ic_lucide_trash_2,
                                     onClick = { viewModel.extendedStorage.clearReadingHistory() }
                                 )
                             }
@@ -199,7 +284,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                     onClick = { viewModel.openHadithDetail(hadith, colName, parsedHistory) },
                                     reduceMotion = prefs.reduceMotion
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = colName + (hadith.displayNumber?.let { " · #$it" } ?: ""),
                                             style = MaterialTheme.typography.labelMedium,
@@ -211,7 +296,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             maxLines = 2
                                         )
                                         if (!note.isNullOrBlank()) {
-                                            HorizontalDivider()
+                                            HorizontalDivider(color = extColors.cardBorder)
                                             Text(
                                                 text = "ملاحظتك: $note",
                                                 style = MaterialTheme.typography.bodySmall,

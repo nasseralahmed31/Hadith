@@ -48,6 +48,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Navigation
     var currentTab by mutableStateOf("home")
+    var previousTab by mutableStateOf("home")
     var detailContext by mutableStateOf<HadithDetailContext?>(null)
         private set
     var detailRelatedTopics by mutableStateOf<List<TopicItem>>(emptyList())
@@ -146,6 +147,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var isLoadingTopicHadiths by mutableStateOf(false)
         private set
 
+    // Qudsi Screen State
+    var qudsiHadiths by mutableStateOf<List<TopicHadithItem>>(emptyList())
+        private set
+    var qudsiQuery by mutableStateOf("")
+    var qudsiCollectionFilter by mutableStateOf<String?>(null)
+    var isLoadingQudsi by mutableStateOf(false)
+        private set
+
+    // Encyclopedia topic filter query (level 0)
+    var encyclopediaSearchQuery by mutableStateOf("")
+
     // Snackbar feedback
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
@@ -240,7 +252,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(mode: String) = extendedStorage.setThemeMode(mode)
     fun setReadingFontSize(sizeSp: Float) = extendedStorage.setReadingFontSize(sizeSp)
     fun setComfortableReadingMode(enabled: Boolean) = extendedStorage.setComfortableReadingMode(enabled)
+    fun setHighlightMatnEnabled(enabled: Boolean) = extendedStorage.setHighlightMatnEnabled(enabled)
+    fun setShowTashkeel(enabled: Boolean) = extendedStorage.setShowTashkeel(enabled)
     fun setReduceMotion(enabled: Boolean) = extendedStorage.setReduceMotion(enabled)
+
+    fun navigateToTab(tab: String) {
+        if (currentTab != tab) {
+            previousTab = currentTab
+            currentTab = tab
+        }
+    }
+
+    fun openSettingsScreen() {
+        navigateToTab("settings")
+    }
+
+    fun openRandomHadithScreen() {
+        navigateToTab("random")
+        if (randomHadith == null) {
+            pickNextRandomHadith()
+        }
+    }
+
+    fun openQudsiScreen() {
+        navigateToTab("qudsi")
+        if (qudsiHadiths.isEmpty()) {
+            loadQudsiHadiths()
+        }
+    }
+
+    fun onQudsiFilterChanged(query: String = qudsiQuery, collectionId: String? = qudsiCollectionFilter) {
+        qudsiQuery = query
+        qudsiCollectionFilter = collectionId
+        loadQudsiHadiths()
+    }
+
+    private fun loadQudsiHadiths() {
+        viewModelScope.launch {
+            isLoadingQudsi = true
+            try {
+                qudsiHadiths = searchEngine.getQudsiHadiths(
+                    collectionFilter = qudsiCollectionFilter,
+                    queryFilter = qudsiQuery
+                )
+            } finally {
+                isLoadingQudsi = false
+            }
+        }
+    }
+
+    fun openSearchWithCollection(collectionId: String?) {
+        searchFilterCollection = collectionId
+        navigateToTab("search")
+        refreshSearchFilters()
+    }
 
     fun toggleNotifications(enabled: Boolean) {
         extendedStorage.setNotificationsEnabled(enabled)

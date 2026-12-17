@@ -15,6 +15,21 @@ object ArabicNormalizer {
         '\u065B', '\u065C', '\u065D', '\u065E', '\u065F', '\u0670'
     )
 
+    private val DIACRITICS_ONLY = setOf(
+        '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652',
+        '\u0653', '\u0654', '\u0655', '\u0656', '\u0657', '\u0658', '\u0659', '\u065A',
+        '\u065B', '\u065C', '\u065D', '\u065E', '\u065F', '\u0670'
+    )
+
+    fun stripTashkeelForDisplay(text: String): String {
+        if (text.isEmpty()) return text
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            if (c !in DIACRITICS_ONLY) sb.append(c)
+        }
+        return sb.toString()
+    }
+
     private fun normalizeChar(c: Char): Char? {
         if (c in TASHKEEL_OR_TATWEEL) return null
         return when (c) {

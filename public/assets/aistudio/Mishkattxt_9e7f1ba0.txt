@@ -1,0 +1,2284 @@
+البحث
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — البحث والفلاتر</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<!-- Search Header -->
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">البحث في الأحاديث</h1>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">٤٢ نتيجة</span>
+</div>
+
+<!-- Prominent Search Input with Clear Button -->
+<div class="flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-primary rounded-full px-gutter-lg py-gutter-sm">
+<span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">search</span>
+<input type="search" value="النية" aria-label="حقل البحث" class="w-full bg-transparent border-none p-0 font-body text-body-lg text-light-on-surface focus:ring-0">
+<button type="button" aria-label="مسح البحث" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+</button>
+</div>
+
+<!-- Filter Chips -->
+<div class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs" aria-label="فلاتر البحث">
+<button type="button" class="shrink-0 inline-flex items-center gap-gutter-xs bg-light-primary text-light-on-primary px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+<span>تصفية</span>
+</button>
+<span class="shrink-0 bg-light-surface-container-low border border-light-outline-variant text-light-on-surface px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">المصنف: الكل</span>
+<span class="shrink-0 bg-light-surface-container-low border border-light-outline-variant text-light-on-surface px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">الراوي</span>
+<span class="shrink-0 bg-light-surface-container-low border border-light-outline-variant text-light-on-surface px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">الكتاب والباب</span>
+<span class="shrink-0 bg-light-surface-container-low border border-light-outline-variant text-light-on-surface px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">الموضوع</span>
+</div>
+</header>
+
+<main class="px-page-margin flex flex-col gap-gutter-lg">
+<!-- Recent & Suggested Searches -->
+<section class="flex flex-col gap-gutter-sm">
+<div class="flex items-center justify-between">
+<h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">عمليات بحث سابقة واقتراحات</h2>
+<button type="button" class="font-label text-label-sm text-light-primary">مسح السجل</button>
+</div>
+<div class="flex flex-wrap gap-gutter-sm">
+<span class="inline-flex items-center gap-gutter-xs bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-gutter-xs rounded-full font-body text-body-md text-light-on-surface">
+<span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">history</span>
+بر الوالدين
+</span>
+<span class="inline-flex items-center gap-gutter-xs bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-gutter-xs rounded-full font-body text-body-md text-light-on-surface">
+<span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">history</span>
+طلب العلم
+</span>
+<span class="inline-flex items-center gap-gutter-xs bg-light-secondary-container text-light-on-secondary-container px-gutter-md py-gutter-xs rounded-full font-label text-label-lg">
+أعمال القلوب
+</span>
+</div>
+</section>
+
+<!-- Search Results with Highlighted Matches -->
+<section class="flex flex-col gap-gutter-md">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">نتائج البحث</h2>
+
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">صحيح البخاري • حديث ١</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full">صحيح</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">عَنْ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ:</p>
+<div class="bg-light-matn-surface rounded p-gutter-md">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface">«إِنَّمَا الأَعْمَالُ بِ<mark class="bg-light-secondary-container text-light-on-secondary-container px-gutter-xs rounded-sm">النِّيَّاتِ</mark>، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى...»</p>
+</div>
+<div class="flex items-center justify-between pt-gutter-xs">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">كتاب بدء الوحي</span>
+<a href="../mishkat-reader-light/ReaderLight.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">قراءة الحديث</a>
+</div>
+</article>
+
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">صحيح مسلم • حديث ١٩٠٧</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full">صحيح</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ:</p>
+<div class="bg-light-matn-surface rounded p-gutter-md">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface">«إِنَّ اللَّهَ لَا يَنْظُرُ إِلَى صُوَرِكُمْ وَأَمْوَالِكُمْ، وَلَكِنْ يَنْظُرُ إِلَى قُلُوبِكُمْ وَأَعْمَالِكُمْ»</p>
+</div>
+</article>
+
+<!-- Empty / No Results State Sample -->
+<div class="bg-light-surface-container-low border border-dashed border-light-outline-variant rounded-lg p-gutter-lg flex items-center gap-gutter-md">
+<div class="w-10 h-10 rounded-full bg-light-surface-container flex items-center justify-center text-light-on-surface-variant shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">search_off</span>
+</div>
+<div>
+<p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">حالة عدم وجود نتائج</p>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">لم نجد أحاديث مطابقة — جرّب إزالة بعض الفلاتر أو البحث بكلمة أعم.</p>
+</div>
+</div>
+</section>
+</main>
+</div>
+
+<!-- Bottom Navigation -->
+<nav aria-label="التنقل الرئيسي" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-bright border-t border-light-outline-variant px-gutter-sm py-gutter-sm z-20">
+<ul class="grid grid-cols-5 items-center text-center">
+<li>
+<a href="../mishkat-home-v1-light/HomeV1Light.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الرئيسية</span>
+</a>
+</li>
+<li>
+<a href="#" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+<span class="px-gutter-lg py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">search</span>
+</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">البحث</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-encyclopedia/Encyclopedia.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الموسوعة</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-collections/Collections.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">library_books</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">المصنفات</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-favorites/Favorites.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">مكتبتي</span>
+</a>
+</li>
+</ul>
+</nav>
+</div>
+
+</body></html>
+
+الحديث
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — قراءة الحديث (فاتح)</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<!-- Contextual Reader Top Bar -->
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between border-b border-light-outline-variant">
+<div class="flex items-center gap-gutter-sm">
+<a href="../mishkat-home-v1-light/HomeV1Light.html" aria-label="رجوع" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
+</a>
+<div>
+<h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">صحيح البخاري</h1>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">كتاب بدء الوحي • حديث ١</p>
+</div>
+</div>
+<div class="flex items-center gap-gutter-xs">
+<a href="../mishkat-reader-dark/ReaderDark.html" aria-label="الوضع الليلي" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">dark_mode</span>
+</a>
+<button type="button" aria-label="حفظ" class="w-10 h-10 rounded-full flex items-center justify-center text-light-primary hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">bookmark</span>
+</button>
+</div>
+</header>
+
+<!-- Font Size Quick Control Strip -->
+<div class="px-page-margin py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">حجم خط القراءة</span>
+<div class="flex items-center gap-gutter-sm">
+<button type="button" aria-label="تصغير الخط" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-bright border border-light-outline-variant font-label text-label-lg text-light-on-surface">أ-</button>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary tabular-nums">٢٠</span>
+<button type="button" aria-label="تكبير الخط" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-bright border border-light-outline-variant font-label text-label-lg text-light-on-surface">أ+</button>
+</div>
+</div>
+
+<!-- Focused Reading Canvas -->
+<main class="px-page-margin py-gutter-xl flex flex-col gap-gutter-xl">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary tabular-nums">الحديث رقم ١</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-md py-gutter-xs rounded-full">صحيح • متفق عليه</span>
+</div>
+
+<!-- Isnad -->
+<section class="flex flex-col gap-gutter-xs">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">الإسناد والراوي</span>
+<p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant leading-relaxed">
+حَدَّثَنَا الْحُمَيْدِيُّ عَبْدُ اللَّهِ بْنُ الزُّبَيْرِ، قَالَ: حَدَّثَنَا سُفْيَانُ، قَالَ: حَدَّثَنَا يَحْيَى بْنُ سَعِيدٍ الأَنْصَارِيُّ، قَالَ: أَخْبَرَنِي مُحَمَّدُ بْنُ إِبْرَاهِيمَ التَّيْمِيُّ، أَنَّهُ سَمِعَ عَلْقَمَةَ بْنَ وَقَّاصٍ اللَّيْثِيَّ، يَقُولُ: سَمِعْتُ عُمَرَ بْنَ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ عَلَى الْمِنْبَرِ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ:
+</p>
+</section>
+
+<!-- Matn (Highlighted & Spacious) -->
+<section class="bg-light-matn-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-sm">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">المتن النبوي</span>
+<p data-design-text-token="hadith-lg" class="font-hadith text-hadith-lg text-light-on-matn-surface text-pretty">
+«إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ».
+</p>
+</section>
+
+<!-- Metadata & Takhrij -->
+<section class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">الراوي الأعلى</span>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">عمر بن الخطاب رضي الله عنه</span>
+</div>
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">التخريج</span>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">البخاري (١) • مسلم (١٩٠٧)</span>
+</div>
+</section>
+
+<!-- Action Row -->
+<div class="grid grid-cols-3 gap-gutter-sm">
+<button type="button" class="bg-light-surface-container-low border border-light-outline-variant rounded-md py-gutter-md flex items-center justify-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">content_copy</span>
+<span>نسخ</span>
+</button>
+<button type="button" class="bg-light-surface-container-low border border-light-outline-variant rounded-md py-gutter-md flex items-center justify-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">share</span>
+<span>مشاركة</span>
+</button>
+<button type="button" class="bg-light-surface-container-low border border-light-outline-variant rounded-md py-gutter-md flex items-center justify-center gap-gutter-xs font-label text-label-lg text-light-primary">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">bookmark</span>
+<span>محفوظ</span>
+</button>
+</div>
+</main>
+</div>
+
+<!-- Previous / Next Hadith Footer -->
+<footer class="px-page-margin py-gutter-md bg-light-surface-container-low border-t border-light-outline-variant flex items-center justify-between gap-gutter-md">
+<a href="#prev" role="button" class="flex-1 py-gutter-md px-gutter-md rounded-full border border-light-outline-variant bg-light-surface-bright flex items-center justify-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_right</span>
+<span>الحديث السابق</span>
+</a>
+<a href="#next" role="button" class="flex-1 py-gutter-md px-gutter-md rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center gap-gutter-xs font-label text-label-lg">
+<span>الحديث التالي</span>
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_left</span>
+</a>
+</footer>
+</div>
+
+</body></html>
+
+المصنفات
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — المصنفات الحديثية</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between">
+<div>
+<h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">المصنفات الحديثية</h1>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">الكتب المعتمدة متاحة كاملة دون إنترنت</p>
+</div>
+<span class="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">library_books</span>
+</header>
+
+<main class="px-page-margin flex flex-col gap-gutter-md">
+<!-- Collection Card 1 -->
+<a href="../mishkat-books-chapters/BooksChapters.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container transition-colors duration-state-change">
+<div class="flex items-start gap-gutter-md min-w-0">
+<div class="w-11 h-11 rounded-md bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">book_2</span>
+</div>
+<div class="flex flex-col gap-gutter-xs min-w-0">
+<div class="flex items-center gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">صحيح البخاري</h2>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full tabular-nums">٧٬٥٦٣ حديثاً</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">الجامع المسند الصحيح المختصر — ٩٧ كتاباً</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<!-- Collection Card 2 -->
+<a href="../mishkat-books-chapters/BooksChapters.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container transition-colors duration-state-change">
+<div class="flex items-start gap-gutter-md min-w-0">
+<div class="w-11 h-11 rounded-md bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">book_2</span>
+</div>
+<div class="flex flex-col gap-gutter-xs min-w-0">
+<div class="flex items-center gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">صحيح مسلم</h2>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full tabular-nums">٧٬٤٧٠ حديثاً</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">المسند الصحيح المختصر بنقل العدل — ٥٦ كتاباً</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<!-- Collection Card 3 -->
+<a href="../mishkat-books-chapters/BooksChapters.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container transition-colors duration-state-change">
+<div class="flex items-start gap-gutter-md min-w-0">
+<div class="w-11 h-11 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu_book</span>
+</div>
+<div class="flex flex-col gap-gutter-xs min-w-0">
+<div class="flex items-center gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">سنن أبي داود</h2>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-surface-container text-light-on-surface-variant px-gutter-sm py-gutter-xs rounded-full tabular-nums">٥٬٢٧٤ حديثاً</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">مختص بأحاديث الأحكام والفقه — ٤٣ كتاباً</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<!-- Collection Card 4 -->
+<a href="../mishkat-books-chapters/BooksChapters.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container transition-colors duration-state-change">
+<div class="flex items-start gap-gutter-md min-w-0">
+<div class="w-11 h-11 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu_book</span>
+</div>
+<div class="flex flex-col gap-gutter-xs min-w-0">
+<div class="flex items-center gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">جامع الترمذي</h2>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-surface-container text-light-on-surface-variant px-gutter-sm py-gutter-xs rounded-full tabular-nums">٣٬٩٥٦ حديثاً</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">الجامع الكبير مع بيان درجات الأحاديث — ٤٩ كتاباً</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<!-- Collection Card 5 -->
+<a href="../mishkat-books-chapters/BooksChapters.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container transition-colors duration-state-change">
+<div class="flex items-start gap-gutter-md min-w-0">
+<div class="w-11 h-11 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu_book</span>
+</div>
+<div class="flex flex-col gap-gutter-xs min-w-0">
+<div class="flex items-center gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">سنن النسائي</h2>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-surface-container text-light-on-surface-variant px-gutter-sm py-gutter-xs rounded-full tabular-nums">٥٬٧٦١ حديثاً</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">المجتبى من السنن — ٥١ كتاباً</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+</main>
+</div>
+
+<!-- Bottom Navigation -->
+<nav aria-label="التنقل الرئيسي" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-bright border-t border-light-outline-variant px-gutter-sm py-gutter-sm z-20">
+<ul class="grid grid-cols-5 items-center text-center">
+<li>
+<a href="../mishkat-home-v1-light/HomeV1Light.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الرئيسية</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-search/Search.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">البحث</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-encyclopedia/Encyclopedia.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الموسوعة</span>
+</a>
+</li>
+<li>
+<a href="#" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+<span class="px-gutter-lg py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">library_books</span>
+</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">المصنفات</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-favorites/Favorites.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">مكتبتي</span>
+</a>
+</li>
+</ul>
+</nav>
+</div>
+
+</body></html>
+
+الكتب والابواب
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — الكتب والأبواب</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<!-- Contextual Header + Breadcrumb Trail -->
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-sm border-b border-light-outline-variant">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-gutter-sm">
+<a href="../mishkat-collections/Collections.html" aria-label="رجوع إلى المصنفات" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
+</a>
+<h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">الكتب والأبواب</h1>
+</div>
+<a href="../mishkat-search/Search.html" aria-label="بحث في المصنف" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">search</span>
+</a>
+</div>
+
+<!-- Navigation Breadcrumb Path -->
+<nav aria-label="مسار التنقل" class="flex items-center gap-gutter-xs flex-wrap bg-light-surface-container-low border border-light-outline-variant rounded px-gutter-md py-gutter-sm">
+<a href="../mishkat-collections/Collections.html" data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">المصنفات</a>
+<span class="material-symbols-outlined text-label-lg text-light-on-surface-variant" aria-hidden="true">chevron_left</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">صحيح البخاري</span>
+<span class="material-symbols-outlined text-label-lg text-light-on-surface-variant" aria-hidden="true">chevron_left</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">كتاب الإيمان</span>
+</nav>
+</header>
+
+<main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+<!-- Level Switcher (Books vs Chapters) -->
+<div class="grid grid-cols-2 gap-gutter-xs bg-light-surface-container p-gutter-xs rounded-full">
+<span class="py-gutter-sm rounded-full bg-light-surface-bright text-center font-label text-label-lg text-light-primary">الأبواب (٤٢)</span>
+<span class="py-gutter-sm rounded-full text-center font-label text-label-lg text-light-on-surface-variant">كل الكتب (٩٧)</span>
+</div>
+
+<!-- Chapters List -->
+<section class="flex flex-col gap-gutter-sm">
+<a href="../mishkat-reader-light/ReaderLight.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container">
+<div class="flex items-center gap-gutter-md min-w-0">
+<span data-design-text-token="label-lg" class="w-8 h-8 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center font-label text-label-lg shrink-0 tabular-nums">١</span>
+<div class="min-w-0">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">باب قول النبي ﷺ: بُني الإسلام على خمس</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">الأحاديث ٨ – ٩ • حديثان</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<a href="../mishkat-reader-light/ReaderLight.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container">
+<div class="flex items-center gap-gutter-md min-w-0">
+<span data-design-text-token="label-lg" class="w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center font-label text-label-lg shrink-0 tabular-nums">٢</span>
+<div class="min-w-0">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">باب أمور الإيمان</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">الأحاديث ١٠ – ١١ • حديثان</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<a href="../mishkat-reader-light/ReaderLight.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container">
+<div class="flex items-center gap-gutter-md min-w-0">
+<span data-design-text-token="label-lg" class="w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center font-label text-label-lg shrink-0 tabular-nums">٣</span>
+<div class="min-w-0">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">باب المسلم من سلم المسلمون من لسانه ويده</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">الأحاديث ١٢ – ١٤ • ٣ أحاديث</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+
+<a href="../mishkat-reader-light/ReaderLight.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-surface-container">
+<div class="flex items-center gap-gutter-md min-w-0">
+<span data-design-text-token="label-lg" class="w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center font-label text-label-lg shrink-0 tabular-nums">٤</span>
+<div class="min-w-0">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">باب حلاوة الإيمان</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">الأحاديث ١٦ – ٢١ • ٦ أحاديث</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_left</span>
+</a>
+</section>
+</main>
+</div>
+
+<!-- Bottom Navigation -->
+<nav aria-label="التنقل الرئيسي" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-bright border-t border-light-outline-variant px-gutter-sm py-gutter-sm z-20">
+<ul class="grid grid-cols-5 items-center text-center">
+<li>
+<a href="../mishkat-home-v1-light/HomeV1Light.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الرئيسية</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-search/Search.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">البحث</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-encyclopedia/Encyclopedia.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الموسوعة</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-collections/Collections.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+<span class="px-gutter-lg py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">library_books</span>
+</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">المصنفات</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-favorites/Favorites.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">مكتبتي</span>
+</a>
+</li>
+</ul>
+</nav>
+</div>
+
+</body></html>
+
+الموسوعة 
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — الموسوعة الحديثية</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
+<div>
+<h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">الموسوعة الحديثية</h1>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">تصفح الأحاديث مصنفةً حسب الموضوعات</p>
+</div>
+
+<!-- Topic Search -->
+<div class="flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-full px-gutter-lg py-gutter-sm">
+<span class="material-symbols-outlined text-title-lg text-light-on-surface-variant" aria-hidden="true">search</span>
+<input type="search" placeholder="ابحث داخل الموضوعات..." aria-label="البحث في الموضوعات" class="w-full bg-transparent border-none p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+</div>
+</header>
+
+<main class="px-page-margin flex flex-col gap-gutter-lg">
+<!-- Main Topic Cards Grid -->
+<section class="grid grid-cols-2 gap-gutter-md">
+<a href="../mishkat-search/Search.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:bg-light-surface-container">
+<div class="w-10 h-10 rounded bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">mosque</span>
+</div>
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">العقيدة والإيمان</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">١٬٤٢٠ حديثاً • ١٢ فرعاً</p>
+</a>
+
+<a href="../mishkat-search/Search.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:bg-light-surface-container">
+<div class="w-10 h-10 rounded bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">volunteer_activism</span>
+</div>
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">الأخلاق والآداب</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">٢٬١٨٠ حديثاً • ١٨ فرعاً</p>
+</a>
+
+<a href="../mishkat-search/Search.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:bg-light-surface-container">
+<div class="w-10 h-10 rounded bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">water_drop</span>
+</div>
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">الطهارة والصلاة</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">٣٬٠٥٠ حديثاً • ٢٤ فرعاً</p>
+</a>
+
+<a href="../mishkat-search/Search.html" class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:bg-light-surface-container">
+<div class="w-10 h-10 rounded bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">balance</span>
+</div>
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">المعاملات والبيوع</h2>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">٩٨٠ حديثاً • ٩ فروع</p>
+</a>
+</section>
+
+<!-- Sub-topics Expanded Preview -->
+<section class="flex flex-col gap-gutter-sm">
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">موضوعات فرعية: الأخلاق والآداب</h2>
+<div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant">
+<a href="../mishkat-search/Search.html" class="p-gutter-md flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">بر الوالدين وصلة الرحم</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary tabular-nums">١٤٨ حديثاً</span>
+</a>
+<a href="../mishkat-search/Search.html" class="p-gutter-md flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">الصدق والأمانة وحسن الخلق</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary tabular-nums">٢١٥ حديثاً</span>
+</a>
+<a href="../mishkat-search/Search.html" class="p-gutter-md flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">التواضع ولين الجانب</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary tabular-nums">٩٤ حديثاً</span>
+</a>
+</div>
+</section>
+</main>
+</div>
+
+<!-- Bottom Navigation -->
+<nav aria-label="التنقل الرئيسي" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-bright border-t border-light-outline-variant px-gutter-sm py-gutter-sm z-20">
+<ul class="grid grid-cols-5 items-center text-center">
+<li>
+<a href="../mishkat-home-v1-light/HomeV1Light.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الرئيسية</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-search/Search.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">البحث</span>
+</a>
+</li>
+<li>
+<a href="#" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+<span class="px-gutter-lg py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">menu_book</span>
+</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الموسوعة</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-collections/Collections.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">library_books</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">المصنفات</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-favorites/Favorites.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">مكتبتي</span>
+</a>
+</li>
+</ul>
+</nav>
+</div>
+
+</body></html>
+
+الأحاديث القدسية
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — الأحاديث القدسية</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<!-- Contextual Header -->
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md border-b border-light-outline-variant">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-gutter-sm">
+<a href="../mishkat-home-v1-light/HomeV1Light.html" aria-label="رجوع" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
+</a>
+<div>
+<h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">الأحاديث القدسية</h1>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary tabular-nums">٤٠٠ حديث قدسي مخرّج</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-headline-md text-light-secondary" aria-hidden="true">auto_awesome</span>
+</div>
+
+<!-- Search & Filter -->
+<div class="flex items-center gap-gutter-sm">
+<div class="flex-1 flex items-center gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-full px-gutter-lg py-gutter-sm">
+<span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">search</span>
+<input type="search" placeholder="ابحث في الأحاديث القدسية..." aria-label="بحث" class="w-full bg-transparent border-none p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+</div>
+<button type="button" aria-label="تصفية" class="w-10 h-10 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+</button>
+</div>
+</header>
+
+<main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-md">
+<!-- Qudsi Card 1 -->
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full">حديث قدسي • ١</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">صحيح البخاري</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ عَنِ النَّبِيِّ ﷺ فِيمَا يَرْوِيهِ عَنْ رَبِّهِ عَزَّ وَجَلَّ:</p>
+<div class="bg-light-matn-surface rounded p-gutter-md border-r-4 border-light-secondary">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface text-pretty">«أَنَا عِنْدَ ظَنِّ عَبْدِي بِي، وَأَنَا مَعَهُ إِذَا ذَكَرَنِي، فَإِنْ ذَكَرَنِي فِي نَفْسِهِ ذَكَرْتُهُ فِي نَفْسِي...»</p>
+</div>
+<footer class="flex items-center justify-between pt-gutter-xs">
+<a href="../mishkat-reader-light/ReaderLight.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">قراءة كاملة</a>
+<div class="flex items-center gap-gutter-xs">
+<button type="button" aria-label="نسخ" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant"><span class="material-symbols-outlined text-title-md" aria-hidden="true">content_copy</span></button>
+<button type="button" aria-label="مشاركة" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant"><span class="material-symbols-outlined text-title-md" aria-hidden="true">share</span></button>
+<button type="button" aria-label="حفظ" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant"><span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark_border</span></button>
+</div>
+</footer>
+</article>
+
+<!-- Qudsi Card 2 -->
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full">حديث قدسي • ٢</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">صحيح مسلم</span>
+</div>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">عَنْ أَبِي ذَرٍّ رَضِيَ اللَّهُ عَنْهُ عَنِ النَّبِيِّ ﷺ فِيمَا رَوَى عَنِ اللَّهِ تَعَالَى:</p>
+<div class="bg-light-matn-surface rounded p-gutter-md border-r-4 border-light-secondary">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface text-pretty">«يَا عِبَادِي إِنِّي حَرَّمْتُ الظُّلْمَ عَلَى نَفْسِي وَجَعَلْتُهُ بَيْنَكُمْ مُحَرَّمًا، فَلَا تَظَالَمُوا»</p>
+</div>
+<footer class="flex items-center justify-between pt-gutter-xs">
+<a href="../mishkat-reader-light/ReaderLight.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">قراءة كاملة</a>
+<div class="flex items-center gap-gutter-xs">
+<button type="button" aria-label="نسخ" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant"><span class="material-symbols-outlined text-title-md" aria-hidden="true">content_copy</span></button>
+<button type="button" aria-label="مشاركة" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant"><span class="material-symbols-outlined text-title-md" aria-hidden="true">share</span></button>
+<button type="button" aria-label="حفظ" class="w-9 h-9 rounded-full flex items-center justify-center text-light-primary"><span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">bookmark</span></button>
+</div>
+</footer>
+</article>
+</main>
+</div>
+</div>
+
+</body></html>
+
+المفضلة
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — مكتبتي والمفضلة</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div>
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between">
+<div>
+<h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">مكتبتي والمفضلة</h1>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">٢٤ حديثاً محفوظاً على جهازك</p>
+</div>
+<a href="../mishkat-settings/Settings.html" aria-label="الإعدادات" class="w-10 h-10 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+</a>
+</header>
+
+<main class="px-page-margin flex flex-col gap-gutter-md">
+<!-- Saved Hadith 1 -->
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">صحيح البخاري • حديث ٦٠١٨</span>
+<button type="button" aria-label="إزالة من المفضلة" class="inline-flex items-center gap-gutter-xs text-light-error font-label text-label-sm">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark_remove</span>
+<span>إزالة</span>
+</button>
+</div>
+<div class="bg-light-matn-surface rounded p-gutter-md">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface">«مَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الآخِرِ فَلْيَقُلْ خَيْرًا أَوْ لِيَصْمُتْ»</p>
+</div>
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">عن أبي هريرة رضي الله عنه</span>
+<a href="../mishkat-reader-light/ReaderLight.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">فتح الحديث</a>
+</div>
+</article>
+
+<!-- Saved Hadith 2 -->
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">صحيح مسلم • حديث ٢٦٩٩</span>
+<button type="button" aria-label="إزالة من المفضلة" class="inline-flex items-center gap-gutter-xs text-light-error font-label text-label-sm">
+<span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark_remove</span>
+<span>إزالة</span>
+</button>
+</div>
+<div class="bg-light-matn-surface rounded p-gutter-md">
+<p data-design-text-token="hadith-md" class="font-hadith text-hadith-md text-light-on-matn-surface">«مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا، سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ»</p>
+</div>
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">عن أبي هريرة رضي الله عنه</span>
+<a href="../mishkat-reader-light/ReaderLight.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">فتح الحديث</a>
+</div>
+</article>
+
+<!-- Empty State Preview -->
+<section class="bg-light-surface-container-low border border-dashed border-light-outline-variant rounded-lg p-gutter-xl flex flex-col items-center text-center gap-gutter-sm mt-gutter-sm">
+<div class="w-12 h-12 rounded-full bg-light-surface-container flex items-center justify-center text-light-primary">
+<span class="material-symbols-outlined text-headline-md" aria-hidden="true">bookmark_add</span>
+</div>
+<h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">الحالة الفارغة: لا توجد أحاديث محفوظة</h2>
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">احفظ الأحاديث التي ترغب في الرجوع إليها لتظهر هنا دون اتصال بالإنترنت.</p>
+<a href="../mishkat-collections/Collections.html" class="mt-gutter-xs px-gutter-lg py-gutter-sm rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg">تصفح المصنفات</a>
+</section>
+</main>
+</div>
+
+<!-- Bottom Navigation -->
+<nav aria-label="التنقل الرئيسي" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface-bright border-t border-light-outline-variant px-gutter-sm py-gutter-sm z-20">
+<ul class="grid grid-cols-5 items-center text-center">
+<li>
+<a href="../mishkat-home-v1-light/HomeV1Light.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الرئيسية</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-search/Search.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">البحث</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-encyclopedia/Encyclopedia.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">الموسوعة</span>
+</a>
+</li>
+<li>
+<a href="../mishkat-collections/Collections.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant">
+<span class="px-gutter-lg py-gutter-xs rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-title-md" aria-hidden="true">library_books</span></span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">المصنفات</span>
+</a>
+</li>
+<li>
+<a href="#" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+<span class="px-gutter-lg py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">bookmark</span>
+</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm">مكتبتي</span>
+</a>
+</li>
+</ul>
+</nav>
+</div>
+
+</body></html>
+
+حديث عشوائي 
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — حديث عشوائي</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+<!-- Top Bar -->
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between">
+<a href="../mishkat-home-v1-light/HomeV1Light.html" aria-label="رجوع" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
+</a>
+<h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">حديث للتأمل</h1>
+<span class="w-10"></span>
+</header>
+
+<!-- Centered Large Hadith Card -->
+<main class="px-page-margin flex-1 flex flex-col justify-center py-gutter-lg">
+<article class="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+<div class="flex items-center justify-between">
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">جامع الترمذي • حديث ٢٥١٦</span>
+<span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-md py-gutter-xs rounded-full">حسن صحيح</span>
+</div>
+
+<p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">عَنْ عَبْدِ اللَّهِ بْنِ عَبَّاسٍ رَضِيَ اللَّهُ عَنْهُمَا قَالَ: كُنْتُ خَلْفَ رَسُولِ اللَّهِ ﷺ يَوْمًا، فَقَالَ:</p>
+
+<div class="bg-light-matn-surface border border-light-outline-variant rounded-lg p-gutter-xl">
+<p data-design-text-token="hadith-lg" class="font-hadith text-hadith-lg text-light-on-matn-surface text-pretty">
+«يَا غُلَامُ إِنِّي أُعَلِّمُكَ كَلِمَاتٍ: احْفَظِ اللَّهَ يَحْفَظْكَ، احْفَظِ اللَّهَ تَجِدْهُ تُجَاهَكَ، إِذَا سَأَلْتَ فَاسْأَلِ اللَّهَ، وَإِذَا اسْتَعَنْتَ فَاسْتَعِنْ بِاللَّهِ»
+</p>
+</div>
+
+<div class="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant">
+<span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">أبواب صفة القيامة والرقائق</span>
+<div class="flex items-center gap-gutter-xs">
+<button type="button" aria-label="نسخ" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">content_copy</span></button>
+<button type="button" aria-label="مشاركة" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">share</span></button>
+<button type="button" aria-label="حفظ" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">bookmark_border</span></button>
+</div>
+</div>
+</article>
+</main>
+
+<!-- Primary Fetch Another Hadith Action -->
+<footer class="px-page-margin pb-gutter-xl pt-gutter-md">
+<a href="#next" role="button" class="w-full py-gutter-lg rounded-full bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant flex items-center justify-center gap-gutter-sm font-label text-title-md">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">shuffle</span>
+<span>حديث آخر</span>
+</a>
+</footer>
+</div>
+
+</body></html>
+
+الإعدادات 
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مِشكاة — الإعدادات</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config" data-stitch-original-src="0ec083ef010e71cd===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+colors: {
+'light-primary': '#003626',
+'light-on-primary': '#FFFFFF',
+'light-primary-container': '#134E3A',
+'light-on-primary-container': '#B5EFD3',
+'light-secondary': '#7A5908',
+'light-on-secondary': '#FFFFFF',
+'light-secondary-container': '#FFEFD7',
+'light-on-secondary-container': '#5D4200',
+'light-tertiary': '#4F1F1D',
+'light-on-tertiary': '#FFFFFF',
+'light-tertiary-container': '#FFEDEB',
+'light-on-tertiary-container': '#51221F',
+'light-error': '#BA1A1A',
+'light-on-error': '#FFFFFF',
+'light-error-container': '#FFDAD6',
+'light-on-error-container': '#93000A',
+'light-background': '#FAF7F0',
+'light-on-background': '#181D1B',
+'light-surface': '#FAF7F0',
+'light-surface-dim': '#E8E3D8',
+'light-surface-bright': '#FFFDF9',
+'light-surface-container-lowest': '#FFFFFF',
+'light-surface-container-low': '#F3EFE6',
+'light-surface-container': '#ECE7DC',
+'light-surface-container-high': '#E5DFD3',
+'light-surface-container-highest': '#DDD6C8',
+'light-on-surface': '#181D1B',
+'light-surface-variant': '#E6E1D5',
+'light-on-surface-variant': '#434845',
+'light-outline': '#737875',
+'light-outline-variant': '#D5CEC0',
+'light-matn-surface': '#EFEAE0',
+'light-on-matn-surface': '#131816',
+'light-inverse-surface': '#2C312F',
+'light-inverse-on-surface': '#EDF2EE',
+'light-inverse-primary': '#99D3B8',
+'dark-primary': '#99D3B8',
+'dark-on-primary': '#003827',
+'dark-primary-container': '#134E3A',
+'dark-on-primary-container': '#B5EFD3',
+'dark-secondary': '#EDC06A',
+'dark-on-secondary': '#412D00',
+'dark-secondary-container': '#3B2B06',
+'dark-on-secondary-container': '#FFDEA5',
+'dark-tertiary': '#FFB3AE',
+'dark-on-tertiary': '#51221F',
+'dark-tertiary-container': '#4A2320',
+'dark-on-tertiary-container': '#FFDAD7',
+'dark-error': '#FFB4AB',
+'dark-on-error': '#690005',
+'dark-error-container': '#93000A',
+'dark-on-error-container': '#FFDAD6',
+'dark-background': '#101412',
+'dark-on-background': '#E4E8E5',
+'dark-surface': '#101412',
+'dark-surface-dim': '#0C100E',
+'dark-surface-bright': '#262C29',
+'dark-surface-container-lowest': '#0A0F0D',
+'dark-surface-container-low': '#161B19',
+'dark-surface-container': '#1C221F',
+'dark-surface-container-high': '#232A27',
+'dark-surface-container-highest': '#2C3430',
+'dark-on-surface': '#E4E8E5',
+'dark-surface-variant': '#2C3430',
+'dark-on-surface-variant': '#BCC4BF',
+'dark-outline': '#8A938D',
+'dark-outline-variant': '#2E3733',
+'dark-matn-surface': '#1F2823',
+'dark-on-matn-surface': '#F2EFE9',
+'dark-inverse-surface': '#DFE4E0',
+'dark-inverse-on-surface': '#2C312F',
+'dark-inverse-primary': '#134E3A',
+},
+borderRadius: {
+'sm': '8px',
+'DEFAULT': '12px',
+'md': '16px',
+'lg': '20px',
+'xl': '24px',
+'full': '9999px',
+},
+spacing: {
+'gutter-xs': '4px',
+'gutter-sm': '8px',
+'gutter-md': '12px',
+'gutter-lg': '16px',
+'gutter-xl': '24px',
+'section': '28px',
+'page-margin': '16px',
+},
+fontFamily: {
+'display': ['"Cairo"', 'sans-serif'],
+'headline': ['"Cairo"', 'sans-serif'],
+'title': ['"Cairo"', 'sans-serif'],
+'hadith': ['"Cairo"', 'sans-serif'],
+'body': ['"Cairo"', 'sans-serif'],
+'label': ['"Cairo"', 'sans-serif'],
+},
+fontSize: {
+'display-lg': ['34px', { lineHeight: '46px', letterSpacing: '0px', fontWeight: '700' }],
+'display-lg-mobile': ['28px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-lg': ['24px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+'headline-md': ['20px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+'title-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-lg': ['20px', { lineHeight: '38px', letterSpacing: '0px', fontWeight: '600' }],
+'hadith-md': ['17px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '500' }],
+'body-lg': ['15px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+},
+transitionDuration: {
+'state-change': '120ms',
+'surface-enter': '240ms',
+'surface-exit': '160ms',
+},
+transitionDelay: {
+'state-change': '0ms',
+'surface-enter': '0ms',
+'surface-exit': '0ms',
+},
+transitionTimingFunction: {
+'state-change': 'ease-out',
+'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+},
+},
+},
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+<div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col pb-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+<header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center gap-gutter-sm border-b border-light-outline-variant">
+<a href="../mishkat-favorites/Favorites.html" aria-label="رجوع" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+<span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_forward</span>
+</a>
+<h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">الإعدادات</h1>
+</header>
+
+<main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+<!-- Appearance & Dark Mode -->
+<section class="flex flex-col gap-gutter-sm">
+<h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">المظهر والوضع الليلي</h2>
+<div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+<div class="grid grid-cols-3 gap-gutter-xs bg-light-surface-container p-gutter-xs rounded-full">
+<span class="py-gutter-sm rounded-full bg-light-surface-bright text-center font-label text-label-lg text-light-primary">فاتح</span>
+<span class="py-gutter-sm rounded-full text-center font-label text-label-lg text-light-on-surface-variant">داكن</span>
+<span class="py-gutter-sm rounded-full text-center font-label text-label-lg text-light-on-surface-variant">تلقائي</span>
+</div>
+<div class="flex items-center justify-between pt-gutter-xs">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">تباين مريح للقراءة الليلية</span>
+<span class="w-11 h-6 rounded-full bg-light-primary-container relative inline-flex items-center px-1">
+<span class="w-4 h-4 rounded-full bg-light-surface-bright"></span>
+</span>
+</div>
+</div>
+</section>
+
+<!-- Font Size & Reading -->
+<section class="flex flex-col gap-gutter-sm">
+<h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">حجم خط الأحاديث والقراءة</h2>
+<div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant">
+<div class="p-gutter-lg flex flex-col gap-gutter-sm">
+<div class="flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">حجم نص الحديث</span>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary tabular-nums">٢٠ نقطة</span>
+</div>
+<div class="w-full h-2 bg-light-surface-container rounded-full overflow-hidden">
+<div class="w-2/3 h-full bg-light-primary-container rounded-full"></div>
+</div>
+</div>
+
+<div class="p-gutter-lg flex items-center justify-between">
+<div>
+<p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">تظليل المتن النبوي</p>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">تمييز كلام النبي ﷺ عن الإسناد</p>
+</div>
+<span class="w-11 h-6 rounded-full bg-light-primary-container relative inline-flex items-center px-1">
+<span class="w-4 h-4 rounded-full bg-light-surface-bright"></span>
+</span>
+</div>
+
+<div class="p-gutter-lg flex items-center justify-between">
+<div>
+<p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">عرض التشكيل الكامل</p>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">إظهار الحركات أثناء القراءة</p>
+</div>
+<span class="w-11 h-6 rounded-full bg-light-primary-container relative inline-flex items-center px-1">
+<span class="w-4 h-4 rounded-full bg-light-surface-bright"></span>
+</span>
+</div>
+</div>
+</section>
+
+<!-- Notifications -->
+<section class="flex flex-col gap-gutter-sm">
+<h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">الإشعارات</h2>
+<div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between">
+<div>
+<p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">تنبيه حديث اليوم</p>
+<p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">إشعار يومي هادئ الساعة ٨:٠٠ صباحاً</p>
+</div>
+<span class="w-11 h-6 rounded-full bg-light-primary-container relative inline-flex items-center px-1">
+<span class="w-4 h-4 rounded-full bg-light-surface-bright"></span>
+</span>
+</div>
+</section>
+
+<!-- App Info -->
+<section class="flex flex-col gap-gutter-sm">
+<h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">معلومات التطبيق</h2>
+<div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant">
+<div class="p-gutter-lg flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">قاعدة البيانات المحلية</span>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">مفعّلة دون إنترنت</span>
+</div>
+<div class="p-gutter-lg flex items-center justify-between">
+<span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface">الإصدار</span>
+<span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant tabular-nums">1.0.0</span>
+</div>
+</div>
+</section>
+</main>
+</div>
+
+</body></html>

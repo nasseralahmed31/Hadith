@@ -136,7 +136,7 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
 
                         "isnad" -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                hadith?.isnadAr?.takeIf { it.isNotBlank() }?.let { isnad ->
+                                hadith?.resolvedIsnad?.let { isnad ->
                                     MishkatCard {
                                         Column(modifier = Modifier.padding(14.dp)) {
                                             Text("الإسناد:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -147,9 +147,14 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                                 }
                                 MishkatCard {
                                     Column(modifier = Modifier.padding(14.dp)) {
-                                        Text("نص الحديث:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("المتن النبوي:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        Text(hadith?.fullText ?: "", style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp)
+                                        val matnBody = if (hadith?.hasMissingMatn == true) {
+                                            "المتن النبوي غير متوفر في المصدر لهذا السجل (ورد الإسناد فقط)."
+                                        } else {
+                                            hadith?.resolvedMatn ?: hadith?.fullText ?: ""
+                                        }
+                                        Text(matnBody, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp)
                                     }
                                 }
                             }

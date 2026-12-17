@@ -67,6 +67,67 @@ data class Hadith(
             ?: matnAr?.takeIf { it.isNotBlank() }
             ?: "النص غير متاح"
 
+    /**
+     * Clean Isnad chain when present and distinct from Matn.
+     * Handles legacy records where isnad_ar erroneously duplicated fullText alongside a valid matn_ar.
+     */
+    val resolvedIsnad: String?
+        get() {
+            val rawIsnad = isnadAr?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            val rawText = textAr?.trim().orEmpty()
+            val rawMatn = matnAr?.trim().orEmpty()
+            if (rawText.isNotEmpty() && rawIsnad == rawText && rawMatn.isNotEmpty()) {
+                val matnIdx = rawText.indexOf(rawMatn)
+                if (matnIdx > 0) {
+                    return rawText.substring(0, matnIdx).trimEnd(' ', '\t', '"', '«', '“', '{').trim().takeIf { it.isNotBlank() }
+                }
+                return null
+            }
+            return rawIsnad
+        }
+
+    /**
+     * Clean prophetic Matn when available. Never falls back to a standalone Isnad chain
+     * when matnAr is blank and fullText contains nothing beyond resolvedIsnad.
+     */
+    val resolvedMatn: String?
+        get() {
+            val rawMatn = matnAr?.trim()?.takeIf { it.isNotBlank() }
+            val isnad = resolvedIsnad
+            val rawText = textAr?.trim()?.takeIf { it.isNotBlank() && it != "النص غير متاح" }
+            if (rawMatn != null) {
+                if (isnad != null && rawText != null && rawMatn == rawText && rawText.startsWith(isnad)) {
+                    val stripped = rawText.removePrefix(isnad).trimStart(' ', ':', '«', '“', '"', '-', '—').trim()
+                    if (stripped.isNotBlank()) return stripped
+                }
+                return rawMatn
+            }
+            if (rawText == null) return null
+            if (isnad == null) return rawText
+            if (rawText == isnad) return null
+            if (rawText.startsWith(isnad)) {
+                val remainder = rawText.removePrefix(isnad).trimStart(' ', ':', '،', '.', '-', '—').trim()
+                return remainder.takeIf { it.length >= 6 }
+            }
+            return rawText
+        }
+
+    val hasSeparateIsnadAndMatn: Boolean
+        get() {
+            val i = resolvedIsnad ?: return false
+            val m = resolvedMatn ?: return false
+            return i != m
+        }
+
+    val hasMissingMatn: Boolean
+        get() = resolvedMatn.isNullOrBlank()
+
+    val isChapterHeadingOnly: Boolean
+        get() {
+            val t = fullText.trim()
+            return isnadAr.isNullOrBlank() && t.startsWith("باب ") && t.length < 100
+        }
+
     val cleanGrade: String?
         get() {
             val g = gradeAr?.trim().orEmpty()

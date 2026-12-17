@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @Composable
@@ -41,10 +44,10 @@ fun MishkatCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     reduceMotion: Boolean = false,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = LocalMishkatColors.current.surfaceContainerLow,
     borderColor: Color = LocalMishkatColors.current.cardBorder,
-    cornerRadius: Dp = 16.dp,
-    elevation: Dp = 1.dp,
+    cornerRadius: Dp = 18.dp,
+    elevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -55,7 +58,7 @@ fun MishkatCard(
         label = "CardPressScale"
     )
     val effectiveBorder = if (isPressed && onClick != null) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
     } else {
         borderColor
     }
@@ -88,6 +91,121 @@ fun MishkatCard(
     }
 }
 
+/** Dedicated prophetic Matn container (`matn-surface`), with optional gold right-edge accent bar (for Qudsi). */
+@Composable
+fun MatnSurfaceBox(
+    modifier: Modifier = Modifier,
+    withBorder: Boolean = false,
+    accentStartBar: Boolean = false,
+    cornerRadius: Dp = 14.dp,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val extColors = LocalMishkatColors.current
+    Surface(
+        color = extColors.matnSurface,
+        shape = RoundedCornerShape(cornerRadius),
+        border = if (withBorder) BorderStroke(1.dp, extColors.cardBorder) else null,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            if (accentStartBar) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.secondary)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+/** Rounded-full pill search bar matching the Stitch / Mishkat design system. */
+@Composable
+fun MishkatRoundedSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    focusedBorder: Boolean = false,
+    inputModifier: Modifier = Modifier
+) {
+    val extColors = LocalMishkatColors.current
+    val borderCol = if (focusedBorder || query.isNotEmpty()) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        extColors.cardBorder
+    }
+
+    Surface(
+        color = extColors.surfaceContainerLow,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, borderCol),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_lucide_search),
+                contentDescription = null,
+                tint = if (focusedBorder || query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = inputModifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lucide_x),
+                        contentDescription = "مسح البحث",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Style 1: Icon button inside a rounded square or circle with >= 48.dp touch target */
 @Composable
 fun MishkatIconBoxButton(
@@ -111,10 +229,10 @@ fun MishkatIconBoxButton(
     val shape = if (circular) CircleShape else RoundedCornerShape(12.dp)
     val bgColor = when {
         selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-        isPressed -> MaterialTheme.colorScheme.surfaceVariant
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+        isPressed -> extColors.surfaceContainer
+        else -> extColors.surfaceContainerLow
     }
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else extColors.cardBorder.copy(alpha = 0.75f)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else extColors.cardBorder
     val iconTint = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
@@ -162,6 +280,7 @@ fun MishkatPrimaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     reduceMotion: Boolean = false,
+    pillShape: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
@@ -182,7 +301,7 @@ fun MishkatPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             },
-        shape = RoundedCornerShape(12.dp),
+        shape = if (pillShape) CircleShape else RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -219,9 +338,11 @@ fun MishkatSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     @DrawableRes iconRes: Int? = null,
+    @DrawableRes trailingIconRes: Int? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     selected: Boolean = false,
+    pillShape: Boolean = false,
     reduceMotion: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -231,9 +352,10 @@ fun MishkatSecondaryButton(
         animationSpec = spring(dampingRatio = 0.75f, stiffness = 550f),
         label = "SecBtnScale"
     )
-    val bgColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-    val fgColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
-    val borderCol = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else LocalMishkatColors.current.cardBorder
+    val extColors = LocalMishkatColors.current
+    val bgColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else extColors.surfaceContainerLow
+    val fgColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    val borderCol = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else extColors.cardBorder
 
     OutlinedButton(
         onClick = onClick,
@@ -245,7 +367,7 @@ fun MishkatSecondaryButton(
                 scaleX = scale
                 scaleY = scale
             },
-        shape = RoundedCornerShape(12.dp),
+        shape = if (pillShape) CircleShape else RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, borderCol),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = bgColor,
@@ -272,6 +394,14 @@ fun MishkatSecondaryButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (trailingIconRes != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                painter = painterResource(id = trailingIconRes),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
@@ -290,7 +420,7 @@ fun MishkatTextIconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -327,7 +457,7 @@ fun MishkatCapsuleButton(
         label = "CapsuleScale"
     )
     val extColors = LocalMishkatColors.current
-    val bgColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val bgColor = if (selected) MaterialTheme.colorScheme.primary else extColors.surfaceContainerLow
     val fgColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val borderColor = if (selected) MaterialTheme.colorScheme.primary else extColors.cardBorder
 
@@ -360,7 +490,7 @@ fun MishkatCapsuleButton(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = fgColor,
                 maxLines = 1
@@ -383,15 +513,15 @@ fun MishkatSectionHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -413,14 +543,14 @@ fun MishkatGradeBadge(grade: String) {
     }
     Surface(
         color = bg,
-        shape = RoundedCornerShape(8.dp)
+        shape = CircleShape
     ) {
         Text(
             text = grade,
             color = fg,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
@@ -467,44 +597,56 @@ fun MishkatEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    val extColors = LocalMishkatColors.current
+    Surface(
+        color = extColors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, extColors.cardBorder),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.size(64.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
+            Surface(
+                color = extColors.surfaceContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                MishkatSecondaryButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    selected = true,
+                    pillShape = true
                 )
             }
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp
-        )
-        if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(modifier = Modifier.height(16.dp))
-            MishkatSecondaryButton(text = actionLabel, onClick = onAction)
         }
     }
 }

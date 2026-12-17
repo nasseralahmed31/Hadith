@@ -1,24 +1,28 @@
 package com.example.mishkat.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @Composable
 fun BookScreen(viewModel: MainViewModel) {
@@ -28,6 +32,10 @@ fun BookScreen(viewModel: MainViewModel) {
     val hadiths = viewModel.currentHadiths
     val downloads = viewModel.downloadsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val extColors = LocalMishkatColors.current
+
+    // 0 = Current Book Reading, 1 = All Books in Collection
+    var levelTab by remember(collection?.id) { mutableStateOf(0) }
 
     val isBookDownloaded = selectedBook != null && collection != null &&
         downloads.any { it.key == "${collection.id}:${selectedBook.key}" }
@@ -35,101 +43,160 @@ fun BookScreen(viewModel: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("book_screen")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // 1. Contextual Header + Breadcrumb Path
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MishkatTextIconButton(
-                text = "جميع المصنفات",
-                iconRes = com.example.R.drawable.ic_lucide_arrow_right,
-                onClick = { viewModel.currentTab = "home" }
-            )
-
-            MishkatSecondaryButton(
-                text = when {
-                    viewModel.isDownloadingBook -> "جارٍ الحفظ ${(viewModel.downloadProgress * 100).toInt()}%"
-                    isBookDownloaded -> "محفوظ محلياً"
-                    else -> "حفظ الكتاب"
-                },
-                iconRes = com.example.R.drawable.ic_lucide_download,
-                selected = isBookDownloaded,
-                enabled = !viewModel.isDownloadingBook && selectedBook != null,
-                reduceMotion = prefs.reduceMotion,
-                onClick = { viewModel.downloadCurrentBook() }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = collection?.displayName ?: "المصنف",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = buildString {
-                append("${(collection?.hadithCount ?: 0).toLocaleString()} نصاً")
-                selectedBook?.let { append(" · ${it.displayName}") }
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (detail != null && detail.books.isNotEmpty()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                detail.books.forEach { book ->
-                    val isSelected = book.key == selectedBook?.key
-                    MishkatCapsuleButton(
-                        label = book.displayName,
-                        selected = isSelected,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_arrow_right,
+                        contentDescription = "رجوع إلى المصنفات",
+                        circular = true,
                         reduceMotion = prefs.reduceMotion,
-                        onClick = { viewModel.openBook(book) }
+                        onClick = { viewModel.navigateToTab("collections") }
+                    )
+                    Text(
+                        text = "الكتب والأبواب",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_search,
+                        contentDescription = "بحث في المصنف",
+                        circular = true,
+                        reduceMotion = prefs.reduceMotion,
+                        onClick = { viewModel.openSearchWithCollection(collection?.id) }
+                    )
+                    MishkatSecondaryButton(
+                        text = when {
+                            viewModel.isDownloadingBook -> "جارٍ ${(viewModel.downloadProgress * 100).toInt()}%"
+                            isBookDownloaded -> "محفوظ"
+                            else -> "حفظ الكتاب"
+                        },
+                        iconRes = R.drawable.ic_lucide_download,
+                        selected = isBookDownloaded,
+                        pillShape = true,
+                        enabled = !viewModel.isDownloadingBook && selectedBook != null,
+                        reduceMotion = prefs.reduceMotion,
+                        onClick = { viewModel.downloadCurrentBook() }
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                viewModel.isLoadingHadiths -> {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(4) { MishkatSkeletonCard() }
+            // Navigation Breadcrumb Path Box
+            Surface(
+                color = extColors.surfaceContainerLow,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, extColors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "المصنفات",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { viewModel.navigateToTab("collections") }
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = collection?.displayName ?: "المصنف",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    selectedBook?.let { bk ->
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = bk.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-                hadiths.isEmpty() -> {
-                    MishkatEmptyState(
-                        icon = Icons.Rounded.OfflinePin,
-                        title = "لا توجد أحاديث في هذا الباب",
-                        subtitle = "اختر باباً آخر من الشريط أعلاه."
-                    )
-                }
-                else -> {
-                    val colName = collection?.displayName ?: "مكتبة مشكاة"
-                    val siblings = remember(hadiths, colName) { hadiths.map { it to colName } }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().testTag("book_hadiths_list"),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp)
+            }
+
+            // 2-Pill Level Switcher
+            val booksCount = detail?.books?.size ?: 0
+            Surface(
+                color = extColors.surfaceContainer,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val isHadithView = levelTab == 0
+                    Surface(
+                        onClick = { levelTab = 0 },
+                        color = if (isHadithView) extColors.surfaceBright else extColors.surfaceContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        items(hadiths, key = { it.uniqueId }) { h ->
-                            HadithCard(
-                                hadith = h,
-                                collectionName = colName,
-                                viewModel = viewModel,
-                                onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings) }
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "أحاديث الباب (${hadiths.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isHadithView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { levelTab = 1 },
+                        color = if (!isHadithView) extColors.surfaceBright else extColors.surfaceContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "كل الكتب ($booksCount)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (!isHadithView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -137,32 +204,166 @@ fun BookScreen(viewModel: MainViewModel) {
             }
         }
 
-        if (selectedBook != null && selectedBook.pages.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MishkatSecondaryButton(
-                    text = "السابق",
-                    iconRes = com.example.R.drawable.ic_lucide_arrow_right,
-                    enabled = viewModel.currentPageIndex > 0,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.setPage(viewModel.currentPageIndex - 1) }
-                )
-                Text(
-                    text = "صفحة ${viewModel.currentPageIndex + 1} من ${selectedBook.pages.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                MishkatSecondaryButton(
-                    text = "التالي",
-                    iconRes = com.example.R.drawable.ic_lucide_arrow_left,
-                    enabled = viewModel.currentPageIndex < selectedBook.pages.size - 1,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.setPage(viewModel.currentPageIndex + 1) }
-                )
+        HorizontalDivider(color = extColors.cardBorder)
+
+        // 2. Content Body
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            if (levelTab == 1) {
+                val books = detail?.books.orEmpty()
+                if (books.isEmpty()) {
+                    MishkatEmptyState(
+                        icon = Icons.Rounded.OfflinePin,
+                        title = "لا توجد كتب مسجلة",
+                        subtitle = "اختر مصنفاً آخر من القائمة."
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().testTag("books_index_list"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp)
+                    ) {
+                        itemsIndexed(books, key = { _, bk -> bk.key }) { idx, book ->
+                            val isSelected = book.key == selectedBook?.key
+                            MishkatCard(
+                                onClick = {
+                                    viewModel.openBook(book)
+                                    levelTab = 0
+                                },
+                                reduceMotion = prefs.reduceMotion,
+                                cornerRadius = 16.dp,
+                                borderColor = if (isSelected) MaterialTheme.colorScheme.primary else extColors.cardBorder
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else extColors.surfaceContainer,
+                                            shape = CircleShape,
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "${idx + 1}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = book.displayName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${book.hadithCount.toLocaleString()} حديثاً • ${book.pages.size} صفحات",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                                        contentDescription = "فتح",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                when {
+                    viewModel.isLoadingHadiths -> {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) {
+                            items(4) { MishkatSkeletonCard() }
+                        }
+                    }
+                    hadiths.isEmpty() -> {
+                        Box(modifier = Modifier.padding(top = 24.dp)) {
+                            MishkatEmptyState(
+                                icon = Icons.Rounded.OfflinePin,
+                                title = "لا توجد أحاديث في هذا الباب",
+                                subtitle = "اختر كتاباً آخر من تبويب كل الكتب."
+                            )
+                        }
+                    }
+                    else -> {
+                        val colName = collection?.displayName ?: "مكتبة مشكاة"
+                        val siblings = remember(hadiths, colName) { hadiths.map { it to colName } }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().testTag("book_hadiths_list"),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) {
+                            items(hadiths, key = { it.uniqueId }) { h ->
+                                HadithCard(
+                                    hadith = h,
+                                    collectionName = colName,
+                                    viewModel = viewModel,
+                                    onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Pagination Footer
+        if (levelTab == 0 && selectedBook != null && selectedBook.pages.isNotEmpty()) {
+            HorizontalDivider(color = extColors.cardBorder)
+            Surface(color = extColors.surfaceContainerLow) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MishkatSecondaryButton(
+                        text = "السابق",
+                        iconRes = R.drawable.ic_lucide_arrow_right,
+                        enabled = viewModel.currentPageIndex > 0,
+                        pillShape = true,
+                        reduceMotion = prefs.reduceMotion,
+                        onClick = { viewModel.setPage(viewModel.currentPageIndex - 1) }
+                    )
+                    Text(
+                        text = "صفحة ${viewModel.currentPageIndex + 1} من ${selectedBook.pages.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MishkatSecondaryButton(
+                        text = "التالي",
+                        trailingIconRes = R.drawable.ic_lucide_arrow_left,
+                        enabled = viewModel.currentPageIndex < selectedBook.pages.size - 1,
+                        selected = true,
+                        pillShape = true,
+                        reduceMotion = prefs.reduceMotion,
+                        onClick = { viewModel.setPage(viewModel.currentPageIndex + 1) }
+                    )
+                }
             }
         }
     }

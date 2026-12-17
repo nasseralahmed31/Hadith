@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,12 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.mishkat.data.model.CollectionItem
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
@@ -51,8 +52,50 @@ fun HomeScreen(viewModel: MainViewModel) {
             .padding(horizontal = 16.dp)
             .testTag("home_list"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
+        // 0. Top Identity & Settings Bar
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "مِشكاة",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "مكتبة الحديث النبوي دون إنترنت",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_shuffle,
+                        contentDescription = "حديث للتأمل",
+                        circular = true,
+                        reduceMotion = prefs.reduceMotion,
+                        modifier = Modifier.testTag("home_random_screen_btn"),
+                        onClick = { viewModel.openRandomHadithScreen() }
+                    )
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_settings,
+                        contentDescription = "الإعدادات",
+                        circular = true,
+                        reduceMotion = prefs.reduceMotion,
+                        modifier = Modifier.testTag("home_settings_btn"),
+                        onClick = { viewModel.openSettingsScreen() }
+                    )
+                }
+            }
+        }
+
         // 1. Refined Islamic Identity Header Banner
         item {
             Box(
@@ -61,7 +104,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF0E2A27), Color(0xFF1E5242))
+                            colors = listOf(Color(0xFF003626), Color(0xFF134E3A))
                         )
                     )
                     .padding(20.dp)
@@ -72,29 +115,29 @@ fun HomeScreen(viewModel: MainViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoStories,
+                            painter = painterResource(id = R.drawable.ic_lucide_sparkles),
                             contentDescription = null,
-                            tint = Color(0xFFD4B77B),
+                            tint = Color(0xFFEDC06A),
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "مِشكاة · مكتبة الحديث النبوي",
-                            color = Color(0xFFD4B77B),
+                            text = "من هدي النبوة نورٌ يُستضاء به",
+                            color = Color(0xFFFFEFD7),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "من هدي النبوة نورٌ يُستضاء به",
+                        text = "المكتبة الحديثية الكاملة في متناول يدك",
                         color = Color.White,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "تصفح 46,891 حديثاً نبوياً و268 ذكراً من حصن المسلم دون اتصال بالإنترنت.",
-                        color = Color(0xFFD8E4DC),
+                        text = "46,891 حديثاً نبوياً و268 ذكراً من حصن المسلم عبر 18 مصنفاً تعمل دون اتصال بالإنترنت.",
+                        color = Color(0xFFD8EBE1),
                         style = MaterialTheme.typography.bodySmall,
                         fontSize = 13.sp
                     )
@@ -117,41 +160,48 @@ fun HomeScreen(viewModel: MainViewModel) {
             }
         }
 
-        // 2. Prominent Search Entry Bar
+        // 2. Prominent Search Entry Bar (Rounded Pill)
         item {
-            MishkatCard(
-                onClick = { viewModel.currentTab = "search" },
-                reduceMotion = prefs.reduceMotion,
-                modifier = Modifier.testTag("home_search_bar")
+            Surface(
+                onClick = { viewModel.navigateToTab("search") },
+                color = extColors.surfaceContainerLow,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, extColors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("home_search_bar")
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_search),
+                        painter = painterResource(id = R.drawable.ic_lucide_search),
                         contentDescription = "بحث",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "ابحث في جميع الأحاديث، الرواة، والموضوعات...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = CircleShape
                     ) {
                         Text(
                             text = "بحث ذكي",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -167,26 +217,38 @@ fun HomeScreen(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MishkatCapsuleButton(
-                    label = "الموسوعة",
-                    selected = false,
-                    iconRes = com.example.R.drawable.ic_lucide_book_open,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.currentTab = "encyclopedia" }
-                )
-                MishkatCapsuleButton(
                     label = "الأحاديث القدسية",
                     selected = false,
-                    iconRes = com.example.R.drawable.ic_lucide_book_open,
+                    iconRes = R.drawable.ic_lucide_sparkles,
                     reduceMotion = prefs.reduceMotion,
-                    onClick = {
-                        val qudsi = manifest?.collections?.find { it.id == "qudsi40" }
-                        if (qudsi != null) viewModel.openCollection(qudsi)
-                    }
+                    modifier = Modifier.testTag("home_qudsi_chip"),
+                    onClick = { viewModel.openQudsiScreen() }
+                )
+                MishkatCapsuleButton(
+                    label = "حديث للتأمل",
+                    selected = false,
+                    iconRes = R.drawable.ic_lucide_shuffle,
+                    reduceMotion = prefs.reduceMotion,
+                    onClick = { viewModel.openRandomHadithScreen() }
+                )
+                MishkatCapsuleButton(
+                    label = "المصنفات",
+                    selected = false,
+                    iconRes = R.drawable.ic_lucide_library,
+                    reduceMotion = prefs.reduceMotion,
+                    onClick = { viewModel.navigateToTab("collections") }
+                )
+                MishkatCapsuleButton(
+                    label = "الموسوعة",
+                    selected = false,
+                    iconRes = R.drawable.ic_lucide_book_open,
+                    reduceMotion = prefs.reduceMotion,
+                    onClick = { viewModel.navigateToTab("encyclopedia") }
                 )
                 MishkatCapsuleButton(
                     label = "حصن المسلم",
                     selected = false,
-                    iconRes = com.example.R.drawable.ic_lucide_heart,
+                    iconRes = R.drawable.ic_lucide_heart,
                     reduceMotion = prefs.reduceMotion,
                     onClick = {
                         val hisn = manifest?.collections?.find { it.id == "hisn" }
@@ -194,18 +256,11 @@ fun HomeScreen(viewModel: MainViewModel) {
                     }
                 )
                 MishkatCapsuleButton(
-                    label = "المفضلة والسجل",
-                    selected = false,
-                    iconRes = com.example.R.drawable.ic_lucide_bookmark,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.currentTab = "saved" }
-                )
-                MishkatCapsuleButton(
                     label = "التنزيلات",
                     selected = false,
-                    iconRes = com.example.R.drawable.ic_lucide_download,
+                    iconRes = R.drawable.ic_lucide_download,
                     reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.currentTab = "downloads" }
+                    onClick = { viewModel.navigateToTab("downloads") }
                 )
             }
         }
@@ -241,7 +296,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "متابعة آخر قراءة",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = extColors.warmGoldAccent,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -259,30 +314,41 @@ fun HomeScreen(viewModel: MainViewModel) {
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronLeft,
+                            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
                             contentDescription = "استئناف",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
         }
 
-        // 5. «حديث عشوائي» (Random Hadith Feature)
+        // 5. «حديث عشوائي» (Random Hadith Section + Fullscreen Meditation Entry)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MishkatSectionHeader(
                     title = "حديث عشوائي",
                     subtitle = "اختيار فوري من كامل المكتبة دون تكرار متتالٍ",
                     trailing = {
-                        MishkatPrimaryButton(
-                            text = if (viewModel.isLoadingRandomHadith) "جارٍ الاختيار..." else "حديث عشوائي",
-                            iconRes = com.example.R.drawable.ic_lucide_shuffle,
-                            enabled = !viewModel.isLoadingRandomHadith,
-                            reduceMotion = prefs.reduceMotion,
-                            onClick = { viewModel.pickNextRandomHadith() },
-                            modifier = Modifier.testTag("random_hadith_btn")
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MishkatIconBoxButton(
+                                iconRes = R.drawable.ic_lucide_book_open,
+                                contentDescription = "صفحة التأمل",
+                                circular = true,
+                                reduceMotion = prefs.reduceMotion,
+                                onClick = { viewModel.openRandomHadithScreen() }
+                            )
+                            MishkatPrimaryButton(
+                                text = if (viewModel.isLoadingRandomHadith) "جارٍ الاختيار..." else "حديث عشوائي",
+                                iconRes = R.drawable.ic_lucide_shuffle,
+                                enabled = !viewModel.isLoadingRandomHadith,
+                                pillShape = true,
+                                reduceMotion = prefs.reduceMotion,
+                                onClick = { viewModel.pickNextRandomHadith() },
+                                modifier = Modifier.testTag("random_hadith_btn")
+                            )
+                        }
                     }
                 )
 
@@ -339,7 +405,14 @@ fun HomeScreen(viewModel: MainViewModel) {
         item {
             MishkatSectionHeader(
                 title = "المصنفات والمجموعات (${manifest?.collections?.size ?: 18})",
-                subtitle = "المكتبة الكاملة المعتمدة من open-hadith-data v1.1.0"
+                subtitle = "المكتبة الكاملة المعتمدة",
+                trailing = {
+                    MishkatTextIconButton(
+                        text = "عرض الكل",
+                        iconRes = R.drawable.ic_lucide_chevron_left,
+                        onClick = { viewModel.navigateToTab("collections") }
+                    )
+                }
             )
         }
 
@@ -396,19 +469,17 @@ fun HomeScreen(viewModel: MainViewModel) {
 private fun HeroStatPill(text: String) {
     Surface(
         color = Color(0x26FFFFFF),
-        shape = RoundedCornerShape(10.dp),
+        shape = CircleShape,
         border = BorderStroke(1.dp, Color(0x33FFFFFF))
     ) {
         Text(
             text = text,
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
 }
-
-
 
 @Composable
 fun CollectionTile(
@@ -430,18 +501,18 @@ fun CollectionTile(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(6.dp)
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = CircleShape
                 ) {
                     Text(
                         text = if (collection.id == "qudsi40") "قدسي" else if (collection.id == "hisn") "أذكار" else "مصنف $index",
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
                 Icon(
-                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_lucide_book_open),
+                    painter = painterResource(id = R.drawable.ic_lucide_book_open),
                     contentDescription = null,
                     tint = extColors.warmGoldAccent,
                     modifier = Modifier.size(16.dp)

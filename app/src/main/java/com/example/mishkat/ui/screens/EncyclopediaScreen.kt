@@ -6,17 +6,16 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -25,11 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.mishkat.data.model.EncyclopediaCategory
 import com.example.mishkat.data.model.TopicItem
+import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
@@ -69,96 +71,216 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
         ) {
             when (level) {
                 0 -> {
-                    // Level 0: Main Categories + Favorites + Last Visited Topic
-                    MishkatSectionHeader(
-                        title = "الموسوعة الحديثية الموضوعية",
-                        subtitle = "تصنيف موضوعي هرمي بأعداد حقيقية من مجموع 47,159 نصاً"
+                    Text(
+                        text = "الموسوعة الحديثية الموضوعية",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "تصفح الأحاديث مصنفةً حسب الموضوعات",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Last Visited Topic Banner
-                    val lastTopic = topics.find { it.id == prefs.lastVisitedTopicId }
-                    if (lastTopic != null) {
-                        MishkatCard(
-                            onClick = { viewModel.selectTopic(lastTopic, fromOutside = true) },
-                            reduceMotion = prefs.reduceMotion
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = extColors.warmGoldAccent
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "آخر موضوع تمت زيارته",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = extColors.warmGoldAccent
-                                    )
-                                    Text(
-                                        text = "${lastTopic.category} · ${lastTopic.title} (${lastTopic.hadithCount.toLocaleString()})",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = null)
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    // Favorite Topics Strip
-                    val favTopics = topics.filter { it.id in prefs.favoriteTopicIds }
-                    if (favTopics.isNotEmpty()) {
-                        Text(
-                            text = "الموضوعات المفضلة",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            favTopics.forEach { t ->
-                                MishkatCapsuleButton(
-                                    label = "${t.title} (${t.hadithCount})",
-                                    selected = false,
-                                    iconRes = com.example.R.drawable.ic_lucide_heart_filled,
-                                    reduceMotion = prefs.reduceMotion,
-                                    onClick = { viewModel.selectTopic(t, fromOutside = true) }
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
+                    // Topic Search Input (Rounded Pill)
+                    MishkatRoundedSearchBar(
+                        query = viewModel.encyclopediaSearchQuery,
+                        onQueryChange = { viewModel.encyclopediaSearchQuery = it },
+                        placeholder = "ابحث داخل الموضوعات...",
+                        inputModifier = Modifier.testTag("encyclopedia_search_input")
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     if (categories.isEmpty()) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(4) { MishkatSkeletonCard() }
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize().testTag("encyclopedia_categories_grid")
+                        val queryNorm = ArabicNormalizer.normalize(viewModel.encyclopediaSearchQuery)
+                        val filteredTopics = remember(topics, queryNorm) {
+                            if (queryNorm.isBlank()) emptyList()
+                            else topics.filter {
+                                ArabicNormalizer.normalize(it.title).contains(queryNorm) ||
+                                    ArabicNormalizer.normalize(it.category).contains(queryNorm) ||
+                                    ArabicNormalizer.normalize(it.desc).contains(queryNorm)
+                            }
+                        }
+
+                        val filteredCategories = remember(categories, queryNorm) {
+                            if (queryNorm.isBlank()) categories
+                            else categories.filter { cat ->
+                                ArabicNormalizer.normalize(cat.title).contains(queryNorm) ||
+                                    cat.topics.any { ArabicNormalizer.normalize(it.title).contains(queryNorm) }
+                            }
+                        }
+
+                        val featuredCategory = categories.find { it.id == "akhlaq_cat" } ?: categories.firstOrNull()
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().testTag("encyclopedia_categories_grid"),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
                         ) {
-                            items(categories, key = { it.id }) { cat ->
-                                CategoryTile(
-                                    category = cat,
-                                    reduceMotion = prefs.reduceMotion
+                            // Last Visited Topic Banner
+                            val lastTopic = topics.find { it.id == prefs.lastVisitedTopicId }
+                            if (lastTopic != null && queryNorm.isBlank()) {
+                                item {
+                                    MishkatCard(
+                                        onClick = { viewModel.selectTopic(lastTopic, fromOutside = true) },
+                                        reduceMotion = prefs.reduceMotion
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_lucide_history),
+                                                contentDescription = null,
+                                                tint = extColors.warmGoldAccent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "آخر موضوع تمت زيارته",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = extColors.warmGoldAccent
+                                                )
+                                                Text(
+                                                    text = "${lastTopic.category} · ${lastTopic.title} (${lastTopic.hadithCount.toLocaleString()})",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Favorite Topics Strip
+                            val favTopics = topics.filter { it.id in prefs.favoriteTopicIds }
+                            if (favTopics.isNotEmpty() && queryNorm.isBlank()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "الموضوعات المفضلة",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            favTopics.forEach { t ->
+                                                MishkatCapsuleButton(
+                                                    label = "${t.title} (${t.hadithCount})",
+                                                    selected = false,
+                                                    iconRes = R.drawable.ic_lucide_heart_filled,
+                                                    reduceMotion = prefs.reduceMotion,
+                                                    onClick = { viewModel.selectTopic(t, fromOutside = true) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2-Column Main Category Cards
+                            val chunkedCats = filteredCategories.chunked(2)
+                            items(chunkedCats.size) { rowIdx ->
+                                val pair = chunkedCats[rowIdx]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    viewModel.selectCategory(cat)
+                                    pair.forEachIndexed { colIdx, cat ->
+                                        val usePrimary = ((rowIdx * 2 + colIdx) % 4) < 2
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            CategoryTile(
+                                                category = cat,
+                                                usePrimaryIcon = usePrimary,
+                                                reduceMotion = prefs.reduceMotion
+                                            ) {
+                                                viewModel.selectCategory(cat)
+                                            }
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+
+                            // Matching Subtopics (when searching) OR Expanded Featured Subtopics Grouped List
+                            val previewTopics = if (queryNorm.isNotBlank()) filteredTopics else featuredCategory?.topics.orEmpty()
+                            if (previewTopics.isNotEmpty()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = if (queryNorm.isNotBlank()) {
+                                                "الموضوعات الفرعية المطابقة (${filteredTopics.size})"
+                                            } else {
+                                                "موضوعات فرعية: ${featuredCategory?.title.orEmpty()}"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Surface(
+                                            color = extColors.surfaceContainerLow,
+                                            shape = RoundedCornerShape(18.dp),
+                                            border = BorderStroke(1.dp, extColors.cardBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column {
+                                                previewTopics.forEachIndexed { idx, topic ->
+                                                    if (idx > 0) {
+                                                        HorizontalDivider(color = extColors.cardBorder)
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 52.dp)
+                                                            .clickable { viewModel.selectTopic(topic, fromOutside = true) }
+                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = topic.title,
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Text(
+                                                            text = "${topic.hadithCount.toLocaleString()} حديثاً",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (queryNorm.isNotBlank() && filteredCategories.isEmpty()) {
+                                item {
+                                    MishkatEmptyState(
+                                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                                        title = "لا توجد موضوعات مطابقة",
+                                        subtitle = "جرّب البحث بكلمة أخرى أو امسح مربع البحث.",
+                                        actionLabel = "مسح البحث",
+                                        onAction = { viewModel.encyclopediaSearchQuery = "" }
+                                    )
                                 }
                             }
                         }
@@ -175,38 +297,39 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     ) {
                         MishkatTextIconButton(
                             text = "الموسوعة الرئيسية",
-                            iconRes = com.example.R.drawable.ic_lucide_arrow_right,
+                            iconRes = R.drawable.ic_lucide_arrow_right,
                             onClick = { viewModel.selectCategory(null) }
                         )
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = CircleShape
                         ) {
                             Text(
                                 text = "${cat.topics.size} موضوعات فرعية",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
 
                     Text(
                         text = cat.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "إجمالي النصوص الفريدة في هذا التصنيف: ${cat.totalUniqueCount.toLocaleString()}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize().testTag("encyclopedia_subtopics_list")
+                        modifier = Modifier.fillMaxSize().testTag("encyclopedia_subtopics_list"),
+                        contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
                         items(cat.topics, key = { it.id }) { t ->
                             val isFav = t.id in prefs.favoriteTopicIds
@@ -233,13 +356,14 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     ) {
                         MishkatTextIconButton(
                             text = selectedCategory?.title ?: "التصنيف",
-                            iconRes = com.example.R.drawable.ic_lucide_arrow_right,
+                            iconRes = R.drawable.ic_lucide_arrow_right,
                             onClick = { viewModel.selectTopic(null) }
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MishkatIconBoxButton(
-                                iconRes = if (isFav) com.example.R.drawable.ic_lucide_heart_filled else com.example.R.drawable.ic_lucide_heart,
+                                iconRes = if (isFav) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
                                 contentDescription = "تفضيل الموضوع",
+                                circular = true,
                                 selected = isFav,
                                 activeTint = extColors.warmGoldAccent,
                                 reduceMotion = prefs.reduceMotion,
@@ -247,19 +371,18 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             )
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(8.dp)
+                                shape = CircleShape
                             ) {
                                 Text(
                                     text = "${topicHadiths.size.toLocaleString()} / ${topic.hadithCount.toLocaleString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
 
-                    // Breadcrumb + Topic title
                     Text(
                         text = "الموسوعة › ${topic.category} › ${topic.title}",
                         style = MaterialTheme.typography.labelSmall,
@@ -269,7 +392,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     Text(
                         text = topic.title,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     if (topic.desc.isNotBlank()) {
                         Text(
@@ -281,27 +404,14 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Search within topic
-                    OutlinedTextField(
-                        value = viewModel.topicSearchQuery,
-                        onValueChange = { viewModel.onTopicFilterChanged(query = it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("ابحث داخل أحاديث هذا الموضوع...") },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = {
-                            if (viewModel.topicSearchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.onTopicFilterChanged(query = "") }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "مسح")
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp)
+                    MishkatRoundedSearchBar(
+                        query = viewModel.topicSearchQuery,
+                        onQueryChange = { viewModel.onTopicFilterChanged(query = it) },
+                        placeholder = "ابحث داخل أحاديث هذا الموضوع..."
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Collection filter inside topic
                     val manifestCols = viewModel.manifest?.collections.orEmpty()
                     if (manifestCols.isNotEmpty()) {
                         Row(
@@ -380,43 +490,39 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
 @Composable
 private fun CategoryTile(
     category: EncyclopediaCategory,
+    usePrimaryIcon: Boolean,
     reduceMotion: Boolean,
     onClick: () -> Unit
 ) {
-    val extColors = LocalMishkatColors.current
-    MishkatCard(onClick = onClick, reduceMotion = reduceMotion) {
-        Column(modifier = Modifier.padding(14.dp)) {
+    MishkatCard(onClick = onClick, reduceMotion = reduceMotion, cornerRadius = 18.dp) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(10.dp),
+                color = if (usePrimaryIcon) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = categoryIcon(category.id),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        tint = if (usePrimaryIcon) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = category.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "${category.topics.size} أبواب فرعية",
+                text = "${category.totalUniqueCount.toLocaleString()} نصاً • ${category.topics.size} فروع",
                 style = MaterialTheme.typography.labelSmall,
-                color = extColors.warmGoldAccent
-            )
-            Text(
-                text = "${category.totalUniqueCount.toLocaleString()} نصاً فريداً",
-                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -441,7 +547,7 @@ private fun SubtopicRowCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f),
+                color = MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.size(44.dp)
             ) {
@@ -449,7 +555,7 @@ private fun SubtopicRowCard(
                     Icon(
                         imageVector = topicIcon(topic.icon),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -476,8 +582,9 @@ private fun SubtopicRowCard(
                 )
             }
             MishkatIconBoxButton(
-                iconRes = if (isFavorite) com.example.R.drawable.ic_lucide_heart_filled else com.example.R.drawable.ic_lucide_heart,
+                iconRes = if (isFavorite) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
                 contentDescription = "تفضيل",
+                circular = true,
                 selected = isFavorite,
                 activeTint = extColors.warmGoldAccent,
                 reduceMotion = reduceMotion,

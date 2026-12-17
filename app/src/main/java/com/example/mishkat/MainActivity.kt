@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.screens.*
+import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.MishkatTheme
 import com.example.mishkat.util.NotificationHelper
 
@@ -83,18 +85,27 @@ class MainActivity : ComponentActivity() {
                         detailContext != null -> viewModel.closeHadithDetail()
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
+                        viewModel.currentTab in setOf("settings", "random", "qudsi", "downloads") -> {
+                            viewModel.currentTab = viewModel.previousTab.takeIf {
+                                it !in setOf("settings", "random", "qudsi", "downloads")
+                            } ?: "home"
+                        }
+                        viewModel.currentTab == "book" -> viewModel.currentTab = "collections"
                         else -> viewModel.currentTab = "home"
                     }
                 }
+
+                val showBottomBar = detailContext == null &&
+                    viewModel.currentTab !in setOf("settings", "random", "qudsi")
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     bottomBar = {
-                        if (detailContext == null) {
+                        if (showBottomBar) {
                             MishkatBottomBar(
                                 currentTab = viewModel.currentTab,
-                                onSelectTab = { viewModel.currentTab = it }
+                                onSelectTab = { viewModel.navigateToTab(it) }
                             )
                         }
                     }
@@ -121,9 +132,12 @@ class MainActivity : ComponentActivity() {
                             ) { tab ->
                                 when (tab) {
                                     "home" -> HomeScreen(viewModel)
-                                    "book" -> BookScreen(viewModel)
                                     "search" -> SearchScreen(viewModel)
                                     "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                    "collections" -> CollectionsScreen(viewModel)
+                                    "book" -> BookScreen(viewModel)
+                                    "qudsi" -> QudsiScreen(viewModel)
+                                    "random" -> RandomHadithScreen(viewModel)
                                     "downloads" -> DownloadsScreen(viewModel)
                                     "saved" -> SavedScreen(viewModel)
                                     "settings" -> SettingsScreen(viewModel)
@@ -164,49 +178,55 @@ private fun MishkatBottomBar(
     currentTab: String,
     onSelectTab: (String) -> Unit
 ) {
+    val extColors = LocalMishkatColors.current
     val items = remember {
         listOf(
             NavTabItem("home", "الرئيسية", R.drawable.ic_lucide_home),
             NavTabItem("search", "البحث", R.drawable.ic_lucide_search),
             NavTabItem("encyclopedia", "الموسوعة", R.drawable.ic_lucide_book_open),
-            NavTabItem("saved", "المفضلة", R.drawable.ic_lucide_heart),
-            NavTabItem("settings", "الإعدادات", R.drawable.ic_lucide_settings)
+            NavTabItem("collections", "المصنفات", R.drawable.ic_lucide_library),
+            NavTabItem("saved", "مكتبتي", R.drawable.ic_lucide_bookmark)
         )
     }
 
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
-    ) {
-        items.forEach { item ->
-            val selected = currentTab == item.key || (item.key == "home" && (currentTab == "book" || currentTab == "downloads"))
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(item.key) },
-                modifier = Modifier.testTag("nav_tab_${item.key}"),
-                icon = {
-                    Icon(
-                        painter = painterResource(id = item.iconRes),
-                        contentDescription = item.label,
-                        modifier = Modifier.size(21.dp)
+    Column {
+        HorizontalDivider(color = extColors.cardBorder)
+        NavigationBar(
+            containerColor = extColors.surfaceBright,
+            tonalElevation = 0.dp
+        ) {
+            items.forEach { item ->
+                val selected = currentTab == item.key ||
+                    (item.key == "collections" && currentTab == "book") ||
+                    (item.key == "home" && currentTab == "downloads")
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(item.key) },
+                    modifier = Modifier.testTag("nav_tab_${item.key}"),
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = item.iconRes),
+                            contentDescription = item.label,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                },
-                label = {
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            )
+            }
         }
     }
 }
