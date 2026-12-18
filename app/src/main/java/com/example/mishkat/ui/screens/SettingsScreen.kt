@@ -1,10 +1,5 @@
 package com.example.mishkat.ui.screens
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,21 +19,14 @@ import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.ui.theme.readingFontLabel
 
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            viewModel.testNotification()
-        } else {
-            viewModel.showMessage("لم تُمنح صلاحية الإشعارات")
-        }
-    }
+    val readingFont = LocalReadingFontFamily.current
 
     Column(
         modifier = Modifier
@@ -224,13 +212,55 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                 Text(
                                     text = previewAnnotated,
                                     style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = readingFont,
                                         fontSize = prefs.readingFontSize.sp,
-                                        lineHeight = (prefs.readingFontSize * if (prefs.comfortableReadingMode) 1.9f else 1.75f).sp,
+                                        lineHeight = (prefs.readingFontSize * (prefs.readingLineSpacing + if (prefs.comfortableReadingMode) 0.15f else 0f)).sp,
                                         fontWeight = FontWeight.Medium
                                     ),
                                     color = extColors.onMatnSurface
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "نوع الخط العربي",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("cairo", "amiri", "naskh").forEach { key ->
+                                    MishkatCapsuleButton(
+                                        label = readingFontLabel(key),
+                                        selected = prefs.readingFontFamily == key,
+                                        reduceMotion = prefs.reduceMotion,
+                                        modifier = Modifier.testTag("font_chip_$key"),
+                                        onClick = { viewModel.setReadingFontFamily(key) }
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("تباعد الأسطر", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = String.format("%.2f×", prefs.readingLineSpacing),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Slider(
+                                value = prefs.readingLineSpacing,
+                                onValueChange = { viewModel.setReadingLineSpacing(it) },
+                                valueRange = 1.45f..2.25f,
+                                steps = 7
+                            )
                         }
 
                         HorizontalDivider(color = extColors.cardBorder)
@@ -280,85 +310,72 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.testTag("show_tashkeel_switch")
                             )
                         }
-                    }
-                }
-            }
 
-            // 3. Notifications
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "الإشعارات",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                        HorizontalDivider(color = extColors.cardBorder)
 
-                MishkatCard(reduceMotion = prefs.reduceMotion, cornerRadius = 18.dp) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("تنبيه حديث اليوم", style = MaterialTheme.typography.bodyLarge)
+                                Text("إظهار الإسناد وسلسلة الرواة", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    text = String.format("إشعار يومي هادئ الساعة %02d:%02d", prefs.notificationHour, prefs.notificationMinute),
+                                    text = "إخفاء الإسناد للتركيز على المتن فقط",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Switch(
-                                checked = prefs.notificationsEnabled,
-                                onCheckedChange = { viewModel.toggleNotifications(it) },
-                                modifier = Modifier.testTag("notifications_switch")
+                                checked = prefs.showIsnad,
+                                onCheckedChange = { viewModel.setShowIsnad(it) },
+                                modifier = Modifier.testTag("show_isnad_switch")
                             )
                         }
-
-                        if (prefs.notificationsEnabled) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(
-                                    6 to "06:00 صباحاً",
-                                    8 to "08:00 صباحاً",
-                                    13 to "01:00 ظهراً",
-                                    18 to "06:00 مساءً",
-                                    21 to "09:00 مساءً"
-                                ).forEach { (hour, label) ->
-                                    MishkatCapsuleButton(
-                                        label = label,
-                                        selected = prefs.notificationHour == hour,
-                                        iconRes = R.drawable.ic_lucide_bell,
-                                        reduceMotion = prefs.reduceMotion,
-                                        onClick = { viewModel.updateNotificationTime(hour, 0) }
-                                    )
-                                }
-                            }
-                        }
-
-                        MishkatPrimaryButton(
-                            text = "اختبار الإشعار الفوري الآن",
-                            iconRes = R.drawable.ic_lucide_bell,
-                            pillShape = true,
-                            reduceMotion = prefs.reduceMotion,
-                            modifier = Modifier.fillMaxWidth().testTag("test_notification_btn"),
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    viewModel.testNotification()
-                                }
-                            }
-                        )
                     }
                 }
             }
+
+            // 2.5 Reading Plan Daily Goal
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "خطة القراءة اليومية",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                MishkatCard(reduceMotion = prefs.reduceMotion, cornerRadius = 18.dp) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "الهدف اليومي: ${prefs.dailyGoalTarget} أحاديث يومياً",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(3, 5, 10, 15, 20).forEach { goal ->
+                                MishkatCapsuleButton(
+                                    label = "$goal أحاديث",
+                                    selected = prefs.dailyGoalTarget == goal,
+                                    reduceMotion = prefs.reduceMotion,
+                                    modifier = Modifier.testTag("goal_chip_$goal"),
+                                    onClick = { viewModel.setDailyGoalTarget(goal) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Flexible Multi-Schedule Notifications
+            SettingsRemindersSection(viewModel)
 
             // 4. App Info
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

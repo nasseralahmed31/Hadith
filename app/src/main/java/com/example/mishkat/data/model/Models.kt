@@ -1,6 +1,15 @@
 package com.example.mishkat.data.model
 
+import com.example.mishkat.data.search.ArabicNormalizer
 import com.google.gson.annotations.SerializedName
+
+enum class HadithType(val label: String) {
+    PROPHETIC("حديث نبوي"),
+    QUDSI("حديث قدسي"),
+    ATHAR("أثر / موقوف"),
+    DHIKR("ذكر ودعاء"),
+    CHAPTER_HEADING("عنوان باب")
+}
 
 data class ManifestResponse(
     @SerializedName("total_hadiths") val totalHadiths: Int = 0,
@@ -124,8 +133,8 @@ data class Hadith(
 
     val isChapterHeadingOnly: Boolean
         get() {
-            val t = fullText.trim()
-            return isnadAr.isNullOrBlank() && t.startsWith("باب ") && t.length < 100
+            val norm = ArabicNormalizer.normalize(fullText)
+            return isnadAr.isNullOrBlank() && norm.startsWith("باب ") && norm.length < 100
         }
 
     val cleanGrade: String?
@@ -151,28 +160,66 @@ data class Hadith(
             ?: explanationId?.takeIf { it.isNotBlank() }
             ?: hadeethencId2?.takeIf { it.isNotBlank() }
 
-    val isAthar: Boolean
+    val hadithType: HadithType
         get() {
-            val full = (fullText + " " + isnadAr.orEmpty() + " " + narrator.orEmpty() + " " + bookNameAr.orEmpty()).lowercase()
-            val hasProphet = full.contains("رسول الله") || 
-                             full.contains("النبي") || 
-                             full.contains("صلى الله عليه") || 
-                             full.contains("ﷺ") || 
-                             full.contains("قال رسول") || 
-                             full.contains("عن النبي")
-            if (hasProphet) return false
+            if (isChapterHeadingOnly) return HadithType.CHAPTER_HEADING
+            if (collectionId == "hisn") return HadithType.DHIKR
 
-            val startsWithCompanion = full.startsWith("عن عمر") || 
-                                      full.startsWith("عن علي") || 
-                                      full.startsWith("عن ابن عمر") || 
-                                      full.startsWith("عن ابن عباس") || 
-                                      full.startsWith("عن أبي بكر") || 
-                                      full.startsWith("عن عثمان") ||
-                                      full.startsWith("قال عمر") ||
-                                      full.startsWith("قال ابن مسعود") ||
-                                      full.startsWith("عن عائشة")
-            return startsWithCompanion
+            val rawFull = "$fullText ${isnadAr.orEmpty()} ${closingAr.orEmpty()}"
+            val normFull = ArabicNormalizer.normalize(rawFull)
+            val normGrade = ArabicNormalizer.normalize(gradeAr)
+
+            val isQudsi = collectionId == "qudsi40" ||
+                (topicIds?.any { it == "qudsi" } == true) ||
+                normFull.contains("قال الله تعالي") ||
+                normFull.contains("قال الله عز وجل") ||
+                normFull.contains("يقول الله تعالي") ||
+                normFull.contains("يقول الله عز وجل") ||
+                normFull.contains("يقول ربكم")
+            if (isQudsi) return HadithType.QUDSI
+
+            val explicitlyMawquf = normGrade.contains("موقوف") || normGrade.contains("مقطوع")
+            if (explicitlyMawquf) return HadithType.ATHAR
+
+            val hasProphet = rawFull.contains('ﷺ') ||
+                collectionId == "nawawi40" ||
+                collectionId == "shamail" ||
+                normFull.contains("رسول الله") ||
+                normFull.contains("صلي الله عليه وسلم") ||
+                normFull.contains("قال النبي") ||
+                normFull.contains("عن النبي") ||
+                normFull.contains("ان النبي") ||
+                normFull.contains("الي النبي") ||
+                normFull.contains("مع النبي") ||
+                normFull.contains("سمعت النبي") ||
+                normFull.contains("رايت النبي") ||
+                normFull.contains("اتي النبي") ||
+                normFull.contains("سيل النبي") ||
+                normFull.contains("سئل النبي") ||
+                normFull.contains("نبي الله") ||
+                normFull.contains("ابو القاسم")
+            if (hasProphet) return HadithType.PROPHETIC
+
+            val companionPrefixes = listOf(
+                "قال عمر", "عن عمر", "قال ابن عمر", "عن ابن عمر",
+                "قال ابن عباس", "عن ابن عباس", "قال ابن مسعود", "عن ابن مسعود",
+                "قال علي", "عن علي", "قال ابو بكر", "عن ابي بكر",
+                "قال عثمان", "عن عثمان", "قالت عايشه", "عن عايشه",
+                "قال ابو هريره", "عن ابي هريره", "قال مالك", "عن مالك",
+                "قال الحسن", "عن الحسن", "قال عطاء", "قال مجاهد",
+                "قال قتاده", "قال ابراهيم النخعي", "قال سعيد بن المسيب",
+                "عن نافع", "قال انس", "عن انس", "قال جابر", "عن جابر",
+                "موقوف", "مقطوع"
+            )
+            val normStart = ArabicNormalizer.normalize(matnAr?.takeIf { it.isNotBlank() } ?: fullText)
+            val isCompanionStatement = companionPrefixes.any { marker ->
+                normStart.startsWith(marker) || normFull.contains(" $marker ")
+            }
+            return if (isCompanionStatement) HadithType.ATHAR else HadithType.PROPHETIC
         }
+
+    val isAthar: Boolean
+        get() = hadithType == HadithType.ATHAR
 }
 
 data class ExplanationResponse(

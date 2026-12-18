@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
@@ -121,53 +120,5 @@ class MishkatUiRobolectricTest {
         composeTestRule.onNodeWithTag("hadith_detail_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_isnad_text").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_missing_matn_notice").assertIsDisplayed()
-    }
-
-    @Test
-    fun `hadith detail displays word tap hint and renders word meaning bottom sheet`() {
-        val sampleMatn = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ"
-        val sample = Hadith(
-            uid = "test:word_sheet:1",
-            hadithNumber = "1",
-            textAr = sampleMatn,
-            isnadAr = "عن عمر بن الخطاب رضي الله عنه",
-            matnAr = sampleMatn
-        )
-        val cached = com.example.mishkat.data.ai.WordMeaningExplanation(
-            hadithUid = sample.uniqueId,
-            word = "بِالنِّيَّاتِ",
-            normalizedWord = "بالنيات",
-            vocalizedWord = "النِّيَّات",
-            root = "ن و ي",
-            partOfSpeech = "جمع مؤنث سالم",
-            lexicalMeaning = "العزم والقصد القلبي",
-            contextualMeaning = "المقصود به قصد القلب وعزمه على طاعة الله",
-            scholarlyNote = "الباء تفيد المصاحبة",
-            relatedTerms = listOf("الإخلاص", "القصد")
-        )
-
-        composeTestRule.waitForIdle()
-        composeTestRule.runOnUiThread {
-            val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
-            vm.extendedStorage.saveWordMeaning(cached)
-            vm.openHadithDetail(sample, "صحيح البخاري")
-        }
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("detail_word_tap_hint").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("cached_word_chip_بالنيات")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        composeTestRule.waitForIdle()
-
-        val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
-        assertTrue("WordMeaningBottomSheet must open when word chip is tapped", vm.wordMeaningSheetVisible)
-        composeTestRule.onNodeWithTag("word_meaning_bottom_sheet").assertExists()
-        composeTestRule.onNodeWithTag("word_meaning_word_title").assertExists()
-        composeTestRule.onNodeWithText("المقصود به قصد القلب وعزمه على طاعة الله").assertExists()
-        composeTestRule.onNodeWithTag("word_meaning_close_btn").performClick()
-        composeTestRule.waitForIdle()
-        assertFalse("WordMeaningBottomSheet must close when close button is tapped", vm.wordMeaningSheetVisible)
     }
 }

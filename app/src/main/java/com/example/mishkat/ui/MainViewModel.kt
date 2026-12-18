@@ -1,34 +1,21 @@
 package com.example.mishkat.ui
 
 import android.app.Application
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.mishkat.data.ai.FirebaseWordMeaningRepository
-import com.example.mishkat.data.ai.HadithAiExplanation
-import com.example.mishkat.data.ai.HadithAiExplanationRepository
-import com.example.mishkat.data.ai.HadithAiRepository
-import com.example.mishkat.data.ai.HadithAiUiState
-import com.example.mishkat.data.ai.TappedWordToken
-import com.example.mishkat.data.ai.WordMeaningAiRepository
-import com.example.mishkat.data.ai.WordMeaningExplanation
-import com.example.mishkat.data.ai.WordMeaningUiState
 import com.example.mishkat.data.local.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
-import kotlinx.coroutines.CancellationException
+import com.example.mishkat.widget.DailyHadithWidgetProvider
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 data class HadithDetailContext(
@@ -42,8 +29,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HadithRepository(application)
     val searchEngine = SearchEngine(application)
     val extendedStorage = ExtendedStorage(application)
-    private val wordMeaningRepository: WordMeaningAiRepository = FirebaseWordMeaningRepository()
-    private val hadithAiRepository: HadithAiRepository = HadithAiExplanationRepository()
 
     // Flows
     val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
@@ -51,6 +36,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = repository.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = repository.notesFlow
     val historyFlow: StateFlow<List<SavedHadithRecord>> = repository.historyFlow
+    val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = extendedStorage.scheduleFlow
+    val readingPlanFlow: StateFlow<ReadingPlanStats> = extendedStorage.readingPlanFlow
     val prefsFlow: StateFlow<AppPreferences> = extendedStorage.prefsFlow
 
     // Manifest & Library
@@ -114,32 +101,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Card Dialog State
     var cardDialogHadith by mutableStateOf<Pair<Hadith, String>?>(null)
 
-    // AI Tap-Word Meaning State
-    private val _wordMeaningUiState = MutableStateFlow<WordMeaningUiState>(WordMeaningUiState.Idle)
-    val wordMeaningUiState: StateFlow<WordMeaningUiState> = _wordMeaningUiState.asStateFlow()
-    var wordMeaningSheetVisible by mutableStateOf(false)
-        private set
-    var selectedWordToken by mutableStateOf<TappedWordToken?>(null)
-        private set
-    var selectedWordHadith by mutableStateOf<Hadith?>(null)
-        private set
-    var selectedWordCollectionName by mutableStateOf("")
-        private set
-    var cachedWordsForDetailHadith by mutableStateOf<List<WordMeaningExplanation>>(emptyList())
-        private set
-    private var wordMeaningJob: Job? = null
- 
-    // Hadith AI Explanation State
-    private val _hadithAiUiState = MutableStateFlow<HadithAiUiState>(HadithAiUiState.Idle)
-    val hadithAiUiState: StateFlow<HadithAiUiState> = _hadithAiUiState.asStateFlow()
-    var hadithAiSheetVisible by mutableStateOf(false)
-        private set
-    var selectedAiHadith by mutableStateOf<Hadith?>(null)
-        private set
-    var selectedAiCollectionName by mutableStateOf("")
-        private set
-    private var hadithAiJob: Job? = null
-
     // Search State
     var searchQuery by mutableStateOf("")
     var withinResultsQuery by mutableStateOf("")
@@ -193,6 +154,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Encyclopedia topic filter query (level 0)
     var encyclopediaSearchQuery by mutableStateOf("")
 
+    // Narrators Index State
+    var narratorsList by mutableStateOf<List<NarratorIndexItem>>(emptyList())
+        private set
+    var selectedNarrator by mutableStateOf<NarratorIndexItem?>(null)
+        private set
+    var narratorHadiths by mutableStateOf<List<TopicHadithItem>>(emptyList())
+        private set
+    var narratorSearchQuery by mutableStateOf("")
+    var narratorCollectionFilter by mutableStateOf<String?>(null)
+    var isLoadingNarrators by mutableStateOf(false)
+        private set
+    var isLoadingNarratorHadiths by mutableStateOf(false)
+        private set
+
+    // Quick Jump State
+    var isQuickJumping by mutableStateOf(false)
+        private set
+
     // Snackbar feedback
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
@@ -208,6 +187,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 prefsFlow.value.notificationHour,
                 prefsFlow.value.notificationMinute
             )
+        }
+        scheduleFlow.value.filter { it.enabled }.forEach { rec ->
+            NotificationScheduler.scheduleReminder(getApplication(), rec)
         }
     }
 
@@ -242,7 +224,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadDailyHadith() {
         viewModelScope.launch {
-            dailyHadith = searchEngine.getDailyHadith()
+            val daily = searchEngine.getDailyHadith()
+            dailyHadith = daily
+            try {
+                DailyHadithWidgetProvider.syncDailyHadith(getApplication(), daily.first, daily.second)
+            } catch (_: Exception) {}
         }
     }
 
@@ -286,6 +272,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Preferences Actions
     fun setTheme(mode: String) = extendedStorage.setThemeMode(mode)
     fun setReadingFontSize(sizeSp: Float) = extendedStorage.setReadingFontSize(sizeSp)
+    fun setReadingFontFamily(fontKey: String) = extendedStorage.setReadingFontFamily(fontKey)
+    fun setReadingLineSpacing(multiplier: Float) = extendedStorage.setReadingLineSpacing(multiplier)
+    fun setShowIsnad(show: Boolean) = extendedStorage.setShowIsnad(show)
+    fun setDailyGoalTarget(target: Int) = extendedStorage.setDailyGoalTarget(target)
     fun setComfortableReadingMode(enabled: Boolean) = extendedStorage.setComfortableReadingMode(enabled)
     fun setHighlightMatnEnabled(enabled: Boolean) = extendedStorage.setHighlightMatnEnabled(enabled)
     fun setShowTashkeel(enabled: Boolean) = extendedStorage.setShowTashkeel(enabled)
@@ -300,6 +290,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSettingsScreen() {
         navigateToTab("settings")
+    }
+
+    fun openNarratorsScreen() {
+        navigateToTab("narrators")
+        if (narratorsList.isEmpty() && !isLoadingNarrators) {
+            loadNarratorsIndex()
+        }
+    }
+
+    fun loadNarratorsIndex() {
+        viewModelScope.launch {
+            isLoadingNarrators = true
+            try {
+                narratorsList = searchEngine.getNarratorsIndex()
+            } finally {
+                isLoadingNarrators = false
+            }
+        }
+    }
+
+    fun selectNarrator(item: NarratorIndexItem?) {
+        selectedNarrator = item
+        narratorCollectionFilter = null
+        if (item == null) {
+            narratorHadiths = emptyList()
+            return
+        }
+        loadNarratorHadiths()
+    }
+
+    fun onNarratorCollectionFilterChanged(collectionId: String?) {
+        narratorCollectionFilter = collectionId
+        loadNarratorHadiths()
+    }
+
+    private fun loadNarratorHadiths() {
+        val target = selectedNarrator ?: return
+        viewModelScope.launch {
+            isLoadingNarratorHadiths = true
+            try {
+                narratorHadiths = searchEngine.getHadithsByNarrator(
+                    normalizedName = target.normalizedName,
+                    collectionFilter = narratorCollectionFilter
+                )
+            } finally {
+                isLoadingNarratorHadiths = false
+            }
+        }
+    }
+
+    fun quickJumpToHadithNumber(numberRaw: String, collectionId: String?, onNotFound: () -> Unit = {}) {
+        val digits = numberRaw.trim().filter { it.isDigit() }
+        if (digits.isEmpty()) {
+            showMessage("أدخل رقم الحديث بشكل صحيح")
+            return
+        }
+        viewModelScope.launch {
+            isQuickJumping = true
+            try {
+                val hits = searchEngine.findHadithsByNumber(digits, collectionId)
+                if (hits.isNotEmpty()) {
+                    val siblings = hits.map { it.hadith to it.collectionName }
+                    openHadithDetail(hits.first().hadith, hits.first().collectionName, siblings)
+                } else {
+                    showMessage("لم يُعثر على حديث برقم $digits")
+                    onNotFound()
+                }
+            } finally {
+                isQuickJumping = false
+            }
+        }
     }
 
     fun openRandomHadithScreen() {
@@ -380,6 +441,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return sent
     }
 
+    fun addOrUpdateReminder(
+        hour: Int,
+        minute: Int,
+        mode: String,
+        targetValue: String = "",
+        existingId: String? = null
+    ) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        val id = existingId ?: "rem_${System.currentTimeMillis()}"
+        val record = NotificationScheduleRecord(
+            id = id,
+            timeStr = String.format("%02d:%02d", h, m),
+            hour = h,
+            minute = m,
+            mode = mode,
+            targetValue = targetValue,
+            enabled = true
+        )
+        extendedStorage.saveSchedule(record)
+        NotificationScheduler.scheduleReminder(getApplication(), record)
+        showMessage("تم حفظ التذكير الساعة ${record.timeStr}")
+    }
+
+    fun toggleReminder(record: NotificationScheduleRecord, enabled: Boolean) {
+        val updated = record.copy(enabled = enabled)
+        extendedStorage.saveSchedule(updated)
+        NotificationScheduler.scheduleReminder(getApplication(), updated)
+    }
+
+    fun deleteReminder(record: NotificationScheduleRecord) {
+        extendedStorage.removeSchedule(record.id)
+        NotificationScheduler.cancelReminder(getApplication(), record.id)
+        showMessage("تم حذف التذكير")
+    }
+
+    fun testReminder(record: NotificationScheduleRecord) {
+        viewModelScope.launch {
+            val (h, src) = searchEngine.getFilteredRandomHadith(
+                mode = record.mode,
+                targetValue = record.targetValue,
+                excludeUids = emptySet(),
+                repository = repository
+            )
+            val title = when (record.mode) {
+                "qudsi" -> "تذكير حديث قدسي · مِشكاة"
+                "collection" -> "ورد $src · مِشكاة"
+                "topic" -> "تذكير موضوعي · مِشكاة"
+                else -> "تذكير مِشكاة · ${record.timeStr}"
+            }
+            val sent = NotificationHelper.showHadithNotification(
+                context = getApplication(),
+                title = title,
+                hadithText = h.fullText,
+                narrator = h.cleanNarrator,
+                source = src,
+                hadithId = h.uniqueId,
+                notificationId = record.id.hashCode()
+            )
+            showMessage(if (sent) "تم إرسال تجربة التذكير" else "يرجى السماح بصلاحية الإشعارات أولاً")
+        }
+    }
+
     // Independent Hadith Detail Navigation
     fun openHadithDetail(
         hadith: Hadith,
@@ -394,9 +518,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             siblings = list,
             currentIndex = idx
         )
-        clearWordMeaningSelection()
-        cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(hadith.uniqueId)
         repository.recordHistory(hadith, collectionName)
+        extendedStorage.recordHadithRead(hadith.uniqueId, hadith.collectionId)
         loadDetailRelations(hadith)
     }
 
@@ -415,9 +538,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
         detailContext = ctx.copy(hadith = h, collectionName = col, currentIndex = newIdx)
-        clearWordMeaningSelection()
-        cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(h.uniqueId)
         repository.recordHistory(h, col)
+        extendedStorage.recordHadithRead(h.uniqueId, h.collectionId)
         loadDetailRelations(h)
     }
 
@@ -425,96 +547,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         detailContext = null
         detailRelatedTopics = emptyList()
         detailRelatedHadiths = emptyList()
-        clearWordMeaningSelection()
-        cachedWordsForDetailHadith = emptyList()
-    }
-
-    private fun clearWordMeaningSelection() {
-        wordMeaningJob?.cancel()
-        wordMeaningSheetVisible = false
-        selectedWordToken = null
-        selectedWordHadith = null
-        _wordMeaningUiState.value = WordMeaningUiState.Idle
-    }
-
-    fun explainHadithWord(
-        hadith: Hadith,
-        collectionName: String,
-        token: TappedWordToken,
-        forceRefresh: Boolean = false
-    ) {
-        wordMeaningJob?.cancel()
-        selectedWordToken = token
-        selectedWordHadith = hadith
-        selectedWordCollectionName = collectionName
-        wordMeaningSheetVisible = true
-
-        if (!forceRefresh) {
-            val cached = extendedStorage.getCachedWordMeaning(hadith.uniqueId, token.normalizedWord)
-            if (cached != null) {
-                _wordMeaningUiState.value = WordMeaningUiState.Success(cached, fromCache = true)
-                return
-            }
-        }
-
-        _wordMeaningUiState.value = WordMeaningUiState.Loading(token.surfaceWord)
-        wordMeaningJob = viewModelScope.launch {
-            try {
-                val explanation = wordMeaningRepository.explainWordInHadith(
-                    hadith = hadith,
-                    collectionName = collectionName,
-                    tappedToken = token
-                )
-                extendedStorage.saveWordMeaning(explanation)
-                if (detailContext?.hadith?.uniqueId == hadith.uniqueId) {
-                    cachedWordsForDetailHadith = extendedStorage.getCachedWordsForHadith(hadith.uniqueId)
-                }
-                _wordMeaningUiState.value = WordMeaningUiState.Success(explanation, fromCache = false)
-            } catch (e: TimeoutCancellationException) {
-                Log.e("MishkatAiWordMeaning", "Word meaning generation timed out", e)
-                _wordMeaningUiState.value = WordMeaningUiState.Error(
-                    word = token.surfaceWord,
-                    message = "استغرق تحليل الكلمة وقتاً أطول من المعتاد. يرجى التحقق من الاتصال والمحاولة مجدداً."
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("MishkatAiWordMeaning", "Word meaning generation failed", e)
-                val detailMsg = e.localizedMessage?.takeIf { it.isNotBlank() }
-                _wordMeaningUiState.value = WordMeaningUiState.Error(
-                    word = token.surfaceWord,
-                    message = detailMsg?.let { "تعذّر توليد معنى الكلمة حالياً: $it" }
-                        ?: "تعذّر توليد معنى الكلمة بالذكاء الاصطناعي. يرجى المحاولة مرة أخرى."
-                )
-            }
-        }
-    }
-
-    fun openCachedWordMeaning(explanation: WordMeaningExplanation) {
-        val ctx = detailContext ?: return
-        val token = TappedWordToken(
-            surfaceWord = explanation.word,
-            normalizedWord = explanation.normalizedWord,
-            range = IntRange.EMPTY
-        )
-        selectedWordToken = token
-        selectedWordHadith = ctx.hadith
-        selectedWordCollectionName = ctx.collectionName
-        wordMeaningSheetVisible = true
-        _wordMeaningUiState.value = WordMeaningUiState.Success(explanation, fromCache = true)
-    }
-
-    fun retryWordMeaning(forceRefresh: Boolean = true) {
-        val hadith = selectedWordHadith ?: detailContext?.hadith ?: return
-        val colName = selectedWordCollectionName.ifBlank { detailContext?.collectionName ?: "مكتبة مشكاة" }
-        val token = selectedWordToken ?: return
-        explainHadithWord(hadith, colName, token, forceRefresh = forceRefresh)
-    }
-
-    fun dismissWordMeaningSheet() {
-        wordMeaningJob?.cancel()
-        wordMeaningSheetVisible = false
-        selectedWordToken = null
     }
 
     private fun loadDetailRelations(hadith: Hadith) {
@@ -795,51 +827,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeExplanation() {
         explanationModalVisible = false
-    }
-
-    fun openHadithAiExplanation(
-        hadith: Hadith,
-        collectionName: String = "",
-        forceRefresh: Boolean = false
-    ) {
-        hadithAiJob?.cancel()
-        selectedAiHadith = hadith
-        val resolvedCol = collectionName.ifBlank { detailContext?.collectionName ?: "مكتبة مشكاة" }
-        selectedAiCollectionName = resolvedCol
-        hadithAiSheetVisible = true
-
-        if (!forceRefresh) {
-            val cached = extendedStorage.getCachedHadithAiExplanation(hadith.uniqueId)
-            if (cached != null) {
-                _hadithAiUiState.value = HadithAiUiState.Success(cached, fromCache = true)
-                return
-            }
-        }
-
-        val title = hadith.bookNameAr ?: resolvedCol
-        _hadithAiUiState.value = HadithAiUiState.Loading(title)
-        hadithAiJob = viewModelScope.launch {
-            try {
-                val exp = hadithAiRepository.explainHadith(hadith, resolvedCol)
-                extendedStorage.saveHadithAiExplanation(exp)
-                _hadithAiUiState.value = HadithAiUiState.Success(exp, fromCache = false)
-            } catch (e: Exception) {
-                Log.e("MishkatAiExplanation", "Failed to generate Hadith AI explanation", e)
-                _hadithAiUiState.value = HadithAiUiState.Error(
-                    e.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "تعذّر توليد شرح الحديث حالياً. يرجى المحاولة مرة أخرى."
-                )
-            }
-        }
-    }
-
-    fun retryHadithAiExplanation(forceRefresh: Boolean = true) {
-        val h = selectedAiHadith ?: detailContext?.hadith ?: return
-        openHadithAiExplanation(h, selectedAiCollectionName, forceRefresh = forceRefresh)
-    }
-
-    fun dismissHadithAiSheet() {
-        hadithAiJob?.cancel()
-        hadithAiSheetVisible = false
     }
 }

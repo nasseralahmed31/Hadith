@@ -92,3 +92,10 @@ data class TopicHadithItem(
     val collectionName: String,
     val bookName: String
 )
+
+data class NarratorIndexItem(
+    val name: String,
+    val normalizedName: String,
+    val hadithCount: Int,
+    val topCollections: List<String> = emptyList()
+)

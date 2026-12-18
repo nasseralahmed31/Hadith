@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,17 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.mishkat.data.ai.ArabicWordExtractor
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.HadithDetailContext
@@ -40,6 +34,7 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import com.example.mishkat.ui.theme.LocalReadingFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,32 +91,6 @@ fun HadithDetailScreen(
             showTashkeel = prefs.showTashkeel
         )
     }
-
-    val selectedWordRange = viewModel.selectedWordToken
-        ?.takeIf { viewModel.selectedWordHadith?.uniqueId == hadith.uniqueId }
-        ?.range
-    val activeWordBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-    val activeWordColor = MaterialTheme.colorScheme.primary
-    val interactiveMatnText = remember(highlightedText, selectedWordRange, activeWordBg, activeWordColor) {
-        if (selectedWordRange == null || selectedWordRange.isEmpty() ||
-            selectedWordRange.first < 0 || selectedWordRange.last >= highlightedText.length
-        ) {
-            highlightedText
-        } else {
-            val builder = AnnotatedString.Builder(highlightedText)
-            builder.addStyle(
-                SpanStyle(
-                    background = activeWordBg,
-                    color = activeWordColor,
-                    fontWeight = FontWeight.Bold
-                ),
-                start = selectedWordRange.first,
-                end = selectedWordRange.last + 1
-            )
-            builder.toAnnotatedString()
-        }
-    }
-    val cachedWords = viewModel.cachedWordsForDetailHadith
 
     Column(
         modifier = Modifier
@@ -284,16 +253,36 @@ fun HadithDetailScreen(
 
         HorizontalDivider(color = extColors.cardBorder)
 
-        // 3. Focused Reading Canvas
+        // 3. Focused Reading Canvas (with RTL horizontal swipe between sibling hadiths)
+        var cumulativeDrag by remember(hadith.uniqueId) { mutableFloatStateOf(0f) }
+        val readingFont = LocalReadingFontFamily.current
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .pointerInput(hadith.uniqueId, detail.siblings.size, detail.currentIndex) {
+                    if (detail.siblings.size <= 1) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { cumulativeDrag = 0f },
+                        onHorizontalDrag = { _, dragAmount ->
+                            cumulativeDrag += dragAmount
+                        },
+                        onDragEnd = {
+                            if (cumulativeDrag < -140f && detail.currentIndex < detail.siblings.lastIndex) {
+                                viewModel.navigateDetailSibling(1)
+                            } else if (cumulativeDrag > 140f && detail.currentIndex > 0) {
+                                viewModel.navigateDetailSibling(-1)
+                            }
+                            cumulativeDrag = 0f
+                        },
+                        onDragCancel = { cumulativeDrag = 0f }
+                    )
+                }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Number & Grade Header
+            // Number, Type & Grade Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -309,13 +298,13 @@ fun HadithDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
-                    MishkatHadithTypeBadge(isAthar = hadith.isAthar)
+                    MishkatHadithTypeBadge(type = hadith.hadithType)
                 }
             }
 
-            // Separated Isnad & Narrator Section
+            // Separated Isnad & Narrator Section (controlled by global showIsnad preference)
             val narratorLine = resolvedIsnad ?: hadith.cleanNarrator?.let { "عن $it" }
-            if (!narratorLine.isNullOrBlank()) {
+            if (prefs.showIsnad && !narratorLine.isNullOrBlank()) {
                 val displayIsnad = if (prefs.showTashkeel) narratorLine else ArabicNormalizer.stripTashkeelForDisplay(narratorLine)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -328,7 +317,7 @@ fun HadithDetailScreen(
                     )
                     Text(
                         text = displayIsnad,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = readingFont),
                         color = extColors.isnadText,
                         modifier = Modifier.testTag("detail_isnad_text")
                     )
@@ -337,7 +326,8 @@ fun HadithDetailScreen(
 
             // Matn (Highlighted & Spacious) — OR explicit missing-Matn notice (never display Isnad alone as complete Matn)
             val fs = prefs.readingFontSize + if (prefs.comfortableReadingMode) 1.5f else 0f
-            val lh = fs * if (prefs.comfortableReadingMode) 1.95f else 1.85f
+            val lineMult = prefs.readingLineSpacing + if (prefs.comfortableReadingMode) 0.15f else 0f
+            val lh = fs * lineMult
             MatnSurfaceBox(
                 withBorder = true,
                 cornerRadius = 18.dp,
@@ -360,107 +350,33 @@ fun HadithDetailScreen(
                         )
                     }
                 } else {
-                    var matnTextLayout by remember(hadith.uniqueId) { mutableStateOf<TextLayoutResult?>(null) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (hadith.isChapterHeadingOnly) "عنوان باب" else "المتن النبوي",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                            shape = CircleShape,
-                            modifier = Modifier.testTag("detail_word_tap_hint")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_lucide_sparkles),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.word_meaning_tap_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = if (hadith.isChapterHeadingOnly) "عنوان باب" else "المتن النبوي",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = interactiveMatnText,
+                        text = highlightedText,
                         style = HadithLargeStyle.copy(
+                            fontFamily = readingFont,
                             fontSize = fs.sp,
                             lineHeight = lh.sp
                         ),
                         color = extColors.onMatnSurface,
-                        onTextLayout = { matnTextLayout = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(interactiveMatnText.text, hadith.uniqueId) {
-                                detectTapGestures { offset ->
-                                    val layout = matnTextLayout ?: return@detectTapGestures
-                                    val charIndex = layout.getOffsetForPosition(offset)
-                                    val extracted = ArabicWordExtractor.extractWordAt(
-                                        text = interactiveMatnText.text,
-                                        charOffset = charIndex
-                                    )
-                                    if (extracted != null) {
-                                        viewModel.explainHadithWord(
-                                            hadith = hadith,
-                                            collectionName = collectionName,
-                                            token = extracted
-                                        )
-                                    }
-                                }
-                            }
                             .testTag("detail_matn_text")
                     )
-
-                    if (cachedWords.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.7f))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.word_meaning_cached_chip_title),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            cachedWords.forEach { cached ->
-                                MishkatCapsuleButton(
-                                    label = cached.vocalizedWord,
-                                    selected = viewModel.selectedWordToken?.normalizedWord == cached.normalizedWord,
-                                    iconRes = R.drawable.ic_lucide_sparkles,
-                                    reduceMotion = prefs.reduceMotion,
-                                    modifier = Modifier.testTag("cached_word_chip_${cached.normalizedWord}"),
-                                    onClick = { viewModel.openCachedWordMeaning(cached) }
-                                )
-                            }
-                        }
-                    }
                 }
             }
-
-            // Advanced AI Hadith & Word Explanation Button
-            MishkatAdvancedAiExplainButton(
-                onClick = { viewModel.openHadithAiExplanation(hadith, collectionName) },
-                reduceMotion = prefs.reduceMotion
-            )
+            if (detail.siblings.size > 1) {
+                Text(
+                    text = "اسحب يميناً أو يساراً للتنقل بين الأحاديث (${detail.currentIndex + 1} / ${detail.siblings.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             // 3-Column Action Row (نسخ / مشاركة / حفظ)
             Row(

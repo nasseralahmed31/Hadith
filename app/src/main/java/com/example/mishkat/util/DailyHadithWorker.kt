@@ -7,7 +7,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.example.mishkat.data.local.ExtendedStorage
+import com.example.mishkat.data.local.NotificationScheduleRecord
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
 import java.util.Calendar
@@ -20,25 +22,52 @@ class DailyHadithWorker(
 
     override suspend fun doWork(): Result {
         val storage = ExtendedStorage(applicationContext)
-        if (!storage.getNotificationsEnabled()) {
-            return Result.success()
+        val scheduleId = inputData.getString(KEY_SCHEDULE_ID)
+        val mode = inputData.getString(KEY_MODE) ?: "random"
+        val targetValue = inputData.getString(KEY_TARGET_VALUE) ?: ""
+
+        if (scheduleId == null) {
+            if (!storage.getNotificationsEnabled()) return Result.success()
+        } else {
+            val schedule = storage.scheduleFlow.value.find { it.id == scheduleId }
+            if (schedule == null || !schedule.enabled) return Result.success()
         }
+
         val repository = HadithRepository(applicationContext)
         val searchEngine = SearchEngine(applicationContext)
         val lastUid = storage.prefsFlow.value.lastRandomHadithUid
         val exclude = if (lastUid != null) setOf(lastUid) else emptySet()
-        val (hadith, source) = searchEngine.getRandomHadith(exclude, repository)
+        val (hadith, source) = searchEngine.getFilteredRandomHadith(
+            mode = mode,
+            targetValue = targetValue,
+            excludeUids = exclude,
+            repository = repository
+        )
+
+        val title = when (mode) {
+            "qudsi" -> "تذكير حديث قدسي · مِشكاة"
+            "collection" -> "ورد $source · مِشكاة"
+            "topic" -> "تذكير موضوعي · مِشكاة"
+            else -> "ورد الحديث اليومي · مِشكاة"
+        }
 
         NotificationHelper.showHadithNotification(
             context = applicationContext,
-            title = "ورد الحديث اليومي · مِشكاة",
+            title = title,
             hadithText = hadith.fullText,
             narrator = hadith.cleanNarrator,
             source = source,
-            hadithId = hadith.uniqueId
+            hadithId = hadith.uniqueId,
+            notificationId = scheduleId?.hashCode() ?: 1001
         )
         storage.setLastRandomHadithUid(hadith.uniqueId)
         return Result.success()
+    }
+
+    companion object {
+        const val KEY_SCHEDULE_ID = "schedule_id"
+        const val KEY_MODE = "mode"
+        const val KEY_TARGET_VALUE = "target_value"
     }
 }
 
@@ -61,8 +90,7 @@ object NotificationScheduler {
         }
     }
 
-    fun scheduleDaily(context: Context, hour: Int, minute: Int) {
-        val workManager = getWorkManagerOrNull(context) ?: return
+    private fun computeDelayMillis(hour: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
@@ -73,10 +101,13 @@ object NotificationScheduler {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
-        val delayMillis = (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
+        return (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
+    }
 
+    fun scheduleDaily(context: Context, hour: Int, minute: Int) {
+        val workManager = getWorkManagerOrNull(context) ?: return
         val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+            .setInitialDelay(computeDelayMillis(hour, minute), TimeUnit.MILLISECONDS)
             .build()
 
         workManager.enqueueUniquePeriodicWork(
@@ -88,5 +119,33 @@ object NotificationScheduler {
 
     fun cancelDaily(context: Context) {
         getWorkManagerOrNull(context)?.cancelUniqueWork(WORK_NAME)
+    }
+
+    fun scheduleReminder(context: Context, record: NotificationScheduleRecord) {
+        val workManager = getWorkManagerOrNull(context) ?: return
+        val uniqueName = "mishkat_reminder_${record.id}"
+        if (!record.enabled) {
+            workManager.cancelUniqueWork(uniqueName)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(computeDelayMillis(record.hour, record.minute), TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    DailyHadithWorker.KEY_SCHEDULE_ID to record.id,
+                    DailyHadithWorker.KEY_MODE to record.mode,
+                    DailyHadithWorker.KEY_TARGET_VALUE to record.targetValue
+                )
+            )
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            uniqueName,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun cancelReminder(context: Context, scheduleId: String) {
+        getWorkManagerOrNull(context)?.cancelUniqueWork("mishkat_reminder_$scheduleId")
     }
 }

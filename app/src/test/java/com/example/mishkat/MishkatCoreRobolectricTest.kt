@@ -281,78 +281,105 @@ class MishkatCoreRobolectricTest {
     }
 
     @Test
-    fun `arabic word extractor isolates full tashkeel word across boundary offsets`() {
-        val matn = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى."
-        // Tap inside 'الأَعْمَالُ'
-        val targetWord = "الأَعْمَالُ"
-        val wordStart = matn.indexOf(targetWord)
-        assertTrue(wordStart >= 0)
-        val midOffset = wordStart + 4
-        val extracted = com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt(matn, midOffset)
-        assertNotNull(extracted)
-        assertEquals(targetWord, extracted!!.surfaceWord)
-        assertEquals("الاعمال", extracted.normalizedWord)
-        assertEquals(targetWord, matn.substring(extracted.range))
+    fun `hadith type accurately distinguishes prophetic qudsi athar dhikr and chapter headings with tashkeel`() {
+        val prophetic = com.example.mishkat.data.model.Hadith(
+            uid = "t:1",
+            collectionId = "bukhari",
+            textAr = "عَنْ عُمَرَ، قَالَ: قَالَ النَّبِيُّ ﷺ: «إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ»"
+        )
+        assertEquals(com.example.mishkat.data.model.HadithType.PROPHETIC, prophetic.hadithType)
+        assertFalse(prophetic.isAthar)
 
-        // Tap on trailing comma right after 'بِالنِّيَّاتِ' -> snaps cleanly to 'بِالنِّيَّاتِ'
-        val commaOffset = matn.indexOf('،')
-        val commaSnap = com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt(matn, commaOffset)
-        assertNotNull(commaSnap)
-        assertEquals("بِالنِّيَّاتِ", commaSnap!!.surfaceWord)
+        val qudsi = com.example.mishkat.data.model.Hadith(
+            uid = "t:2",
+            collectionId = "muslim",
+            textAr = "يَقُولُ اللَّهُ تَعَالَى: يَا عِبَادِي إِنِّي حَرَّمْتُ الظُّلْمَ عَلَى نَفْسِي"
+        )
+        assertEquals(com.example.mishkat.data.model.HadithType.QUDSI, qudsi.hadithType)
 
-        // Tap on standalone ASCII punctuation far from Arabic returns null
-        assertNull(com.example.mishkat.data.ai.ArabicWordExtractor.extractWordAt("...   ...", 4))
+        val athar = com.example.mishkat.data.model.Hadith(
+            uid = "t:3",
+            collectionId = "malik",
+            textAr = "قَالَ عُمَرُ بْنُ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ: حَاسِبُوا أَنْفُسَكُمْ قَبْلَ أَنْ تُحَاسَبُوا"
+        )
+        assertEquals(com.example.mishkat.data.model.HadithType.ATHAR, athar.hadithType)
+        assertTrue(athar.isAthar)
+
+        val dhikr = com.example.mishkat.data.model.Hadith(
+            uid = "t:4",
+            collectionId = "hisn",
+            textAr = "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ"
+        )
+        assertEquals(com.example.mishkat.data.model.HadithType.DHIKR, dhikr.hadithType)
+
+        val heading = com.example.mishkat.data.model.Hadith(
+            uid = "t:5",
+            collectionId = "bukhari",
+            textAr = "بَابُ مَا جَاءَ فِي الْإِخْلَاصِ",
+            isnadAr = ""
+        )
+        assertEquals(com.example.mishkat.data.model.HadithType.CHAPTER_HEADING, heading.hadithType)
     }
 
     @Test
-    fun `word meaning cache stores and retrieves per hadith and normalized word`() {
+    fun `reading plan stats and extended customization preferences persist without duplicates`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val storage = ExtendedStorage(context)
-        val entry = com.example.mishkat.data.ai.WordMeaningExplanation(
-            hadithUid = "bukhari:1:0001:1",
-            word = "بِالنِّيَّاتِ",
-            normalizedWord = "بالنيات",
-            vocalizedWord = "النِّيَّات",
-            root = "ن و ي",
-            partOfSpeech = "جمع مؤنث سالم",
-            lexicalMeaning = "القصد والعزم وتوجه القلب نحو الفعل",
-            contextualMeaning = "لا تُقبل الأعمال ولا يُثاب عليها إلا بالنية الخالصة لله تعالى",
-            scholarlyNote = "دخلت الباء هنا للملابسة والمصاحبة",
-            relatedTerms = listOf("القصد", "الإخلاص", "العزم")
+
+        storage.setReadingFontFamily("amiri")
+        storage.setReadingLineSpacing(2.0f)
+        storage.setShowIsnad(false)
+        storage.setDailyGoalTarget(10)
+
+        val schedule = com.example.mishkat.data.local.NotificationScheduleRecord(
+            id = "rem_test_1",
+            timeStr = "09:15",
+            hour = 9,
+            minute = 15,
+            mode = "qudsi",
+            targetValue = "",
+            enabled = true
         )
-        storage.saveWordMeaning(entry)
+        storage.saveSchedule(schedule)
+
+        storage.recordHadithRead("bukhari:1:0001:0", "bukhari")
+        storage.recordHadithRead("bukhari:1:0001:0", "bukhari") // duplicate must not double count
+        storage.recordHadithRead("muslim:1:0001:0", "muslim")
 
         val reloaded = ExtendedStorage(context)
-        val hit = reloaded.getCachedWordMeaning("bukhari:1:0001:1", "بالنيات")
-        assertNotNull(hit)
-        assertEquals("ن و ي", hit!!.root)
-        assertEquals(1, reloaded.getCachedWordsForHadith("bukhari:1:0001:1").size)
+        assertEquals("amiri", reloaded.prefsFlow.value.readingFontFamily)
+        assertEquals(2.0f, reloaded.prefsFlow.value.readingLineSpacing, 0.01f)
+        assertFalse(reloaded.prefsFlow.value.showIsnad)
+        assertEquals(10, reloaded.prefsFlow.value.dailyGoalTarget)
+        assertEquals(1, reloaded.scheduleFlow.value.count { it.id == "rem_test_1" })
+
+        val stats = reloaded.readingPlanFlow.value
+        assertEquals(2, stats.effectiveTodayCount(reloaded.todayDateKey()))
+        assertEquals(2, stats.totalReadCount)
+        assertEquals(1, reloaded.getEffectiveStreak())
+        assertEquals(1, stats.collectionReadUids["bukhari"]?.size)
+        assertEquals(1, stats.collectionReadUids["muslim"]?.size)
     }
 
     @Test
-    fun `hadith ai explanation cache stores and retrieves complete structured explanation`() {
+    fun `quick jump by number and narrators index work across catalog`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val storage = ExtendedStorage(context)
-        val aiExp = com.example.mishkat.data.ai.HadithAiExplanation(
-            hadithUid = "bukhari:1:0001:1",
-            title = "الأعمال بالنيات",
-            generalExplanation = "أصل عظيم في قبول الطاعات",
-            contextAndOccasion = "قاله النبي صلى الله عليه وسلم في المدينة",
-            vocabulary = listOf(
-                com.example.mishkat.data.ai.HadithVocabItem("النيات", "نوي", "المقاصد")
-            ),
-            benefits = listOf("وجوب الإخلاص لله تعالى"),
-            practicalGuidance = listOf("تصحيح القصد قبل العمل"),
-            scholarlySummary = "حديث تدور عليه أحكام الإسلام"
-        )
-        storage.saveHadithAiExplanation(aiExp)
+        val engine = SearchEngine(context)
 
-        val reloaded = ExtendedStorage(context)
-        val hit = reloaded.getCachedHadithAiExplanation("bukhari:1:0001:1")
-        assertNotNull("Expected cached AI explanation to be found", hit)
-        assertEquals("الأعمال بالنيات", hit!!.title)
-        assertEquals(1, hit.vocabulary.size)
-        assertEquals("النيات", hit.vocabulary.first().word)
-        assertEquals("وجوب الإخلاص لله تعالى", hit.benefits.first())
+        val jumped = engine.findHadithsByNumber("1", collectionFilter = "bukhari")
+        assertTrue("Expected hadith #1 in Sahih al-Bukhari", jumped.isNotEmpty())
+        assertTrue(jumped.all { it.collectionId == "bukhari" })
+
+        val narrators = engine.getNarratorsIndex()
+        assertTrue("Expected non-empty narrators index", narrators.size > 20)
+        assertTrue(
+            "Narrators index must be sorted descending by hadith count",
+            narrators.first().hadithCount >= narrators.last().hadithCount
+        )
+
+        val topNarrator = narrators.first()
+        val topNarratorHadiths = engine.getHadithsByNarrator(topNarrator.normalizedName, limit = 10)
+        assertTrue("Expected hadiths for top narrator ${topNarrator.name}", topNarratorHadiths.isNotEmpty())
     }
 }
+

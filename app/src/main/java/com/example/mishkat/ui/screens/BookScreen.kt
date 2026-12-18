@@ -35,6 +35,8 @@ fun BookScreen(viewModel: MainViewModel) {
 
     // 0 = Current Book Reading, 1 = All Books in Collection
     var levelTab by remember(collection?.id) { mutableStateOf(0) }
+    var quickJumpVisible by remember { mutableStateOf(false) }
+    var bookSearchQuery by remember(collection?.id) { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -72,13 +74,23 @@ fun BookScreen(viewModel: MainViewModel) {
                     )
                 }
 
-                MishkatIconBoxButton(
-                    iconRes = R.drawable.ic_lucide_search,
-                    contentDescription = "بحث في المصنف",
-                    circular = true,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.openSearchWithCollection(collection?.id) }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_book_open,
+                        contentDescription = "انتقال سريع برقم الحديث أو الباب",
+                        circular = true,
+                        reduceMotion = prefs.reduceMotion,
+                        modifier = Modifier.testTag("book_quick_jump_btn"),
+                        onClick = { quickJumpVisible = true }
+                    )
+                    MishkatIconBoxButton(
+                        iconRes = R.drawable.ic_lucide_search,
+                        contentDescription = "بحث في المصنف",
+                        circular = true,
+                        reduceMotion = prefs.reduceMotion,
+                        onClick = { viewModel.openSearchWithCollection(collection?.id) }
+                    )
+                }
             }
 
             // Navigation Breadcrumb Path Box
@@ -192,20 +204,34 @@ fun BookScreen(viewModel: MainViewModel) {
                 .padding(horizontal = 16.dp)
         ) {
             if (levelTab == 1) {
-                val books = detail?.books.orEmpty()
-                if (books.isEmpty()) {
+                val allBooks = detail?.books.orEmpty()
+                val books = remember(allBooks, bookSearchQuery) {
+                    val q = bookSearchQuery.trim()
+                    if (q.isEmpty()) allBooks
+                    else allBooks.filter {
+                        it.displayName.contains(q, ignoreCase = true) || it.key == q
+                    }
+                }
+                if (allBooks.isEmpty()) {
                     MishkatEmptyState(
                         icon = Icons.Rounded.OfflinePin,
                         title = "لا توجد كتب مسجلة",
                         subtitle = "اختر مصنفاً آخر من القائمة."
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().testTag("books_index_list"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp)
-                    ) {
-                        itemsIndexed(books, key = { _, bk -> bk.key }) { idx, book ->
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        MishkatRoundedSearchBar(
+                            query = bookSearchQuery,
+                            onQueryChange = { bookSearchQuery = it },
+                            placeholder = "ابحث عن كتاب أو أدخل رقمه..."
+                        )
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth().testTag("books_index_list"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) {
+                            itemsIndexed(books, key = { _, bk -> bk.key }) { idx, book ->
                             val isSelected = book.key == selectedBook?.key
                             MishkatCard(
                                 onClick = {
@@ -266,6 +292,7 @@ fun BookScreen(viewModel: MainViewModel) {
                             }
                         }
                     }
+                }
                 }
             } else {
                 when {
@@ -344,5 +371,18 @@ fun BookScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+
+    if (quickJumpVisible) {
+        QuickJumpDialog(
+            viewModel = viewModel,
+            initialCollectionId = collection?.id,
+            books = detail?.books.orEmpty(),
+            onBookSelected = { bk ->
+                viewModel.openBook(bk)
+                levelTab = 0
+            },
+            onDismiss = { quickJumpVisible = false }
+        )
     }
 }

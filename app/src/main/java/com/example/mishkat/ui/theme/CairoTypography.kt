@@ -44,6 +44,32 @@ val CairoFontFamily: FontFamily = if (Build.VERSION.SDK_INT >= Build.VERSION_COD
     )
 }
 
+val AmiriFontFamily: FontFamily = FontFamily(
+    Font(R.font.amiri, FontWeight.Normal),
+    Font(R.font.amiri, FontWeight.Medium),
+    Font(R.font.amiri, FontWeight.SemiBold),
+    Font(R.font.amiri, FontWeight.Bold)
+)
+
+val NotoNaskhFontFamily: FontFamily = FontFamily(
+    Font(R.font.noto_naskh_arabic, FontWeight.Normal),
+    Font(R.font.noto_naskh_arabic, FontWeight.Medium),
+    Font(R.font.noto_naskh_arabic, FontWeight.SemiBold),
+    Font(R.font.noto_naskh_arabic, FontWeight.Bold)
+)
+
+fun readingFontFamilyForKey(key: String): FontFamily = when (key) {
+    "amiri" -> AmiriFontFamily
+    "naskh" -> NotoNaskhFontFamily
+    else -> CairoFontFamily
+}
+
+fun readingFontLabel(key: String): String = when (key) {
+    "amiri" -> "أميري (تقليدي)"
+    "naskh" -> "نسخ (واضح)"
+    else -> "كايرو (عصري)"
+}
+
 val HadithLargeStyle = TextStyle(
     fontFamily = CairoFontFamily,
     fontWeight = FontWeight.SemiBold,

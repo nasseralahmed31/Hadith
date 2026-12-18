@@ -32,6 +32,7 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import com.example.mishkat.ui.theme.LocalReadingFontFamily
 
 @Composable
 fun RandomHadithScreen(viewModel: MainViewModel) {
@@ -40,6 +41,7 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
     val savedList = viewModel.savedHadithsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
+    val readingFont = LocalReadingFontFamily.current
 
     Column(
         modifier = Modifier
@@ -143,19 +145,28 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
                                         hadith.displayNumber?.let { append(" • حديث $it") }
                                     },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MishkatHadithTypeBadge(type = hadith.hadithType)
+                                    hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                                }
                             }
 
-                            val narratorOrIsnad = resolvedIsnad ?: hadith.cleanNarrator?.let { "عن $it" }
-                            narratorOrIsnad?.let { line ->
-                                val displayLine = if (prefs.showTashkeel) line else com.example.mishkat.data.search.ArabicNormalizer.stripTashkeelForDisplay(line)
-                                Text(
-                                    text = displayLine,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = extColors.isnadText
-                                )
+                            if (prefs.showIsnad) {
+                                val narratorOrIsnad = resolvedIsnad ?: hadith.cleanNarrator?.let { "عن $it" }
+                                narratorOrIsnad?.let { line ->
+                                    val displayLine = if (prefs.showTashkeel) line else com.example.mishkat.data.search.ArabicNormalizer.stripTashkeelForDisplay(line)
+                                    Text(
+                                        text = displayLine,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = readingFont),
+                                        color = extColors.isnadText
+                                    )
+                                }
                             }
 
                             val fs = (prefs.readingFontSize + 1f).coerceIn(16f, 26f)
@@ -174,8 +185,9 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
                                     Text(
                                         text = highlightedMatn,
                                         style = HadithLargeStyle.copy(
+                                            fontFamily = readingFont,
                                             fontSize = fs.sp,
-                                            lineHeight = (fs * 1.85f).sp
+                                            lineHeight = (fs * prefs.readingLineSpacing).sp
                                         ),
                                         color = extColors.onMatnSurface
                                     )

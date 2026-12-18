@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
@@ -80,6 +81,7 @@ private val DarkExtendedColors = MishkatExtendedColors(
 )
 
 val LocalMishkatColors = staticCompositionLocalOf { LightExtendedColors }
+val LocalReadingFontFamily = staticCompositionLocalOf<FontFamily> { CairoFontFamily }
 
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF003626),
@@ -163,8 +165,10 @@ private val MishkatShapes = Shapes(
 fun MishkatTheme(
     darkTheme: Boolean = false,
     comfortableReading: Boolean = false,
+    readingFontKey: String = "cairo",
     content: @Composable () -> Unit
 ) {
+    val selectedReadingFont = readingFontFamilyForKey(readingFontKey)
     val baseScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val baseExtended = if (darkTheme) DarkExtendedColors else LightExtendedColors
     val colorScheme = if (comfortableReading) {
@@ -211,7 +215,8 @@ fun MishkatTheme(
     ) {
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalMishkatColors provides extended
+            LocalMishkatColors provides extended,
+            LocalReadingFontFamily provides selectedReadingFont
         ) {
             content()
         }

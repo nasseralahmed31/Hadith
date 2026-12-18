@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
-import com.example.mishkat.data.ai.configureAppCheck
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
@@ -40,7 +39,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         pendingDeepLinkHadithUid = intent?.getStringExtra(NotificationHelper.EXTRA_HADITH_ID)
 
@@ -73,23 +71,26 @@ class MainActivity : ComponentActivity() {
 
             MishkatTheme(
                 darkTheme = isDark,
-                comfortableReading = prefs.comfortableReadingMode
+                comfortableReading = prefs.comfortableReadingMode,
+                readingFontKey = prefs.readingFontFamily
             ) {
                 val detailContext = viewModel.detailContext
 
                 BackHandler(
                     enabled = detailContext != null ||
+                        viewModel.selectedNarrator != null ||
                         viewModel.selectedTopic != null ||
                         viewModel.selectedCategory != null ||
                         viewModel.currentTab != "home"
                 ) {
                     when {
                         detailContext != null -> viewModel.closeHadithDetail()
+                        viewModel.selectedNarrator != null -> viewModel.selectNarrator(null)
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
-                        viewModel.currentTab in setOf("settings", "random", "qudsi") -> {
+                        viewModel.currentTab in setOf("settings", "random", "qudsi", "narrators") -> {
                             viewModel.currentTab = viewModel.previousTab.takeIf {
-                                it !in setOf("settings", "random", "qudsi")
+                                it !in setOf("settings", "random", "qudsi", "narrators")
                             } ?: "home"
                         }
                         viewModel.currentTab == "book" -> viewModel.currentTab = "collections"
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val showBottomBar = detailContext == null &&
-                    viewModel.currentTab !in setOf("settings", "random", "qudsi")
+                    viewModel.currentTab !in setOf("settings", "random", "qudsi", "narrators")
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
                                     "collections" -> CollectionsScreen(viewModel)
                                     "book" -> BookScreen(viewModel)
                                     "qudsi" -> QudsiScreen(viewModel)
+                                    "narrators" -> NarratorsScreen(viewModel)
                                     "random" -> RandomHadithScreen(viewModel)
                                     "saved" -> SavedScreen(viewModel)
                                     "settings" -> SettingsScreen(viewModel)
@@ -147,8 +149,6 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ExplanationBottomSheet(viewModel)
-                        WordMeaningBottomSheet(viewModel)
-                        HadithAiExplanationBottomSheet(viewModel)
 
                         viewModel.cardDialogHadith?.let { (hadith, colName) ->
                             HadithCardDialog(

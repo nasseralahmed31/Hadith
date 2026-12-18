@@ -40,6 +40,7 @@ import com.example.mishkat.ui.theme.LocalMishkatColors
 fun HomeScreen(viewModel: MainViewModel) {
     val manifest = viewModel.manifest
     val progressList = viewModel.progressFlow.collectAsState().value
+    val planStats = viewModel.readingPlanFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val daily = viewModel.dailyHadith
     val randomPair = viewModel.randomHadith
@@ -224,6 +225,14 @@ fun HomeScreen(viewModel: MainViewModel) {
                     onClick = { viewModel.openQudsiScreen() }
                 )
                 MishkatCapsuleButton(
+                    label = "فهرس الرواة",
+                    selected = false,
+                    iconRes = R.drawable.ic_lucide_library,
+                    reduceMotion = prefs.reduceMotion,
+                    modifier = Modifier.testTag("home_narrators_chip"),
+                    onClick = { viewModel.openNarratorsScreen() }
+                )
+                MishkatCapsuleButton(
                     label = "حديث للتأمل",
                     selected = false,
                     iconRes = R.drawable.ic_lucide_shuffle,
@@ -261,6 +270,78 @@ fun HomeScreen(viewModel: MainViewModel) {
                     reduceMotion = prefs.reduceMotion,
                     onClick = { viewModel.navigateToTab("saved") }
                 )
+            }
+        }
+
+        // 3.5 Reading Plan & Streak Tracker Card
+        item {
+            val todayKey = viewModel.extendedStorage.todayDateKey()
+            val todayRead = planStats.effectiveTodayCount(todayKey)
+            val goal = prefs.dailyGoalTarget.coerceAtLeast(1)
+            val streak = viewModel.extendedStorage.getEffectiveStreak()
+            val ratio = (todayRead.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+
+            MishkatCard(
+                onClick = { viewModel.openSettingsScreen() },
+                reduceMotion = prefs.reduceMotion,
+                modifier = Modifier.testTag("home_reading_plan_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "خطة القراءة اليومية",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (todayRead >= goal) {
+                                    "أتممت وردك اليوم ($todayRead / $goal أحاديث)"
+                                } else {
+                                    "قرأت $todayRead من $goal أحاديث اليوم"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "سلسلة $streak ${if (streak == 1) "يوم" else "أيام"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { ratio },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = extColors.surfaceContainer
+                    )
+                    Text(
+                        text = "إجمالي المقروء: ${planStats.totalReadCount.toLocaleString()} حديثاً · اضغط لتعديل الهدف",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

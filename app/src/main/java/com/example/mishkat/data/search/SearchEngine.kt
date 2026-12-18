@@ -28,6 +28,7 @@ class SearchEngine(private val context: Context) {
         @Volatile private var catalogByUid: Map<String, CatalogItem>? = null
         @Volatile private var catalogById: Map<String, CatalogItem>? = null
         @Volatile private var topics: List<TopicItem>? = null
+        @Volatile private var narratorsIndex: List<NarratorIndexItem>? = null
     }
 
     val dictionary = listOf(
@@ -506,6 +507,262 @@ class SearchEngine(private val context: Context) {
             return@withContext Pair(pick.toHadith(), pick.cname)
         }
         Pair(fallbackHadith(), "صحيح البخاري")
+    }
+
+    suspend fun findHadithsByNumber(
+        numberRaw: String,
+        collectionFilter: String? = null,
+        limit: Int = 25
+    ): List<TopicHadithItem> = withContext(Dispatchers.Default) {
+        val target = numberRaw.trim().filter { it.isDigit() }
+        if (target.isEmpty()) return@withContext emptyList()
+        val allItems = ensureCatalogLoaded()
+        val hits = ArrayList<TopicHadithItem>()
+        for (item in allItems) {
+            if (!collectionFilter.isNullOrBlank() && item.cid != collectionFilter) continue
+            val itemNum = item.num.trim().filter { it.isDigit() }
+            if (itemNum == target) {
+                hits.add(
+                    TopicHadithItem(
+                        hadith = item.toHadith(),
+                        collectionId = item.cid,
+                        collectionName = item.cname,
+                        bookName = item.bname
+                    )
+                )
+                if (hits.size >= limit) break
+            }
+        }
+        hits
+    }
+
+    private fun cleanNarratorDisplayName(raw: String): String {
+        var cleaned = ArabicNormalizer.stripTashkeelForDisplay(raw)
+            .replace(Regex("\\s*(رضي الله عنه|رضي الله عنها|رضي الله عنهما|رضي الله عنهم|رحمه الله|قال|قالت|أن النبي|عن النبي|سمعت|سألت|رأيت).*$"), "")
+            .replace(Regex("^(حدثنا|أخبرنا|وحدثنا|عن)\\s+"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', ':', '،', '.', 'ـ', '-', '"', '«', '»')
+        if (cleaned.length > 42) {
+            cleaned = cleaned.take(42).substringBeforeLast(' ').trim()
+        }
+        return cleaned
+    }
+
+    private fun isValidNarratorName(cleaned: String): Boolean {
+        if (cleaned.length < 4) return false
+        val norm = ArabicNormalizer.normalize(cleaned)
+        val blocked = setOf(
+            "النبي", "رسول الله", "الله", "ابيه", "امه", "اخيه", "زوجته",
+            "رجل", "امراه", "القوم", "الناس", "انه", "انها", "غير معروف"
+        )
+        if (norm in blocked || norm.startsWith("ان رسول") || norm.startsWith("قال رسول")) return false
+        val words = norm.split(' ').filter { it.isNotBlank() }
+        if (words.size > 5) return false
+        return cleaned.any { it in '\u0621'..'\u064A' }
+    }
+
+    private val companionRules: List<Pair<Regex, String>> by lazy {
+        listOf(
+            Regex("""abu\s*hur[aei]+r+a[hy]?""") to "أبو هريرة",
+            Regex("""(a'?i?sha[h]?|'?aishah|\bisha\b)""") to "عائشة بنت أبي بكر",
+            Regex("""\banas\b""") to "أنس بن مالك",
+            Regex("""ibn\s*[`']?abbas|abdullah\s+(bin|ibn)\s+[`']?abbas""") to "عبد الله بن عباس",
+            Regex("""ibn\s*[`']?umar|abdullah\s+(bin|ibn)\s+[`']?umar""") to "عبد الله بن عمر",
+            Regex("""ibn\s*[`']?mas[`']?ud|abdullah\s+(bin|ibn)\s+mas[`']?ud""") to "عبد الله بن مسعود",
+            Regex("""abdullah\s+(bin|ibn)\s+[`']?amr""") to "عبد الله بن عمرو بن العاص",
+            Regex("""\bjabir\b""") to "جابر بن عبد الله",
+            Regex("""abu\s*sa[`']?(id|eed)""") to "أبو سعيد الخدري",
+            Regex("""abu\s*musa""") to "أبو موسى الأشعري",
+            Regex("""\bali\s+(bin|ibn)\s+ab[iu]\s*talib|\bali\b""") to "علي بن أبي طالب",
+            Regex("""\bumar\b""") to "عمر بن الخطاب",
+            Regex("""abu\s*dharr""") to "أبو ذر الغفاري",
+            Regex("""umm\s*salamah|umm\s*salama""") to "أم سلمة",
+            Regex("""al-?bara\b""") to "البراء بن عازب",
+            Regex("""sahl\s+(bin|ibn)\s+sa[`']?d""") to "سهل بن سعد",
+            Regex("""hudha?y?fa[h]?""") to "حذيفة بن اليمان",
+            Regex("""abu\s*qatada[h]?""") to "أبو قتادة",
+            Regex("""abu\s*bakr""") to "أبو بكر الصديق",
+            Regex("""\buthman\b""") to "عثمان بن عفان",
+            Regex("""\bmu[`']?adh\b""") to "معاذ بن جبل",
+            Regex("""\bnafi[`']?\b""") to "نافع مولى ابن عمر",
+            Regex("""\bmalik\b""") to "الإمام مالك",
+            Regex("""zayd\s+(bin|ibn)\s+khalid""") to "زيد بن خالد الجهني",
+            Regex("""zayd\s+(bin|ibn)\s+thabit""") to "زيد بن ثابت",
+            Regex("""zayd\s+(bin|ibn)\s+arqam""") to "زيد بن أرقم",
+            Regex("""salman""") to "سلمان الفارسي",
+            Regex("""\bbilal\b""") to "بلال بن رباح",
+            Regex("""abu\s*mas[`']?ud""") to "أبو مسعود الأنصاري",
+            Regex("""abu\s*ayyub""") to "أبو أيوب الأنصاري",
+            Regex("""abu\s*darda""") to "أبو الدرداء",
+            Regex("""abu\s*talha""") to "أبو طلحة الأنصاري",
+            Regex("""abu\s*umamah|abu\s*umama""") to "أبو أمامة الباهلي",
+            Regex("""abu\s*shuraih|abu\s*shurayh""") to "أبو شريح الخزاعي",
+            Regex("""abu\s*barza""") to "أبو برزة الأسلمي",
+            Regex("""abu\s*sa[`']?labah|abu\s*tha[`']?labah""") to "أبو ثعلبة الخشني",
+            Regex("""sa[`']?d\s+(bin|ibn)\s+abi\s*waqqas""") to "سعد بن أبي وقاص",
+            Regex("""al-?mughirah|mughirah\s+(bin|ibn)\s+shu[`']?bah""") to "المغيرة بن شعبة",
+            Regex("""jarir\s+(bin|ibn)\s+abdullah|\bjarir\b""") to "جرير بن عبد الله",
+            Regex("""ammar\s+(bin|ibn)\s+yasir""") to "عمار بن ياسر",
+            Regex("""ubayy?\s+(bin|ibn)\s+ka[`']?b""") to "أبي بن كعب",
+            Regex("""ubadah\s+(bin|ibn)\s+as-?samit""") to "عبادة بن الصامت",
+            Regex("""\bnu[`']?man\s+(bin|ibn)\s+bashir""") to "النعمان بن بشير",
+            Regex("""\badiyy?\s+(bin|ibn)\s+hatim""") to "عدي بن حاتم",
+            Regex("""\bmu[`']?awiyah""") to "معاوية بن أبي سفيان",
+            Regex("""\basma\b""") to "أسماء بنت أبي بكر",
+            Regex("""\bhafsa[h]?\b""") to "حفصة بنت عمر",
+            Regex("""umm\s*habibah|umm\s*habiba""") to "أم حبيبة",
+            Regex("""umm\s*atiyy?a[h]?""") to "أم عطية الأنصارية",
+            Regex("""umm\s*hani""") to "أم هانئ",
+            Regex("""\bmaimunah|\bmaymunah""") to "ميمونة بنت الحارث",
+            Regex("""\bka[`']?b\s+(bin|ibn)\s+malik""") to "كعب بن مالك",
+            Regex("""\bthabit\b|\bthauban|\bthawban""") to "ثوبان مولى رسول الله",
+            Regex("""\buqbah\s+(bin|ibn)\s+amir""") to "عقبة بن عامر",
+            Regex("""\bsamurah\s+(bin|ibn)\s+jundub""") to "سمرة بن جندب",
+            Regex("""\bimran\s+(bin|ibn)\s+husain|\bimran\s+(bin|ibn)\s+husayn""") to "عمران بن حصين",
+            Regex("""\bma[`']?qil\s+(bin|ibn)\s+yasar""") to "معقل بن يسار",
+            Regex("""\bwa[`']?il\s+(bin|ibn)\s+hujr""") to "وائل بن حجر",
+            Regex("""\bsalamah\s+(bin|ibn)\s+al-?akw""") to "سلمة بن الأكوع",
+            Regex("""\bkhabbab\b""") to "خباب بن الأرت",
+            Regex("""\bshaddad\s+(bin|ibn)\s+aws""") to "شداد بن أوس",
+            Regex("""\bawf\s+(bin|ibn)\s+malik""") to "عوف بن مالك",
+            Regex("""\bburaidah|\bburaydah""") to "بريدة بن الحصيب",
+            Regex("""\bhasan\s+(bin|ibn)\s+ali""") to "الحسن بن علي",
+            Regex("""\bhusain\s+(bin|ibn)\s+ali|\bhusayn\s+(bin|ibn)\s+ali""") to "الحسين بن علي",
+            Regex("""\bzubair\b|\bzubayr\b""") to "الزبير بن العوام",
+            Regex("""\btalhah?\b""") to "طلحة بن عبيد الله",
+            Regex("""\babdur\s*rahman\s+(bin|ibn)\s+awf""") to "عبد الرحمن بن عوف"
+        )
+    }
+
+    private val arabicNarratorRegex = Regex(
+        """عن\s+([\u0621-\u064A\s]{4,36}?)(?:\s+(?:رضي الله عن|قال|قالت|سمعت|ان النبي|عن النبي|انه|انها|يقول|،|:))"""
+    )
+
+    private fun resolveCanonicalArabicNarrator(item: CatalogItem): String? {
+        val rawNar = item.nar.trim()
+        if (rawNar.isNotBlank()) {
+            if (rawNar.any { it in '\u0621'..'\u064A' }) {
+                val cleaned = cleanNarratorDisplayName(rawNar)
+                if (isValidNarratorName(cleaned)) return cleaned
+            } else {
+                val lower = rawNar.lowercase()
+                val junk = listOf("god's messenger", "the prophet", "messenger of allah", "his father", "none", "unknown", "she said", "narrated")
+                if (lower == "she" || junk.any { lower == it || lower.startsWith("that the ") }) {
+                    // Fall through to Arabic isnad parsing
+                } else {
+                    for ((regex, arabicName) in companionRules) {
+                        if (regex.containsMatchIn(lower)) return arabicName
+                    }
+                }
+            }
+        }
+
+        val source = item.isnad.ifBlank { item.txt.take(140) }
+        if (source.isNotBlank()) {
+            val stripped = ArabicNormalizer.stripTashkeelForDisplay(source)
+            val matches = arabicNarratorRegex.findAll(stripped).toList()
+            for (match in matches.asReversed()) {
+                val candidate = cleanNarratorDisplayName(match.groupValues[1])
+                if (isValidNarratorName(candidate)) return candidate
+            }
+        }
+        return null
+    }
+
+    suspend fun getNarratorsIndex(): List<NarratorIndexItem> = withContext(Dispatchers.Default) {
+        narratorsIndex?.let { return@withContext it }
+        val allItems = ensureCatalogLoaded()
+        if (allItems.isEmpty()) return@withContext emptyList()
+
+        data class Acc(var displayName: String, var count: Int, val collections: MutableMap<String, Int>)
+        val map = HashMap<String, Acc>(1024)
+
+        for (item in allItems) {
+            val resolved = resolveCanonicalArabicNarrator(item) ?: continue
+            val norm = ArabicNormalizer.normalize(resolved)
+            if (norm.length < 3) continue
+            val acc = map.getOrPut(norm) { Acc(resolved, 0, HashMap()) }
+            acc.count++
+            if (item.cname.isNotBlank()) {
+                acc.collections[item.cname] = (acc.collections[item.cname] ?: 0) + 1
+            }
+        }
+
+        val built = map.entries
+            .filter { it.value.count >= 2 }
+            .map { (norm, acc) ->
+                val topCols = acc.collections.entries
+                    .sortedByDescending { it.value }
+                    .take(2)
+                    .map { it.key }
+                NarratorIndexItem(
+                    name = acc.displayName,
+                    normalizedName = norm,
+                    hadithCount = acc.count,
+                    topCollections = topCols
+                )
+            }
+            .sortedByDescending { it.hadithCount }
+        narratorsIndex = built
+        built
+    }
+
+    suspend fun getHadithsByNarrator(
+        normalizedName: String,
+        collectionFilter: String? = null,
+        limit: Int = 200
+    ): List<TopicHadithItem> = withContext(Dispatchers.Default) {
+        if (normalizedName.isBlank()) return@withContext emptyList()
+        val allItems = ensureCatalogLoaded()
+        val result = ArrayList<TopicHadithItem>(minOf(limit, 120))
+        for (item in allItems) {
+            if (!collectionFilter.isNullOrBlank() && item.cid != collectionFilter) continue
+            val resolved = resolveCanonicalArabicNarrator(item) ?: continue
+            if (ArabicNormalizer.normalize(resolved) != normalizedName) continue
+            result.add(
+                TopicHadithItem(
+                    hadith = item.toHadith(),
+                    collectionId = item.cid,
+                    collectionName = item.cname,
+                    bookName = item.bname
+                )
+            )
+            if (result.size >= limit) break
+        }
+        result
+    }
+
+    suspend fun getFilteredRandomHadith(
+        mode: String,
+        targetValue: String,
+        excludeUids: Set<String>,
+        repository: HadithRepository
+    ): Pair<Hadith, String> = withContext(Dispatchers.IO) {
+        when (mode) {
+            "qudsi" -> {
+                val list = getQudsiHadiths()
+                if (list.isNotEmpty()) {
+                    val chosen = list.filter { it.hadith.uniqueId !in excludeUids }.ifEmpty { list }.random()
+                    return@withContext Pair(chosen.hadith, chosen.collectionName)
+                }
+            }
+            "collection" -> if (targetValue.isNotBlank()) {
+                val all = ensureCatalogLoaded()
+                val pool = all.filter { it.cid == targetValue }
+                if (pool.isNotEmpty()) {
+                    val chosen = pool.filter { it.safeUid !in excludeUids }.ifEmpty { pool }.random()
+                    return@withContext Pair(chosen.toHadith(), chosen.cname)
+                }
+            }
+            "topic" -> if (targetValue.isNotBlank()) {
+                val list = getTopicHadiths(targetValue)
+                if (list.isNotEmpty()) {
+                    val chosen = list.filter { it.hadith.uniqueId !in excludeUids }.ifEmpty { list }.random()
+                    return@withContext Pair(chosen.hadith, chosen.collectionName)
+                }
+            }
+        }
+        getRandomHadith(excludeUids, repository)
     }
 
     private fun fallbackHadith() = Hadith(

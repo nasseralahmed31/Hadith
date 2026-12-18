@@ -51,7 +51,8 @@ object NotificationHelper {
         hadithText: String,
         narrator: String?,
         source: String?,
-        hadithId: String? = null
+        hadithId: String? = null,
+        notificationId: Int = DAILY_NOTIFICATION_ID
     ): Boolean {
         createNotificationChannel(context)
 
@@ -62,7 +63,7 @@ object NotificationHelper {
 
         val pendingIntent = PendingIntent.getActivity(
             context,
-            (hadithId?.hashCode() ?: 1001),
+            (hadithId?.hashCode() ?: notificationId),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -93,7 +94,7 @@ object NotificationHelper {
 
         return try {
             if (!hasNotificationPermission(context)) return false
-            NotificationManagerCompat.from(context).notify(DAILY_NOTIFICATION_ID, builder.build())
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
             true
         } catch (_: SecurityException) {
             false

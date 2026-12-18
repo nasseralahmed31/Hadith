@@ -28,6 +28,7 @@ import com.example.mishkat.ui.theme.LocalMishkatColors
 fun CollectionsScreen(viewModel: MainViewModel) {
     val manifest = viewModel.manifest
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val planStats = viewModel.readingPlanFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
 
     Column(
@@ -147,10 +148,72 @@ fun CollectionsScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    // Narrators Index Featured Shortcut Card
+                    item {
+                        MishkatCard(
+                            onClick = { viewModel.openNarratorsScreen() },
+                            reduceMotion = prefs.reduceMotion,
+                            containerColor = extColors.surfaceContainerLow,
+                            borderColor = extColors.cardBorder,
+                            cornerRadius = 18.dp,
+                            modifier = Modifier.testTag("open_narrators_shortcut")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_lucide_library),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "فهرس الرواة والصحابة",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "تصفّح الأحاديث مرتّبة بحسب الصحابي أو الراوي",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                                    contentDescription = "فتح",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
                     items(collections, key = { it.id }) { col ->
                         val isPrimaryTwo = col.id == "bukhari" || col.id == "muslim"
+                        val readInCol = planStats.collectionReadUids[col.id]?.size ?: 0
                         CollectionRowCard(
                             collection = col,
+                            readCount = readInCol,
                             highlighted = isPrimaryTwo,
                             reduceMotion = prefs.reduceMotion,
                             onClick = { viewModel.openCollection(col) }
@@ -165,6 +228,7 @@ fun CollectionsScreen(viewModel: MainViewModel) {
 @Composable
 private fun CollectionRowCard(
     collection: CollectionItem,
+    readCount: Int,
     highlighted: Boolean,
     reduceMotion: Boolean,
     onClick: () -> Unit
@@ -241,6 +305,23 @@ private fun CollectionRowCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    if (collection.hadithCount > 0 && readCount > 0) {
+                        val ratio = (readCount.toFloat() / collection.hadithCount.toFloat()).coerceIn(0f, 1f)
+                        val pct = (ratio * 100f).toInt().coerceAtLeast(if (readCount > 0) 1 else 0)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            modifier = Modifier.fillMaxWidth().height(5.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = extColors.surfaceContainer
+                        )
+                        Text(
+                            text = "قرأت $readCount من ${collection.hadithCount.toLocaleString()} ($pct%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 

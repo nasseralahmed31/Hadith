@@ -25,40 +25,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Create google-services.json
-        run: |
-          cat << 'EOF' > app/google-services.json
-          {
-            "project_info": {
-              "project_number": "289252263315",
-              "project_id": "gen-lang-client-0789531558",
-              "storage_bucket": "gen-lang-client-0789531558.firebasestorage.app"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:289252263315:android:ad5d4897f23f64c15e9466",
-                  "android_client_info": {
-                    "package_name": "com.aistudio.mishkathadith.mkhz"
-                  }
-                },
-                "oauth_client": [],
-                "api_key": [
-                  {
-                    "current_key": "AIzaSyDBu1WBxh6PX5sEYJUfDn2Z-pHpwWNC90w"
-                  }
-                ],
-                "services": {
-                  "appinvite_service": {
-                    "other_platform_oauth_client": []
-                  }
-                }
-              }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
-
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 

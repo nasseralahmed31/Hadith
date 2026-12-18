@@ -25,6 +25,7 @@ import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import com.example.mishkat.ui.theme.LocalReadingFontFamily
 
 @Composable
 fun HadithCard(
@@ -120,7 +121,7 @@ fun HadithCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
-                    MishkatHadithTypeBadge(isAthar = hadith.isAthar)
+                    MishkatHadithTypeBadge(type = hadith.hadithType)
                     if (!matchBadge.isNullOrBlank()) {
                         Surface(
                             color = extColors.surfaceContainer,
@@ -145,7 +146,7 @@ fun HadithCard(
                 !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
                 else -> null
             }
-            if (!narratorHeader.isNullOrBlank()) {
+            if (prefs.showIsnad && !narratorHeader.isNullOrBlank()) {
                 val headerDisplay = if (prefs.showTashkeel) {
                     narratorHeader
                 } else {
@@ -163,7 +164,9 @@ fun HadithCard(
 
             // 3. Dedicated Matn Container (`matn-surface`) or Missing-Matn Guard
             val fontSize = prefs.readingFontSize
-            val lineHeight = if (prefs.comfortableReadingMode) fontSize * 1.9f else fontSize * 1.75f
+            val readingFont = LocalReadingFontFamily.current
+            val baseLineMult = if (prefs.comfortableReadingMode) (prefs.readingLineSpacing + 0.15f) else prefs.readingLineSpacing
+            val lineHeight = fontSize * baseLineMult
             MatnSurfaceBox(
                 accentStartBar = accentStartBar,
                 cornerRadius = 12.dp,
@@ -179,6 +182,7 @@ fun HadithCard(
                     Text(
                         text = matnAnnotated,
                         style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = readingFont,
                             fontSize = fontSize.sp,
                             lineHeight = lineHeight.sp,
                             fontWeight = FontWeight.Medium
@@ -277,15 +281,9 @@ fun HadithCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MishkatTextIconButton(
-                        text = "شرح الحديث",
-                        iconRes = R.drawable.ic_lucide_sparkles,
-                        onClick = { viewModel.openHadithAiExplanation(hadith, collectionName) }
-                    )
-
                     if (onOpenDetail != null) {
                         MishkatTextIconButton(
-                            text = "قراءة",
+                            text = "قراءة الحديث",
                             iconRes = R.drawable.ic_lucide_book_open,
                             onClick = onOpenDetail
                         )
@@ -304,16 +302,6 @@ fun HadithCard(
                             expanded = moreMenuExpanded,
                             onDismissRequest = { moreMenuExpanded = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("شرح الحديث وتفسير كلماته (AI)") },
-                                leadingIcon = {
-                                    Icon(painterResource(R.drawable.ic_lucide_sparkles), contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    viewModel.openHadithAiExplanation(hadith, collectionName)
-                                }
-                            )
                             if (onOpenDetail != null) {
                                 DropdownMenuItem(
                                     text = { Text("فتح صفحة الحديث المستقلة") },

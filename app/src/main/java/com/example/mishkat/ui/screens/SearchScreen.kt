@@ -33,6 +33,7 @@ fun SearchScreen(viewModel: MainViewModel) {
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
     var showAdvancedFilters by remember { mutableStateOf(false) }
+    var showQuickJump by remember { mutableStateOf(false) }
 
     val activeFiltersCount = listOfNotNull(
         viewModel.searchFilterCollection,
@@ -127,6 +128,22 @@ fun SearchScreen(viewModel: MainViewModel) {
                     viewModel.searchFilterQudsi = !viewModel.searchFilterQudsi
                     viewModel.refreshSearchFilters()
                 }
+            )
+            MishkatCapsuleButton(
+                label = "انتقال برقم",
+                selected = false,
+                iconRes = R.drawable.ic_lucide_book_open,
+                reduceMotion = prefs.reduceMotion,
+                modifier = Modifier.testTag("search_quick_jump_chip"),
+                onClick = { showQuickJump = true }
+            )
+            MishkatCapsuleButton(
+                label = "فهرس الرواة",
+                selected = false,
+                iconRes = R.drawable.ic_lucide_library,
+                reduceMotion = prefs.reduceMotion,
+                modifier = Modifier.testTag("search_narrators_chip"),
+                onClick = { viewModel.openNarratorsScreen() }
             )
             MishkatCapsuleButton(
                 label = "الموضوع",
@@ -445,5 +462,13 @@ fun SearchScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+
+    if (showQuickJump) {
+        QuickJumpDialog(
+            viewModel = viewModel,
+            initialCollectionId = viewModel.searchFilterCollection,
+            onDismiss = { showQuickJump = false }
+        )
     }
 }

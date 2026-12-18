@@ -1,14 +1,16 @@
 package com.example.mishkat.data.local
 
 import android.content.Context
-import com.example.mishkat.data.ai.HadithAiExplanation
-import com.example.mishkat.data.ai.WordMeaningExplanation
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 data class ReadingProgressRecord(
     val collectionId: String,
@@ -44,12 +46,28 @@ data class NotificationScheduleRecord(
     val enabled: Boolean
 )
 
+data class ReadingPlanStats(
+    val streakDays: Int = 0,
+    val lastActiveDate: String = "",
+    val todayDate: String = "",
+    val todayReadUids: List<String> = emptyList(),
+    val totalReadCount: Int = 0,
+    val collectionReadUids: Map<String, List<String>> = emptyMap()
+) {
+    fun effectiveTodayCount(currentDate: String): Int =
+        if (todayDate == currentDate) todayReadUids.size else 0
+}
+
 data class AppPreferences(
     val themeMode: String = "system",
     val notificationsEnabled: Boolean = true,
     val notificationHour: Int = 8,
     val notificationMinute: Int = 0,
     val readingFontSize: Float = 18f,
+    val readingFontFamily: String = "cairo",
+    val readingLineSpacing: Float = 1.75f,
+    val showIsnad: Boolean = true,
+    val dailyGoalTarget: Int = 5,
     val comfortableReadingMode: Boolean = false,
     val highlightMatnEnabled: Boolean = true,
     val showTashkeel: Boolean = true,
@@ -69,8 +87,7 @@ class ExtendedStorage(context: Context) {
     private val historyFile = File(context.filesDir, "reading_history.json")
     private val prefsFile = File(context.filesDir, "app_preferences_v2.json")
     private val legacyPrefsFile = File(context.filesDir, "app_preferences.json")
-    private val wordMeaningsFile = File(context.filesDir, "word_meanings_cache.json")
-    private val hadithAiExplanationsFile = File(context.filesDir, "hadith_ai_explanations_cache.json")
+    private val readingPlanFile = File(context.filesDir, "reading_plan_stats.json")
 
     private val _progressFlow = MutableStateFlow<List<ReadingProgressRecord>>(loadList(progressFile))
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = _progressFlow.asStateFlow()
@@ -89,6 +106,9 @@ class ExtendedStorage(context: Context) {
 
     private val _prefsFlow = MutableStateFlow(loadPreferences())
     val prefsFlow: StateFlow<AppPreferences> = _prefsFlow.asStateFlow()
+
+    private val _readingPlanFlow = MutableStateFlow(loadReadingPlanStats())
+    val readingPlanFlow: StateFlow<ReadingPlanStats> = _readingPlanFlow.asStateFlow()
 
     private inline fun <reified T> loadList(file: File): List<T> {
         return try {
@@ -250,37 +270,94 @@ class ExtendedStorage(context: Context) {
 
     fun clearRecentSearches() = updatePrefs { it.copy(recentSearches = emptyList()) }
 
-    private val _wordMeaningsFlow = MutableStateFlow<List<WordMeaningExplanation>>(loadList(wordMeaningsFile))
+    fun setReadingFontFamily(fontKey: String) = updatePrefs {
+        val safeKey = if (fontKey in setOf("cairo", "amiri", "naskh")) fontKey else "cairo"
+        it.copy(readingFontFamily = safeKey)
+    }
 
-    fun getCachedWordMeaning(hadithUid: String, normalizedWord: String): WordMeaningExplanation? {
-        return _wordMeaningsFlow.value.firstOrNull {
-            it.hadithUid == hadithUid && it.normalizedWord == normalizedWord
+    fun setReadingLineSpacing(multiplier: Float) = updatePrefs {
+        it.copy(readingLineSpacing = multiplier.coerceIn(1.45f, 2.25f))
+    }
+
+    fun setShowIsnad(show: Boolean) = updatePrefs { it.copy(showIsnad = show) }
+
+    fun setDailyGoalTarget(target: Int) = updatePrefs {
+        it.copy(dailyGoalTarget = target.coerceIn(1, 50))
+    }
+
+    fun todayDateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private fun yesterdayDateKey(): String {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    }
+
+    private fun loadReadingPlanStats(): ReadingPlanStats {
+        return try {
+            if (readingPlanFile.exists()) {
+                gson.fromJson(readingPlanFile.readText(), ReadingPlanStats::class.java) ?: ReadingPlanStats()
+            } else {
+                ReadingPlanStats()
+            }
+        } catch (_: Exception) {
+            ReadingPlanStats()
         }
     }
 
-    fun getCachedWordsForHadith(hadithUid: String): List<WordMeaningExplanation> {
-        return _wordMeaningsFlow.value.filter { it.hadithUid == hadithUid }
+    private fun saveReadingPlanStats(stats: ReadingPlanStats) {
+        _readingPlanFlow.value = stats
+        try {
+            readingPlanFile.writeText(gson.toJson(stats))
+        } catch (_: Exception) {}
     }
 
-    fun saveWordMeaning(explanation: WordMeaningExplanation) {
-        val list = _wordMeaningsFlow.value.toMutableList()
-        list.removeAll {
-            it.hadithUid == explanation.hadithUid && it.normalizedWord == explanation.normalizedWord
+    fun recordHadithRead(uid: String, collectionId: String?) {
+        if (uid.isBlank()) return
+        val current = _readingPlanFlow.value
+        val today = todayDateKey()
+        val yesterday = yesterdayDateKey()
+
+        val todayList = if (current.todayDate == today) current.todayReadUids.toMutableList() else mutableListOf()
+        val isNewToday = uid !in todayList
+        if (isNewToday) {
+            todayList.add(uid)
         }
-        list.add(0, explanation)
-        saveList(wordMeaningsFile, list.take(500), _wordMeaningsFlow)
+
+        val nextStreak = when {
+            current.lastActiveDate == today -> current.streakDays.coerceAtLeast(1)
+            current.lastActiveDate == yesterday -> current.streakDays + 1
+            else -> 1
+        }
+
+        val nextCollections = current.collectionReadUids.toMutableMap()
+        var isNewOverall = false
+        if (!collectionId.isNullOrBlank()) {
+            val colSet = nextCollections[collectionId]?.toMutableList() ?: mutableListOf()
+            if (uid !in colSet) {
+                colSet.add(uid)
+                nextCollections[collectionId] = colSet
+                isNewOverall = true
+            }
+        } else if (isNewToday) {
+            isNewOverall = true
+        }
+
+        val updated = current.copy(
+            streakDays = nextStreak,
+            lastActiveDate = today,
+            todayDate = today,
+            todayReadUids = todayList,
+            totalReadCount = current.totalReadCount + if (isNewOverall) 1 else 0,
+            collectionReadUids = nextCollections
+        )
+        saveReadingPlanStats(updated)
     }
 
-    private val _hadithAiExplanationsFlow = MutableStateFlow<List<HadithAiExplanation>>(loadList(hadithAiExplanationsFile))
-
-    fun getCachedHadithAiExplanation(hadithUid: String): HadithAiExplanation? {
-        return _hadithAiExplanationsFlow.value.firstOrNull { it.hadithUid == hadithUid }
-    }
-
-    fun saveHadithAiExplanation(explanation: HadithAiExplanation) {
-        val list = _hadithAiExplanationsFlow.value.toMutableList()
-        list.removeAll { it.hadithUid == explanation.hadithUid }
-        list.add(0, explanation)
-        saveList(hadithAiExplanationsFile, list.take(200), _hadithAiExplanationsFlow)
+    fun getEffectiveStreak(): Int {
+        val stats = _readingPlanFlow.value
+        val today = todayDateKey()
+        val yesterday = yesterdayDateKey()
+        return if (stats.lastActiveDate == today || stats.lastActiveDate == yesterday) stats.streakDays else 0
     }
 }
