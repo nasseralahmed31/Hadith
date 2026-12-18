@@ -38,30 +38,37 @@ class MishkatUiRobolectricTest {
         composeTestRule.onNodeWithTag("random_hadith_btn").performClick()
         composeTestRule.waitForIdle()
 
-        // Navigate across 5-tab bar: Encyclopedia -> Collections -> Saved -> Search
+        // Navigate across new 5-tab bar: Encyclopedia (Collections & Topics) -> Search -> Saved (4 tabs) -> More -> Settings
         composeTestRule.onNodeWithTag("nav_tab_encyclopedia").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("الموسوعة الحديثية الموضوعية").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("nav_tab_collections").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("encyclopedia_tab_collections").assertIsDisplayed()
         composeTestRule.onNodeWithTag("collections_screen").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("nav_tab_saved").performClick()
+        composeTestRule.onNodeWithTag("encyclopedia_tab_topics").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("saved_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("الموسوعة الحديثية الموضوعية").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("nav_tab_search").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("search_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_scope_matn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_scope_isnad").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_scope_narrator").assertIsDisplayed()
         composeTestRule.onNodeWithTag("search_input").performTextInput("إنما الأعمال بالنيات")
         composeTestRule.mainClock.advanceTimeBy(1500)
         composeTestRule.waitForIdle()
 
-        // Navigate to Home -> Settings via home_settings_btn and toggle Dark & Light modes
-        composeTestRule.onNodeWithTag("nav_tab_home").performClick()
+        composeTestRule.onNodeWithTag("nav_tab_saved").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_settings_btn").performClick()
+        composeTestRule.onNodeWithTag("saved_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("saved_tab_notes").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("nav_tab_more").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("more_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("more_screen")
+            .performScrollToNode(hasTestTag("more_settings_btn"))
+        composeTestRule.onNodeWithTag("more_settings_btn").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("theme_chip_dark").performClick()
@@ -121,4 +128,38 @@ class MishkatUiRobolectricTest {
         composeTestRule.onNodeWithTag("detail_isnad_text").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_missing_matn_notice").assertIsDisplayed()
     }
+
+    @Test
+    fun `wird screen renders overview settings stats and reader smoothly`() {
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_tab_more").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("more_wird_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wird_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wird_progress_card").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("wird_open_settings_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wird_settings_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wird_target_preset_15").performClick()
+        composeTestRule.onNodeWithTag("wird_save_settings_btn").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wird_screen").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("wird_overview_list")
+            .performScrollToNode(hasTestTag("wird_open_stats_btn"))
+        composeTestRule.onNodeWithTag("wird_open_stats_btn").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wird_stats_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wird_stats_list")
+            .performScrollToNode(hasTestTag("wird_bar_chart"))
+        composeTestRule.onNodeWithTag("wird_bar_chart").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wird_stats_list")
+            .performScrollToNode(hasTestTag("wird_monthly_calendar"))
+        composeTestRule.onNodeWithTag("wird_monthly_calendar").assertIsDisplayed()
+    }
 }
+

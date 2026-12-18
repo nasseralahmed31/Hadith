@@ -169,6 +169,8 @@ fun MishkatTheme(
     content: @Composable () -> Unit
 ) {
     val selectedReadingFont = readingFontFamilyForKey(readingFontKey)
+    val uiFont = if (readingFontKey == "almarai") AlmaraiFontFamily else CairoFontFamily
+    val appTypography = androidx.compose.runtime.remember(uiFont) { buildMishkatTypography(uiFont) }
     val baseScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val baseExtended = if (darkTheme) DarkExtendedColors else LightExtendedColors
     val colorScheme = if (comfortableReading) {
@@ -210,7 +212,7 @@ fun MishkatTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = MishkatTypography,
+        typography = appTypography,
         shapes = MishkatShapes
     ) {
         CompositionLocalProvider(

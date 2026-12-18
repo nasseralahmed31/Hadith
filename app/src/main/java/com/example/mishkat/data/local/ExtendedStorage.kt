@@ -271,7 +271,7 @@ class ExtendedStorage(context: Context) {
     fun clearRecentSearches() = updatePrefs { it.copy(recentSearches = emptyList()) }
 
     fun setReadingFontFamily(fontKey: String) = updatePrefs {
-        val safeKey = if (fontKey in setOf("cairo", "amiri", "naskh")) fontKey else "cairo"
+        val safeKey = if (fontKey in setOf("cairo", "almarai", "amiri", "naskh")) fontKey else "cairo"
         it.copy(readingFontFamily = safeKey)
     }
 

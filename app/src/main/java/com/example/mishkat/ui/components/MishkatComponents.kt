@@ -1,8 +1,12 @@
 package com.example.mishkat.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,10 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,15 +60,19 @@ fun MishkatCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null && !reduceMotion) 0.985f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        targetValue = if (isPressed && onClick != null && !reduceMotion) 0.978f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 520f),
         label = "CardPressScale"
     )
-    val effectiveBorder = if (isPressed && onClick != null) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-    } else {
-        borderColor
-    }
+    val effectiveBorder by animateColorAsState(
+        targetValue = if (isPressed && onClick != null) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+        } else {
+            borderColor
+        },
+        animationSpec = tween(durationMillis = 150),
+        label = "CardBorderColor"
+    )
 
     if (onClick != null) {
         OutlinedCard(
@@ -207,7 +217,7 @@ fun MishkatRoundedSearchBar(
     }
 }
 
-/** Style 1: Icon button inside a rounded square or circle with >= 48.dp touch target */
+/** Style 1: Icon button inside a rounded square or circle with >= 48.dp touch target and bouncy press feel */
 @Composable
 fun MishkatIconBoxButton(
     @DrawableRes iconRes: Int,
@@ -219,22 +229,43 @@ fun MishkatIconBoxButton(
     reduceMotion: Boolean = false,
     activeTint: Color = MaterialTheme.colorScheme.primary
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 550f),
+        targetValue = if (isPressed && !reduceMotion) 0.87f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
         label = "IconBtnScale"
     )
     val extColors = LocalMishkatColors.current
-    val shape = if (circular) CircleShape else RoundedCornerShape(12.dp)
-    val bgColor = when {
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-        isPressed -> extColors.surfaceContainer
-        else -> extColors.surfaceContainerLow
-    }
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else extColors.cardBorder
-    val iconTint = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = if (circular) CircleShape else RoundedCornerShape(13.dp)
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            else -> extColors.surfaceContainerLow
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "IconBtnBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else -> extColors.cardBorder.copy(alpha = 0.8f)
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "IconBtnBorder"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            selected -> activeTint
+            isPressed -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "IconBtnTint"
+    )
 
     Box(
         modifier = modifier
@@ -247,9 +278,12 @@ fun MishkatIconBoxButton(
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(),
+                indication = ripple(color = activeTint.copy(alpha = 0.22f)),
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -257,6 +291,7 @@ fun MishkatIconBoxButton(
             color = bgColor,
             shape = shape,
             border = BorderStroke(1.dp, borderColor),
+            shadowElevation = if (isPressed || selected) 0.dp else 1.dp,
             modifier = Modifier.size(40.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -271,7 +306,7 @@ fun MishkatIconBoxButton(
     }
 }
 
-/** Style 2: Filled primary action button */
+/** Style 2: Filled primary action button with tactile spring rebound and elevation drop */
 @Composable
 fun MishkatPrimaryButton(
     text: String,
@@ -285,31 +320,56 @@ fun MishkatPrimaryButton(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reduceMotion) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 550f),
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.945f else 1f,
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = 500f),
         label = "BtnPressScale"
     )
+    val shadowDp by animateDpAsState(
+        targetValue = when {
+            !enabled -> 0.dp
+            isPressed -> 0.dp
+            else -> 4.dp
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "BtnShadow"
+    )
+    val shape = if (pillShape) CircleShape else RoundedCornerShape(15.dp)
+
     Button(
-        onClick = onClick,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onClick()
+        },
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
-        shape = if (pillShape) CircleShape else RoundedCornerShape(14.dp),
+            }
+            .shadow(
+                elevation = shadowDp,
+                shape = shape,
+                ambientColor = containerColor.copy(alpha = 0.35f),
+                spotColor = containerColor.copy(alpha = 0.35f)
+            ),
+        shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 0.dp
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
     ) {
         if (iconRes != null) {
             Icon(
@@ -325,14 +385,14 @@ fun MishkatPrimaryButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-/** Style 3: Outlined secondary action button */
+/** Style 3: Outlined secondary action button with smooth surface & border press reaction */
 @Composable
 fun MishkatSecondaryButton(
     text: String,
@@ -346,20 +406,48 @@ fun MishkatSecondaryButton(
     pillShape: Boolean = false,
     reduceMotion: Boolean = false
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reduceMotion) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 550f),
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.945f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
         label = "SecBtnScale"
     )
     val extColors = LocalMishkatColors.current
-    val bgColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else extColors.surfaceContainerLow
-    val fgColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    val borderCol = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else extColors.cardBorder
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            else -> extColors.surfaceContainerLow
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "SecBtnBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.onSecondaryContainer
+            isPressed -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "SecBtnFg"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else -> extColors.cardBorder
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "SecBtnBorder"
+    )
 
     OutlinedButton(
-        onClick = onClick,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onClick()
+        },
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
@@ -375,7 +463,7 @@ fun MishkatSecondaryButton(
             contentColor = fgColor,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp)
     ) {
         if (iconRes != null) {
             Icon(
@@ -406,7 +494,7 @@ fun MishkatSecondaryButton(
     }
 }
 
-/** Style 4: Clean text button with unified Lucide icon */
+/** Style 4: Clean text button with soft press scale and unified Lucide icon */
 @Composable
 fun MishkatTextIconButton(
     text: String,
@@ -417,11 +505,28 @@ fun MishkatTextIconButton(
     enabled: Boolean = true,
     contentColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 540f),
+        label = "TextBtnScale"
+    )
     TextButton(
-        onClick = onClick,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onClick()
+        },
         enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        shape = CircleShape,
         colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -440,7 +545,7 @@ fun MishkatTextIconButton(
     }
 }
 
-/** Style 5: Capsule filter / category chip button */
+/** Style 5: Capsule filter / category chip button with bouncy press and animated selection elevation */
 @Composable
 fun MishkatCapsuleButton(
     label: String,
@@ -450,24 +555,62 @@ fun MishkatCapsuleButton(
     @DrawableRes iconRes: Int? = null,
     reduceMotion: Boolean = false
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 550f),
+        targetValue = if (isPressed && !reduceMotion) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
         label = "CapsuleScale"
     )
+    val elevation by animateDpAsState(
+        targetValue = when {
+            isPressed -> 0.dp
+            selected -> 2.dp
+            else -> 0.dp
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "CapsuleElev"
+    )
     val extColors = LocalMishkatColors.current
-    val bgColor = if (selected) MaterialTheme.colorScheme.primary else extColors.surfaceContainerLow
-    val fgColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else extColors.cardBorder
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            else -> extColors.surfaceContainerLow
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "CapsuleBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.onPrimary
+            isPressed -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "CapsuleFg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary
+            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            else -> extColors.cardBorder
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "CapsuleBorder"
+    )
 
     Surface(
-        onClick = onClick,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onClick()
+        },
         interactionSource = interactionSource,
         shape = CircleShape,
         color = bgColor,
         contentColor = fgColor,
+        shadowElevation = elevation,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -477,7 +620,7 @@ fun MishkatCapsuleButton(
             }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -492,7 +635,7 @@ fun MishkatCapsuleButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = fgColor,
                 maxLines = 1
             )

@@ -144,13 +144,7 @@ data class Hadith(
         }
 
     val cleanNarrator: String?
-        get() {
-            val raw = narrator?.trim().orEmpty()
-            val lower = raw.lowercase()
-            val junk = setOf("", "it is", "it was", "narrated", "the prophet", "none")
-            if (lower !in junk && raw.isNotBlank()) return raw
-            return null
-        }
+        get() = com.example.mishkat.data.search.NarratorNormalizer.cleanDisplayNarrator(narrator)
 
     val displayNumber: String?
         get() = hadithNumber?.toString()?.trim()?.takeIf { it.isNotBlank() && it != "null" }

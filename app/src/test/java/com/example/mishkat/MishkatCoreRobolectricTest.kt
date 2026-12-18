@@ -359,6 +359,9 @@ class MishkatCoreRobolectricTest {
         assertEquals(1, reloaded.getEffectiveStreak())
         assertEquals(1, stats.collectionReadUids["bukhari"]?.size)
         assertEquals(1, stats.collectionReadUids["muslim"]?.size)
+
+        reloaded.setReadingFontFamily("almarai")
+        assertEquals("almarai", ExtendedStorage(context).prefsFlow.value.readingFontFamily)
     }
 
     @Test
@@ -381,5 +384,29 @@ class MishkatCoreRobolectricTest {
         val topNarratorHadiths = engine.getHadithsByNarrator(topNarrator.normalizedName, limit = 10)
         assertTrue("Expected hadiths for top narrator ${topNarrator.name}", topNarratorHadiths.isNotEmpty())
     }
-}
 
+    @Test
+    fun `search scopes and sort modes work accurately`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = SearchEngine(context)
+
+        val matnRes = engine.search("الاعمال بالنيات", searchScope = "matn")
+        assertTrue("Expected matn scope matches", matnRes.totalMatches > 0)
+
+        val narratorRes = engine.search("أبو هريرة", collectionFilter = "bukhari", searchScope = "narrator", limit = 20)
+        assertTrue("Expected narrator scope matches in Bukhari", narratorRes.totalMatches > 0)
+
+        val sortedByNum = engine.search(
+            "الصلاة",
+            collectionFilter = "bukhari",
+            searchScope = "matn",
+            sortMode = "number",
+            limit = 20
+        )
+        assertTrue("Expected sorted matches", sortedByNum.results.size >= 2)
+        val nums = sortedByNum.results.mapNotNull { it.hadith.displayNumber?.filter(Char::isDigit)?.toIntOrNull() }
+        if (nums.size >= 2) {
+            assertEquals("Results should be sorted ascending by hadith number", nums.sorted(), nums)
+        }
+    }
+}

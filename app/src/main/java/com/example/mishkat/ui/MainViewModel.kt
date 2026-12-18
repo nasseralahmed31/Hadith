@@ -12,6 +12,7 @@ import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
+import com.example.mishkat.util.WirdReminderScheduler
 import com.example.mishkat.widget.DailyHadithWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +30,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HadithRepository(application)
     val searchEngine = SearchEngine(application)
     val extendedStorage = ExtendedStorage(application)
+    val wirdStorage = WirdStorage(application)
 
     // Flows
     val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
@@ -39,6 +41,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = extendedStorage.scheduleFlow
     val readingPlanFlow: StateFlow<ReadingPlanStats> = extendedStorage.readingPlanFlow
     val prefsFlow: StateFlow<AppPreferences> = extendedStorage.prefsFlow
+    val wirdConfigFlow: StateFlow<WirdConfig> = wirdStorage.configFlow
+    val wirdSessionFlow: StateFlow<WirdDailySession> = wirdStorage.sessionFlow
+    val wirdHistoryFlow: StateFlow<List<WirdReadEntry>> = wirdStorage.historyFlow
 
     // Manifest & Library
     var manifest by mutableStateOf<ManifestResponse?>(null)
@@ -125,9 +130,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var searchFilterGrade by mutableStateOf<String?>(null)
     var searchFilterTopicId by mutableStateOf<String?>(null)
     var searchFilterNarrator by mutableStateOf("")
+    var searchScope by mutableStateOf("all") // all, matn, isnad, narrator
+    var searchSort by mutableStateOf("relevance") // relevance, number, collection
+    var searchOpenAdvancedRequested by mutableStateOf(false)
     private var searchJob: Job? = null
 
-    // Encyclopedia State
+    // Encyclopedia State (0 = المصنفات, 1 = الموضوعات)
+    var encyclopediaHubTab by mutableStateOf(0)
     var encyclopediaCategories by mutableStateOf<List<EncyclopediaCategory>>(emptyList())
         private set
     var topicsList by mutableStateOf<List<TopicItem>>(emptyList())
@@ -172,6 +181,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var isQuickJumping by mutableStateOf(false)
         private set
 
+    // Wirdi Hadithi (Daily Reading Plan) State
+    var wirdSubScreen by mutableStateOf("overview") // overview, reader, stats, settings
+    var wirdHadiths by mutableStateOf<List<Pair<Hadith, String>>>(emptyList())
+        private set
+    var isLoadingWird by mutableStateOf(false)
+        private set
+    var wirdAvailableBooks by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+    var isLoadingWirdBooks by mutableStateOf(false)
+        private set
+    var wirdCompletionDialogVisible by mutableStateOf(false)
+    var wirdStatsSummary by mutableStateOf(wirdStorage.computeStats())
+        private set
+
     // Snackbar feedback
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
@@ -190,6 +213,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         scheduleFlow.value.filter { it.enabled }.forEach { rec ->
             NotificationScheduler.scheduleReminder(getApplication(), rec)
+        }
+        if (wirdConfigFlow.value.reminderEnabled) {
+            WirdReminderScheduler.schedule(
+                getApplication(),
+                wirdConfigFlow.value.reminderHour,
+                wirdConfigFlow.value.reminderMinute
+            )
         }
     }
 
@@ -282,10 +312,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setReduceMotion(enabled: Boolean) = extendedStorage.setReduceMotion(enabled)
 
     fun navigateToTab(tab: String) {
-        if (currentTab != tab) {
-            previousTab = currentTab
-            currentTab = tab
+        val resolved = if (tab == "collections") {
+            encyclopediaHubTab = 0
+            "encyclopedia"
+        } else {
+            tab
         }
+        if (currentTab != resolved) {
+            previousTab = currentTab
+            currentTab = resolved
+        }
+    }
+
+    fun openEncyclopediaHub(hubTab: Int) {
+        encyclopediaHubTab = hubTab
+        if (hubTab == 0) {
+            selectedCategory = null
+            selectedTopic = null
+        }
+        if (currentTab != "encyclopedia") {
+            previousTab = currentTab
+            currentTab = "encyclopedia"
+        }
+    }
+
+    fun openSearchWithScope(scope: String, openAdvanced: Boolean = false) {
+        searchScope = scope
+        searchOpenAdvancedRequested = openAdvanced
+        navigateToTab("search")
+        if (searchQuery.isNotBlank()) refreshSearchFilters()
     }
 
     fun openSettingsScreen() {
@@ -654,7 +709,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     topicFilter = searchFilterTopicId,
                     narratorFilter = searchFilterNarrator,
                     withinQuery = withinResultsQuery,
-                    limit = searchLimit
+                    limit = searchLimit,
+                    searchScope = searchScope,
+                    sortMode = searchSort
                 )
                 searchResults = resp.results
                 totalSearchMatches = resp.totalMatches
@@ -681,6 +738,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchFilterTopicId = null
         searchFilterNarrator = ""
         withinResultsQuery = ""
+        searchScope = "all"
+        searchSort = "relevance"
         refreshSearchFilters()
     }
 
@@ -827,5 +886,209 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeExplanation() {
         explanationModalVisible = false
+    }
+
+    // ==================== Wirdi Hadithi Actions ====================
+
+    fun openWirdScreen(subScreen: String = "overview") {
+        wirdSubScreen = subScreen
+        wirdStatsSummary = wirdStorage.computeStats()
+        if (currentTab != "wird") {
+            previousTab = currentTab
+            currentTab = "wird"
+        }
+        if (subScreen == "reader") {
+            viewModelScope.launch { ensureTodayWirdLoaded() }
+        } else if (wirdHadiths.isEmpty()) {
+            viewModelScope.launch { ensureTodayWirdLoaded() }
+        }
+    }
+
+    fun openWirdReader() {
+        wirdSubScreen = "reader"
+        viewModelScope.launch {
+            ensureTodayWirdLoaded()
+            val todayKey = wirdStorage.todayDateKey()
+            val session = wirdSessionFlow.value
+            if (session.dateKey == todayKey && session.hadithUids.isNotEmpty()) {
+                val curIdx = session.currentIndex.coerceIn(0, session.hadithUids.lastIndex)
+                val curUid = session.hadithUids[curIdx]
+                if (curUid in session.completedUids) {
+                    val firstUnread = session.hadithUids.indexOfFirst { it !in session.completedUids }
+                    if (firstUnread >= 0) {
+                        wirdStorage.saveCurrentIndex(firstUnread, todayKey)
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshWirdStats() {
+        wirdStatsSummary = wirdStorage.computeStats()
+    }
+
+    private suspend fun ensureTodayWirdLoaded(forceRefreshSource: Boolean = false) {
+        isLoadingWird = true
+        try {
+            val todayKey = wirdStorage.todayDateKey()
+            val cfg = wirdConfigFlow.value
+            val cur = wirdSessionFlow.value
+            val target = cfg.dailyTarget.coerceIn(1, 200)
+            val sig = cfg.sourceSignature
+            val seed = todayKey.hashCode()
+
+            val needsFullRebuild = forceRefreshSource ||
+                cur.dateKey != todayKey ||
+                cur.sourceSignature != sig ||
+                cur.hadithUids.isEmpty()
+
+            if (needsFullRebuild) {
+                val exclude = wirdStorage.getReadUidsExcludingToday(todayKey) +
+                    if (cur.dateKey == todayKey) cur.completedUids.toSet() else emptySet()
+                val queue = searchEngine.pickWirdHadithUids(
+                    count = target,
+                    sourceMode = cfg.sourceMode,
+                    collectionId = cfg.sourceCollectionId,
+                    bookKey = cfg.sourceBookKey,
+                    excludeUids = exclude,
+                    seed = seed
+                )
+                wirdStorage.saveSessionQueue(
+                    dateKey = todayKey,
+                    targetCount = target,
+                    sourceSignature = sig,
+                    queueUids = queue,
+                    preserveExistingProgress = true
+                )
+            } else if (cur.hadithUids.size < target) {
+                val needed = target - cur.hadithUids.size
+                val exclude = wirdStorage.getReadUidsExcludingToday(todayKey) + cur.hadithUids.toSet()
+                val extra = searchEngine.pickWirdHadithUids(
+                    count = needed,
+                    sourceMode = cfg.sourceMode,
+                    collectionId = cfg.sourceCollectionId,
+                    bookKey = cfg.sourceBookKey,
+                    excludeUids = exclude,
+                    seed = seed + cur.hadithUids.size
+                )
+                wirdStorage.appendQueueUids(extra, todayKey)
+            }
+
+            val updatedUids = wirdSessionFlow.value.hadithUids
+            wirdHadiths = searchEngine.getHadithsByUids(updatedUids)
+            wirdStatsSummary = wirdStorage.computeStats(todayKey)
+        } finally {
+            isLoadingWird = false
+        }
+    }
+
+    fun wirdGoToIndex(index: Int) {
+        if (wirdHadiths.isEmpty()) return
+        wirdStorage.saveCurrentIndex(index.coerceIn(0, wirdHadiths.lastIndex))
+    }
+
+    fun wirdNextHadith() {
+        val cur = wirdSessionFlow.value.currentIndex
+        if (cur < wirdHadiths.lastIndex) {
+            wirdStorage.saveCurrentIndex(cur + 1)
+        }
+    }
+
+    fun wirdPrevHadith() {
+        val cur = wirdSessionFlow.value.currentIndex
+        if (cur > 0) {
+            wirdStorage.saveCurrentIndex(cur - 1)
+        }
+    }
+
+    fun markCurrentWirdHadithRead() {
+        if (wirdHadiths.isEmpty()) return
+        val session = wirdSessionFlow.value
+        val idx = session.currentIndex.coerceIn(0, wirdHadiths.lastIndex)
+        val (hadith, colName) = wirdHadiths[idx]
+        val todayKey = wirdStorage.todayDateKey()
+
+        val result = wirdStorage.markHadithCompleted(
+            hadithUid = hadith.uniqueId,
+            collectionId = hadith.collectionId.orEmpty(),
+            collectionName = colName,
+            dateKey = todayKey
+        )
+
+        if (result.added) {
+            extendedStorage.recordHadithRead(hadith.uniqueId, hadith.collectionId)
+            repository.recordHistory(hadith, colName)
+            wirdStatsSummary = wirdStorage.computeStats(todayKey)
+        }
+
+        if (result.justReachedGoal) {
+            wirdCompletionDialogVisible = true
+            showMessage("أتممت وردك اليومي بفضل الله (${result.completedCount}/${result.targetCount})")
+        } else {
+            val updated = wirdSessionFlow.value
+            val nextUnreadAfter = ((idx + 1)..updated.hadithUids.lastIndex)
+                .firstOrNull { updated.hadithUids[it] !in updated.completedUids }
+                ?: updated.hadithUids.indexOfFirst { it !in updated.completedUids }
+            if (nextUnreadAfter >= 0) {
+                wirdStorage.saveCurrentIndex(nextUnreadAfter, todayKey)
+            } else if (idx < updated.hadithUids.lastIndex) {
+                wirdStorage.saveCurrentIndex(idx + 1, todayKey)
+            }
+            if (result.added) {
+                showMessage("تم احتساب الحديث (${result.completedCount}/${result.targetCount})")
+            }
+        }
+    }
+
+    fun loadBooksForWirdCollection(collectionId: String?) {
+        if (collectionId.isNullOrBlank()) {
+            wirdAvailableBooks = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            isLoadingWirdBooks = true
+            try {
+                wirdAvailableBooks = searchEngine.getBooksForCollection(collectionId)
+            } finally {
+                isLoadingWirdBooks = false
+            }
+        }
+    }
+
+    fun saveWirdConfig(newConfig: WirdConfig) {
+        val prev = wirdConfigFlow.value
+        val safeTarget = newConfig.dailyTarget.coerceIn(1, 200)
+        val safeCfg = newConfig.copy(
+            dailyTarget = safeTarget,
+            reminderHour = newConfig.reminderHour.coerceIn(0, 23),
+            reminderMinute = newConfig.reminderMinute.coerceIn(0, 59)
+        )
+        wirdStorage.updateConfig(safeCfg)
+        extendedStorage.setDailyGoalTarget(safeTarget.coerceAtMost(50))
+
+        if (safeCfg.reminderEnabled) {
+            WirdReminderScheduler.schedule(
+                getApplication(),
+                safeCfg.reminderHour,
+                safeCfg.reminderMinute
+            )
+        } else {
+            WirdReminderScheduler.cancel(getApplication())
+        }
+
+        val sourceChanged = prev.sourceSignature != safeCfg.sourceSignature
+        viewModelScope.launch {
+            ensureTodayWirdLoaded(forceRefreshSource = sourceChanged)
+        }
+        showMessage("تم حفظ إعدادات الورد اليومي")
+    }
+
+    fun testWirdReminderNotification(): Boolean {
+        val sent = NotificationHelper.showWirdReminderNotification(getApplication())
+        showMessage(
+            if (sent) "تم إرسال تجربة تذكير الورد"
+            else "يرجى السماح بصلاحية الإشعارات أولاً"
+        )
+        return sent
     }
 }

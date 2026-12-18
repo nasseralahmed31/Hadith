@@ -35,12 +35,21 @@ fun SearchScreen(viewModel: MainViewModel) {
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showQuickJump by remember { mutableStateOf(false) }
 
+    LaunchedEffect(viewModel.searchOpenAdvancedRequested) {
+        if (viewModel.searchOpenAdvancedRequested) {
+            showAdvancedFilters = true
+            viewModel.searchOpenAdvancedRequested = false
+        }
+    }
+
     val activeFiltersCount = listOfNotNull(
         viewModel.searchFilterCollection,
         viewModel.searchFilterGrade,
         viewModel.searchFilterTopicId,
         viewModel.searchFilterNarrator.takeIf { it.isNotBlank() },
-        if (viewModel.searchFilterQudsi) "qudsi" else null
+        if (viewModel.searchFilterQudsi) "qudsi" else null,
+        if (viewModel.searchScope != "all") viewModel.searchScope else null,
+        if (viewModel.searchSort != "relevance") viewModel.searchSort else null
     ).size
 
     Column(
@@ -90,7 +99,36 @@ fun SearchScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 3. Horizontal Filter Chips Row
+        // 2.5 Search Scope Selector Row (الكل / المتن / السند / الراوي)
+        val scopeItems = remember {
+            listOf(
+                "all" to "الكل",
+                "matn" to "المتن",
+                "isnad" to "السند",
+                "narrator" to "الراوي"
+            )
+        }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            scopeItems.forEachIndexed { idx, (key, label) ->
+                SegmentedButton(
+                    selected = viewModel.searchScope == key,
+                    onClick = {
+                        viewModel.searchScope = key
+                        viewModel.refreshSearchFilters()
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = scopeItems.size),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("search_scope_$key")
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 3. Secondary Filter & Tool Chips Row
         val selectedColName = viewModel.manifest?.collections
             ?.find { it.id == viewModel.searchFilterCollection }?.displayName ?: "الكل"
 
@@ -211,7 +249,34 @@ fun SearchScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    // Sort order row
+                    Text("ترتيب النتائج:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "relevance" to "الأكثر صلة",
+                            "number" to "رقم الحديث",
+                            "collection" to "المصنف"
+                        ).forEach { (key, label) ->
+                            MishkatCapsuleButton(
+                                label = label,
+                                selected = viewModel.searchSort == key,
+                                reduceMotion = prefs.reduceMotion,
+                                modifier = Modifier.testTag("search_sort_$key"),
+                                onClick = {
+                                    viewModel.searchSort = key
+                                    viewModel.refreshSearchFilters()
+                                }
+                            )
+                        }
+                    }
+
                     // Grade row
+                    Text("الدرجة:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

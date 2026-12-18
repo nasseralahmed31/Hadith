@@ -25,7 +25,7 @@ import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @Composable
-fun CollectionsScreen(viewModel: MainViewModel) {
+fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
     val manifest = viewModel.manifest
     val prefs = viewModel.prefsFlow.collectAsState().value
     val planStats = viewModel.readingPlanFlow.collectAsState().value
@@ -34,37 +34,38 @@ fun CollectionsScreen(viewModel: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .then(if (embedded) Modifier else Modifier.padding(horizontal = 16.dp))
             .testTag("collections_screen")
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "المصنفات الحديثية",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "الكتب المعتمدة متاحة كاملة دون إنترنت (${manifest?.collections?.size ?: 18} مصنفاً)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (!embedded) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "المصنفات الحديثية",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "الكتب المعتمدة متاحة كاملة دون إنترنت (${manifest?.collections?.size ?: 18} مصنفاً)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_lucide_library),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
                 )
             }
-            Icon(
-                painter = painterResource(id = R.drawable.ic_lucide_library),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp)
-            )
+            Spacer(modifier = Modifier.height(14.dp))
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
 
         when {
             viewModel.isLoadingManifest -> {
@@ -88,122 +89,94 @@ fun CollectionsScreen(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    // Qudsi Hadiths Featured Shortcut Card
+                    // Compact Encyclopedia Special Sections Row (Qudsi + Narrators)
                     item {
-                        MishkatCard(
-                            onClick = { viewModel.openQudsiScreen() },
-                            reduceMotion = prefs.reduceMotion,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            borderColor = extColors.cardBorder,
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.testTag("open_qudsi_shortcut")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
+                            MishkatCard(
+                                onClick = { viewModel.openQudsiScreen() },
+                                reduceMotion = prefs.reduceMotion,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                borderColor = extColors.cardBorder,
+                                cornerRadius = 16.dp,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .weight(1f)
+                                    .testTag("open_qudsi_shortcut")
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_lucide_sparkles),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                    }
-                                    Column {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_lucide_sparkles),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "القدسية",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
                                         Text(
                                             text = "الأحاديث القدسية",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "تصفح جميع الأحاديث القدسية من المكتبة الكاملة",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
-                                    contentDescription = "فتح",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
-                        }
-                    }
 
-                    // Narrators Index Featured Shortcut Card
-                    item {
-                        MishkatCard(
-                            onClick = { viewModel.openNarratorsScreen() },
-                            reduceMotion = prefs.reduceMotion,
-                            containerColor = extColors.surfaceContainerLow,
-                            borderColor = extColors.cardBorder,
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.testTag("open_narrators_shortcut")
-                        ) {
-                            Row(
+                            MishkatCard(
+                                onClick = { viewModel.openNarratorsScreen() },
+                                reduceMotion = prefs.reduceMotion,
+                                containerColor = extColors.surfaceContainerLow,
+                                borderColor = extColors.cardBorder,
+                                cornerRadius = 16.dp,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .weight(1f)
+                                    .testTag("open_narrators_shortcut")
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_lucide_library),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                    }
-                                    Column {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_lucide_library),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "فهرس الرواة والصحابة",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            text = "الرواة",
+                                            style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                         Text(
-                                            text = "تصفّح الأحاديث مرتّبة بحسب الصحابي أو الراوي",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "فهرس الصحابة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
-                                    contentDescription = "فتح",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
                         }
                     }

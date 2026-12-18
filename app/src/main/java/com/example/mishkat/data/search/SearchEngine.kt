@@ -161,7 +161,9 @@ class SearchEngine(private val context: Context) {
         topicFilter: String? = null,
         narratorFilter: String? = null,
         withinQuery: String? = null,
-        limit: Int = 60
+        limit: Int = 60,
+        searchScope: String = "all",
+        sortMode: String = "relevance"
     ): SearchResponse = withContext(Dispatchers.Default) {
         val startMs = System.currentTimeMillis()
         val allItems = ensureCatalogLoaded()
@@ -176,7 +178,11 @@ class SearchEngine(private val context: Context) {
 
         val coreWords = ArabicNormalizer.extractContentTokens(queryNorm)
         val coreStems = coreWords.map { ArabicNormalizer.stemArabicToken(it) }.distinct()
-        val semanticConcepts = ArabicNormalizer.expandSemanticConcepts(coreWords)
+        val semanticConcepts = if (searchScope == "all" || searchScope == "matn") {
+            ArabicNormalizer.expandSemanticConcepts(coreWords)
+        } else {
+            emptyList()
+        }
 
         val trimmedRaw = rawQuery.trim()
         val isNumericQuery = trimmedRaw.all { it.isDigit() }
@@ -195,7 +201,14 @@ class SearchEngine(private val context: Context) {
 
             val normContent = item.norm
             if (narratorFilterNorm.isNotBlank()) {
-                if (!normContent.contains(narratorFilterNorm)) continue
+                val canonicalNar = resolveCanonicalArabicNarrator(item)?.let { ArabicNormalizer.normalize(it) }.orEmpty()
+                val canonicalFilterNorm = NarratorNormalizer.canonicalizeArabicNarrator(narratorFilter.orEmpty())
+                    ?.let { ArabicNormalizer.normalize(it) }
+                    ?: narratorFilterNorm
+                if (!normContent.contains(narratorFilterNorm) &&
+                    !canonicalNar.contains(narratorFilterNorm) &&
+                    !canonicalNar.contains(canonicalFilterNorm)
+                ) continue
             }
 
             if (withinTokens.isNotEmpty() && !withinTokens.all { containsWholeOrStem(normContent, it) }) {
@@ -203,71 +216,117 @@ class SearchEngine(private val context: Context) {
             }
 
             val numericHit = isNumericQuery && item.num.trim() == trimmedRaw
-            if (!numericHit && !normContent.contains(queryNorm)) {
-                var anyToken = false
-                for (tok in prefilterTokens) {
-                    if (normContent.contains(tok)) {
-                        anyToken = true
-                        break
-                    }
-                }
-                if (!anyToken) continue
-            }
-
-            val normTxtOnly = ArabicNormalizer.normalize(item.txt)
-            val normMeta = ArabicNormalizer.normalize("${item.nar} ${item.bname} ${item.cname} ${item.ref} ${item.num}")
-
             var score = 0
             var matchLabel = ""
             val matchedForHighlight = mutableListOf<String>()
 
-            // Tier 1: Exact hadith number or direct phrase match in text or metadata
-            if (numericHit) {
-                score = 1200
-                matchLabel = "تطابق رقم الحديث"
-                matchedForHighlight.add(trimmedRaw)
-            } else if (normTxtOnly.contains(queryNorm)) {
-                score = 1050
-                matchLabel = "تطابق نصي مباشر"
-                matchedForHighlight.addAll(coreWords)
-            } else if (normMeta.contains(queryNorm)) {
-                score = 980
-                matchLabel = "تطابق في المصدر أو الراوي"
-                matchedForHighlight.addAll(coreWords)
-            } else if (coreWords.size >= 2 && coreWords.all { containsWord(normContent, it) }) {
-                // Tier 2: All core words present anywhere (scattered words)
-                val exactWordsInText = coreWords.count { containsWord(normTxtOnly, it) }
-                score = 800 + exactWordsInText * 25
-                matchLabel = "تطابق الكلمات"
-                matchedForHighlight.addAll(coreWords)
-            } else {
-                // Tier 3: Stemmed / morphological & subset match
-                val directWordHits = coreWords.filter { containsWord(normContent, it) }
-                val stemHits = if (directWordHits.size < coreWords.size) {
-                    coreStems.filter { stem -> containsStemToken(normContent, stem) }
-                } else {
-                    emptyList()
+            if (searchScope == "narrator") {
+                val canonicalNar = resolveCanonicalArabicNarrator(item)?.let { ArabicNormalizer.normalize(it) }.orEmpty()
+                val canonicalQueryNorm = NarratorNormalizer.cleanDisplayNarrator(trimmedRaw)
+                    ?.let { ArabicNormalizer.normalize(it) }
+                    ?: queryNorm
+                val rawNarNorm = ArabicNormalizer.normalize(item.nar)
+                val isnadNorm = ArabicNormalizer.normalize(item.isnad)
+                when {
+                    canonicalNar.contains(canonicalQueryNorm) || canonicalNar.contains(queryNorm) || rawNarNorm.contains(queryNorm) -> {
+                        score = 1100
+                        matchLabel = "تطابق في الراوي"
+                        matchedForHighlight.addAll(coreWords)
+                    }
+                    isnadNorm.contains(queryNorm) -> {
+                        score = 920
+                        matchLabel = "تطابق في إسناد الراوي"
+                        matchedForHighlight.addAll(coreWords)
+                    }
+                    coreWords.size >= 2 && coreWords.all { canonicalNar.contains(it) || isnadNorm.contains(it) } -> {
+                        score = 780
+                        matchLabel = "تطابق جزئي للراوي"
+                        matchedForHighlight.addAll(coreWords)
+                    }
                 }
-                val requiredThreshold = if (coreWords.size <= 2) coreWords.size else (coreWords.size + 1) / 2
-                val effectiveHits = maxOf(directWordHits.size, stemHits.size)
+            } else if (searchScope == "isnad") {
+                val isnadNorm = ArabicNormalizer.normalize(item.isnad.ifBlank { item.txt.take(180) })
+                when {
+                    isnadNorm.contains(queryNorm) -> {
+                        score = 1080
+                        matchLabel = "تطابق في السند"
+                        matchedForHighlight.addAll(coreWords)
+                    }
+                    coreWords.isNotEmpty() && coreWords.all { containsWholeOrStem(isnadNorm, it) } -> {
+                        score = 820
+                        matchLabel = "تطابق كلمات السند"
+                        matchedForHighlight.addAll(coreWords)
+                    }
+                }
+            } else {
+                // "all" or "matn"
+                if (!numericHit && !normContent.contains(queryNorm)) {
+                    var anyToken = false
+                    for (tok in prefilterTokens) {
+                        if (normContent.contains(tok)) {
+                            anyToken = true
+                            break
+                        }
+                    }
+                    if (!anyToken) continue
+                }
 
-                if (effectiveHits >= requiredThreshold && effectiveHits > 0) {
-                    score = 520 + directWordHits.size * 55 + stemHits.size * 25
-                    matchLabel = if (directWordHits.size == coreWords.size) "تطابق نصي" else "تطابق جزئي وصرفي"
-                    matchedForHighlight.addAll(directWordHits)
-                } else if (semanticConcepts.isNotEmpty()) {
-                    // Tier 4: Offline Semantic / Synonym & Concept expansion
-                    val conceptHits = semanticConcepts.filter { containsWord(normTxtOnly, it) }
-                    if (conceptHits.isNotEmpty()) {
-                        score = 260 + minOf(conceptHits.size, 4) * 35
-                        matchLabel = "تطابق معنوي ودلالي"
-                        matchedForHighlight.addAll(conceptHits.take(4))
+                val normTxtOnly = if (searchScope == "matn") {
+                    ArabicNormalizer.normalize(item.matn.ifBlank { item.txt })
+                } else {
+                    ArabicNormalizer.normalize(item.txt)
+                }
+                val normMeta = if (searchScope == "matn") {
+                    ""
+                } else {
+                    ArabicNormalizer.normalize("${item.nar} ${item.bname} ${item.cname} ${item.ref} ${item.num}")
+                }
+
+                // Tier 1: Exact hadith number or direct phrase match in text or metadata
+                if (numericHit) {
+                    score = 1200
+                    matchLabel = "تطابق رقم الحديث"
+                    matchedForHighlight.add(trimmedRaw)
+                } else if (normTxtOnly.contains(queryNorm)) {
+                    score = 1050
+                    matchLabel = if (searchScope == "matn") "تطابق في المتن" else "تطابق نصي مباشر"
+                    matchedForHighlight.addAll(coreWords)
+                } else if (normMeta.isNotEmpty() && normMeta.contains(queryNorm)) {
+                    score = 980
+                    matchLabel = "تطابق في المصدر أو الراوي"
+                    matchedForHighlight.addAll(coreWords)
+                } else if (coreWords.size >= 2 && coreWords.all { containsWord(normTxtOnly, it) || (searchScope == "all" && containsWord(normContent, it)) }) {
+                    val exactWordsInText = coreWords.count { containsWord(normTxtOnly, it) }
+                    score = 800 + exactWordsInText * 25
+                    matchLabel = "تطابق الكلمات"
+                    matchedForHighlight.addAll(coreWords)
+                } else {
+                    val targetForWords = if (searchScope == "matn") normTxtOnly else normContent
+                    val directWordHits = coreWords.filter { containsWord(targetForWords, it) }
+                    val stemHits = if (directWordHits.size < coreWords.size) {
+                        coreStems.filter { stem -> containsStemToken(targetForWords, stem) }
+                    } else {
+                        emptyList()
+                    }
+                    val requiredThreshold = if (coreWords.size <= 2) coreWords.size else (coreWords.size + 1) / 2
+                    val effectiveHits = maxOf(directWordHits.size, stemHits.size)
+
+                    if (effectiveHits >= requiredThreshold && effectiveHits > 0) {
+                        score = 520 + directWordHits.size * 55 + stemHits.size * 25
+                        matchLabel = if (directWordHits.size == coreWords.size) "تطابق نصي" else "تطابق جزئي وصرفي"
+                        matchedForHighlight.addAll(directWordHits)
+                    } else if (semanticConcepts.isNotEmpty()) {
+                        val conceptHits = semanticConcepts.filter { containsWord(normTxtOnly, it) }
+                        if (conceptHits.isNotEmpty()) {
+                            score = 260 + minOf(conceptHits.size, 4) * 35
+                            matchLabel = "تطابق معنوي ودلالي"
+                            matchedForHighlight.addAll(conceptHits.take(4))
+                        }
                     }
                 }
             }
 
             if (score > 0) {
-                // Boost concise / primary collections lightly on tie
                 if (item.cid == "bukhari" || item.cid == "muslim") score += 12
                 scoredResults.add(
                     SearchResult(
@@ -283,9 +342,17 @@ class SearchEngine(private val context: Context) {
             }
         }
 
-        val deduplicated = scoredResults
-            .sortedByDescending { it.relevanceScore }
-            .distinctBy { it.hadith.uniqueId }
+        val sorted = when (sortMode) {
+            "number" -> scoredResults.sortedBy {
+                it.hadith.displayNumber?.filter { c -> c.isDigit() }?.toIntOrNull() ?: Int.MAX_VALUE
+            }
+            "collection" -> scoredResults.sortedWith(
+                compareBy<SearchResult> { it.collectionName }.thenByDescending { it.relevanceScore }
+            )
+            else -> scoredResults.sortedByDescending { it.relevanceScore }
+        }
+
+        val deduplicated = sorted.distinctBy { it.hadith.uniqueId }
 
         val totalMatches = deduplicated.size
         val limited = deduplicated.take(limit)
@@ -536,138 +603,8 @@ class SearchEngine(private val context: Context) {
         hits
     }
 
-    private fun cleanNarratorDisplayName(raw: String): String {
-        var cleaned = ArabicNormalizer.stripTashkeelForDisplay(raw)
-            .replace(Regex("\\s*(رضي الله عنه|رضي الله عنها|رضي الله عنهما|رضي الله عنهم|رحمه الله|قال|قالت|أن النبي|عن النبي|سمعت|سألت|رأيت).*$"), "")
-            .replace(Regex("^(حدثنا|أخبرنا|وحدثنا|عن)\\s+"), "")
-            .replace(Regex("\\s+"), " ")
-            .trim(' ', ':', '،', '.', 'ـ', '-', '"', '«', '»')
-        if (cleaned.length > 42) {
-            cleaned = cleaned.take(42).substringBeforeLast(' ').trim()
-        }
-        return cleaned
-    }
-
-    private fun isValidNarratorName(cleaned: String): Boolean {
-        if (cleaned.length < 4) return false
-        val norm = ArabicNormalizer.normalize(cleaned)
-        val blocked = setOf(
-            "النبي", "رسول الله", "الله", "ابيه", "امه", "اخيه", "زوجته",
-            "رجل", "امراه", "القوم", "الناس", "انه", "انها", "غير معروف"
-        )
-        if (norm in blocked || norm.startsWith("ان رسول") || norm.startsWith("قال رسول")) return false
-        val words = norm.split(' ').filter { it.isNotBlank() }
-        if (words.size > 5) return false
-        return cleaned.any { it in '\u0621'..'\u064A' }
-    }
-
-    private val companionRules: List<Pair<Regex, String>> by lazy {
-        listOf(
-            Regex("""abu\s*hur[aei]+r+a[hy]?""") to "أبو هريرة",
-            Regex("""(a'?i?sha[h]?|'?aishah|\bisha\b)""") to "عائشة بنت أبي بكر",
-            Regex("""\banas\b""") to "أنس بن مالك",
-            Regex("""ibn\s*[`']?abbas|abdullah\s+(bin|ibn)\s+[`']?abbas""") to "عبد الله بن عباس",
-            Regex("""ibn\s*[`']?umar|abdullah\s+(bin|ibn)\s+[`']?umar""") to "عبد الله بن عمر",
-            Regex("""ibn\s*[`']?mas[`']?ud|abdullah\s+(bin|ibn)\s+mas[`']?ud""") to "عبد الله بن مسعود",
-            Regex("""abdullah\s+(bin|ibn)\s+[`']?amr""") to "عبد الله بن عمرو بن العاص",
-            Regex("""\bjabir\b""") to "جابر بن عبد الله",
-            Regex("""abu\s*sa[`']?(id|eed)""") to "أبو سعيد الخدري",
-            Regex("""abu\s*musa""") to "أبو موسى الأشعري",
-            Regex("""\bali\s+(bin|ibn)\s+ab[iu]\s*talib|\bali\b""") to "علي بن أبي طالب",
-            Regex("""\bumar\b""") to "عمر بن الخطاب",
-            Regex("""abu\s*dharr""") to "أبو ذر الغفاري",
-            Regex("""umm\s*salamah|umm\s*salama""") to "أم سلمة",
-            Regex("""al-?bara\b""") to "البراء بن عازب",
-            Regex("""sahl\s+(bin|ibn)\s+sa[`']?d""") to "سهل بن سعد",
-            Regex("""hudha?y?fa[h]?""") to "حذيفة بن اليمان",
-            Regex("""abu\s*qatada[h]?""") to "أبو قتادة",
-            Regex("""abu\s*bakr""") to "أبو بكر الصديق",
-            Regex("""\buthman\b""") to "عثمان بن عفان",
-            Regex("""\bmu[`']?adh\b""") to "معاذ بن جبل",
-            Regex("""\bnafi[`']?\b""") to "نافع مولى ابن عمر",
-            Regex("""\bmalik\b""") to "الإمام مالك",
-            Regex("""zayd\s+(bin|ibn)\s+khalid""") to "زيد بن خالد الجهني",
-            Regex("""zayd\s+(bin|ibn)\s+thabit""") to "زيد بن ثابت",
-            Regex("""zayd\s+(bin|ibn)\s+arqam""") to "زيد بن أرقم",
-            Regex("""salman""") to "سلمان الفارسي",
-            Regex("""\bbilal\b""") to "بلال بن رباح",
-            Regex("""abu\s*mas[`']?ud""") to "أبو مسعود الأنصاري",
-            Regex("""abu\s*ayyub""") to "أبو أيوب الأنصاري",
-            Regex("""abu\s*darda""") to "أبو الدرداء",
-            Regex("""abu\s*talha""") to "أبو طلحة الأنصاري",
-            Regex("""abu\s*umamah|abu\s*umama""") to "أبو أمامة الباهلي",
-            Regex("""abu\s*shuraih|abu\s*shurayh""") to "أبو شريح الخزاعي",
-            Regex("""abu\s*barza""") to "أبو برزة الأسلمي",
-            Regex("""abu\s*sa[`']?labah|abu\s*tha[`']?labah""") to "أبو ثعلبة الخشني",
-            Regex("""sa[`']?d\s+(bin|ibn)\s+abi\s*waqqas""") to "سعد بن أبي وقاص",
-            Regex("""al-?mughirah|mughirah\s+(bin|ibn)\s+shu[`']?bah""") to "المغيرة بن شعبة",
-            Regex("""jarir\s+(bin|ibn)\s+abdullah|\bjarir\b""") to "جرير بن عبد الله",
-            Regex("""ammar\s+(bin|ibn)\s+yasir""") to "عمار بن ياسر",
-            Regex("""ubayy?\s+(bin|ibn)\s+ka[`']?b""") to "أبي بن كعب",
-            Regex("""ubadah\s+(bin|ibn)\s+as-?samit""") to "عبادة بن الصامت",
-            Regex("""\bnu[`']?man\s+(bin|ibn)\s+bashir""") to "النعمان بن بشير",
-            Regex("""\badiyy?\s+(bin|ibn)\s+hatim""") to "عدي بن حاتم",
-            Regex("""\bmu[`']?awiyah""") to "معاوية بن أبي سفيان",
-            Regex("""\basma\b""") to "أسماء بنت أبي بكر",
-            Regex("""\bhafsa[h]?\b""") to "حفصة بنت عمر",
-            Regex("""umm\s*habibah|umm\s*habiba""") to "أم حبيبة",
-            Regex("""umm\s*atiyy?a[h]?""") to "أم عطية الأنصارية",
-            Regex("""umm\s*hani""") to "أم هانئ",
-            Regex("""\bmaimunah|\bmaymunah""") to "ميمونة بنت الحارث",
-            Regex("""\bka[`']?b\s+(bin|ibn)\s+malik""") to "كعب بن مالك",
-            Regex("""\bthabit\b|\bthauban|\bthawban""") to "ثوبان مولى رسول الله",
-            Regex("""\buqbah\s+(bin|ibn)\s+amir""") to "عقبة بن عامر",
-            Regex("""\bsamurah\s+(bin|ibn)\s+jundub""") to "سمرة بن جندب",
-            Regex("""\bimran\s+(bin|ibn)\s+husain|\bimran\s+(bin|ibn)\s+husayn""") to "عمران بن حصين",
-            Regex("""\bma[`']?qil\s+(bin|ibn)\s+yasar""") to "معقل بن يسار",
-            Regex("""\bwa[`']?il\s+(bin|ibn)\s+hujr""") to "وائل بن حجر",
-            Regex("""\bsalamah\s+(bin|ibn)\s+al-?akw""") to "سلمة بن الأكوع",
-            Regex("""\bkhabbab\b""") to "خباب بن الأرت",
-            Regex("""\bshaddad\s+(bin|ibn)\s+aws""") to "شداد بن أوس",
-            Regex("""\bawf\s+(bin|ibn)\s+malik""") to "عوف بن مالك",
-            Regex("""\bburaidah|\bburaydah""") to "بريدة بن الحصيب",
-            Regex("""\bhasan\s+(bin|ibn)\s+ali""") to "الحسن بن علي",
-            Regex("""\bhusain\s+(bin|ibn)\s+ali|\bhusayn\s+(bin|ibn)\s+ali""") to "الحسين بن علي",
-            Regex("""\bzubair\b|\bzubayr\b""") to "الزبير بن العوام",
-            Regex("""\btalhah?\b""") to "طلحة بن عبيد الله",
-            Regex("""\babdur\s*rahman\s+(bin|ibn)\s+awf""") to "عبد الرحمن بن عوف"
-        )
-    }
-
-    private val arabicNarratorRegex = Regex(
-        """عن\s+([\u0621-\u064A\s]{4,36}?)(?:\s+(?:رضي الله عن|قال|قالت|سمعت|ان النبي|عن النبي|انه|انها|يقول|،|:))"""
-    )
-
-    private fun resolveCanonicalArabicNarrator(item: CatalogItem): String? {
-        val rawNar = item.nar.trim()
-        if (rawNar.isNotBlank()) {
-            if (rawNar.any { it in '\u0621'..'\u064A' }) {
-                val cleaned = cleanNarratorDisplayName(rawNar)
-                if (isValidNarratorName(cleaned)) return cleaned
-            } else {
-                val lower = rawNar.lowercase()
-                val junk = listOf("god's messenger", "the prophet", "messenger of allah", "his father", "none", "unknown", "she said", "narrated")
-                if (lower == "she" || junk.any { lower == it || lower.startsWith("that the ") }) {
-                    // Fall through to Arabic isnad parsing
-                } else {
-                    for ((regex, arabicName) in companionRules) {
-                        if (regex.containsMatchIn(lower)) return arabicName
-                    }
-                }
-            }
-        }
-
-        val source = item.isnad.ifBlank { item.txt.take(140) }
-        if (source.isNotBlank()) {
-            val stripped = ArabicNormalizer.stripTashkeelForDisplay(source)
-            val matches = arabicNarratorRegex.findAll(stripped).toList()
-            for (match in matches.asReversed()) {
-                val candidate = cleanNarratorDisplayName(match.groupValues[1])
-                if (isValidNarratorName(candidate)) return candidate
-            }
-        }
-        return null
-    }
+    private fun resolveCanonicalArabicNarrator(item: CatalogItem): String? =
+        NarratorNormalizer.resolveFromCatalogItem(item)
 
     suspend fun getNarratorsIndex(): List<NarratorIndexItem> = withContext(Dispatchers.Default) {
         narratorsIndex?.let { return@withContext it }
@@ -763,6 +700,87 @@ class SearchEngine(private val context: Context) {
             }
         }
         getRandomHadith(excludeUids, repository)
+    }
+
+    suspend fun getBooksForCollection(collectionId: String): List<Pair<String, String>> = withContext(Dispatchers.Default) {
+        if (collectionId.isBlank()) return@withContext emptyList()
+        val allItems = ensureCatalogLoaded()
+        val seen = LinkedHashMap<String, String>()
+        for (item in allItems) {
+            if (item.cid != collectionId) continue
+            val key = item.bkey.ifBlank { continue }
+            if (key !in seen) {
+                seen[key] = item.bname.ifBlank { "الكتاب $key" }
+            }
+        }
+        seen.entries.map { it.key to it.value }
+    }
+
+    suspend fun pickWirdHadithUids(
+        count: Int,
+        sourceMode: String,
+        collectionId: String? = null,
+        bookKey: String? = null,
+        excludeUids: Set<String> = emptySet(),
+        seed: Int = 0
+    ): List<String> = withContext(Dispatchers.Default) {
+        val safeCount = count.coerceIn(1, 200)
+        val allItems = ensureCatalogLoaded()
+        if (allItems.isEmpty()) return@withContext emptyList()
+
+        val pool = allItems.filter { item ->
+            if (item.txt.isBlank()) return@filter false
+            // Skip pure chapter headings so every wird item is a readable text
+            if (item.isnad.isBlank() && item.txt.length < 95 && ArabicNormalizer.normalize(item.txt).startsWith("باب ")) {
+                return@filter false
+            }
+            when (sourceMode) {
+                "collection" -> !collectionId.isNullOrBlank() && item.cid == collectionId
+                "book" -> !collectionId.isNullOrBlank() && item.cid == collectionId &&
+                    !bookKey.isNullOrBlank() && item.bkey == bookKey
+                else -> true
+            }
+        }
+        if (pool.isEmpty()) return@withContext emptyList()
+
+        val unreadPool = pool.filter { it.safeUid !in excludeUids }
+        val rng = Random(seed.toLong() + 1337L)
+
+        // For specific books, keep natural sequential order so reading through a book feels authentic
+        val picked = if (sourceMode == "book") {
+            val primary = unreadPool.take(safeCount).map { it.safeUid }
+            if (primary.size >= safeCount) {
+                primary
+            } else {
+                val remainder = pool.map { it.safeUid }
+                    .filterNot { it in primary }
+                    .take(safeCount - primary.size)
+                primary + remainder
+            }
+        } else {
+            val shuffledUnread = unreadPool.shuffled(rng).map { it.safeUid }
+            if (shuffledUnread.size >= safeCount) {
+                shuffledUnread.take(safeCount)
+            } else {
+                val used = shuffledUnread.toHashSet()
+                val refill = pool.shuffled(rng).map { it.safeUid }
+                    .filterNot { it in used }
+                    .take(safeCount - shuffledUnread.size)
+                shuffledUnread + refill
+            }
+        }
+        picked.distinct()
+    }
+
+    suspend fun getHadithsByUids(uids: List<String>): List<Pair<Hadith, String>> = withContext(Dispatchers.IO) {
+        if (uids.isEmpty()) return@withContext emptyList()
+        ensureCatalogLoaded()
+        val byUid = catalogByUid ?: return@withContext emptyList()
+        val byId = catalogById.orEmpty()
+        uids.mapNotNull { uid ->
+            val item = byUid[uid] ?: byId[uid] ?: return@mapNotNull null
+            Pair(item.toHadith(), item.cname)
+        }
     }
 
     private fun fallbackHadith() = Hadith(

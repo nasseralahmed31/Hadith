@@ -4,8 +4,18 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.view.HapticFeedbackConstants
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,20 +23,29 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.mishkat.data.model.Hadith
+import com.example.mishkat.data.model.HadithType
+import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HadithCard(
     hadith: Hadith,
@@ -42,6 +61,7 @@ fun HadithCard(
     val savedList = viewModel.savedHadithsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
+    val readingFont = LocalReadingFontFamily.current
     val isSaved = savedList.any { it.id == hadith.uniqueId }
 
     val resolvedIsnad = hadith.resolvedIsnad
@@ -51,6 +71,27 @@ fun HadithCard(
     val isLongText = displayBodyText.length > 360
     var expanded by remember(hadith.uniqueId) { mutableStateOf(!isLongText) }
     var moreMenuExpanded by remember(hadith.uniqueId) { mutableStateOf(false) }
+
+    val accentColor = when {
+        accentStartBar || hadith.hadithType == HadithType.QUDSI -> MaterialTheme.colorScheme.secondary
+        hadith.hadithType == HadithType.ATHAR -> extColors.gradeHasanText.copy(alpha = 0.78f)
+        hadith.hadithType == HadithType.DHIKR -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+        hadith.hadithType == HadithType.CHAPTER_HEADING -> MaterialTheme.colorScheme.outline
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    val isDarkSurface = MaterialTheme.colorScheme.background.let { (0.299f * it.red + 0.587f * it.green + 0.114f * it.blue) < 0.5f }
+    val cardContainer = if (isDarkSurface) {
+        extColors.surfaceContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val cardBorderCol = when {
+        accentStartBar || hadith.hadithType == HadithType.QUDSI ->
+            MaterialTheme.colorScheme.secondary.copy(alpha = if (isDarkSurface) 0.42f else 0.35f)
+        else ->
+            extColors.cardBorder.copy(alpha = if (isDarkSurface) 0.8f else 0.55f)
+    }
 
     val matnAnnotated = remember(
         hadith.uniqueId,
@@ -79,265 +120,509 @@ fun HadithCard(
         )
     }
 
-    MishkatCard(
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && onOpenDetail != null && !prefs.reduceMotion) 0.988f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "HadithCardPress"
+    )
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Surface(
         modifier = modifier
+            .fillMaxWidth()
             .then(
                 if (prefs.reduceMotion) Modifier
-                else Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f))
+                else Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
             )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .testTag("hadith_card_${hadith.uniqueId}"),
-        onClick = onOpenDetail,
-        reduceMotion = prefs.reduceMotion,
-        cornerRadius = 20.dp
+        shape = cardShape,
+        color = cardContainer,
+        shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+        tonalElevation = if (isDarkSurface) 2.dp else 0.dp,
+        border = BorderStroke(
+            width = if (accentStartBar || hadith.hadithType == HadithType.QUDSI) 1.dp else 0.8.dp,
+            color = if (isPressed && onOpenDetail != null) accentColor.copy(alpha = 0.65f) else cardBorderCol
+        )
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // 1. Header Row: Collection • Hadith # + Grade + Match badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val sourceTitle = buildString {
-                    append(collectionName)
-                    hadith.displayNumber?.let { append(" • حديث $it") }
-                }
-                Text(
-                    text = sourceTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
-                    MishkatHadithTypeBadge(type = hadith.hadithType)
-                    if (!matchBadge.isNullOrBlank()) {
-                        Surface(
-                            color = extColors.surfaceContainer,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = matchBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Separated Isnad / Narrator Line (clean & legible)
-            val narratorHeader = when {
-                hasSeparatedMatn && !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
-                !hadith.cleanNarrator.isNullOrBlank() -> "عن ${hadith.cleanNarrator}"
-                !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
-                else -> null
-            }
-            if (prefs.showIsnad && !narratorHeader.isNullOrBlank()) {
-                val headerDisplay = if (prefs.showTashkeel) {
-                    narratorHeader
-                } else {
-                    com.example.mishkat.data.search.ArabicNormalizer.stripTashkeelForDisplay(narratorHeader)
-                }
-                Text(
-                    text = headerDisplay,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = extColors.isnadText,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // 3. Dedicated Matn Container (`matn-surface`) or Missing-Matn Guard
-            val fontSize = prefs.readingFontSize
-            val readingFont = LocalReadingFontFamily.current
-            val baseLineMult = if (prefs.comfortableReadingMode) (prefs.readingLineSpacing + 0.15f) else prefs.readingLineSpacing
-            val lineHeight = fontSize * baseLineMult
-            MatnSurfaceBox(
-                accentStartBar = accentStartBar,
-                cornerRadius = 12.dp,
-                contentPadding = PaddingValues(14.dp)
-            ) {
-                if (hadith.hasMissingMatn) {
-                    Text(
-                        text = "تنبيه: المتن النبوي غير متوفر في المصدر لهذا السجل (ورد الإسناد فقط).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                } else {
-                    Text(
-                        text = matnAnnotated,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = readingFont,
-                            fontSize = fontSize.sp,
-                            lineHeight = lineHeight.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = extColors.onMatnSurface,
-                        maxLines = if (expanded) Int.MAX_VALUE else 6,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (isLongText) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        MishkatTextIconButton(
-                            text = if (expanded) "طيّ النص" else "اقرأ الحديث كاملاً",
-                            iconRes = if (expanded) R.drawable.ic_lucide_chevron_up else R.drawable.ic_lucide_chevron_down,
-                            onClick = { expanded = !expanded }
-                        )
-                    }
-                }
-            }
-
-            val bookOrClosing = hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
-            if (!bookOrClosing.isNullOrBlank()) {
-                Text(
-                    text = bookOrClosing,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.65f))
-
-            // 4. Unified Lucide Action Buttons: copy, share-2, heart, ellipsis + قراءة الحديث
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_copy,
-                        contentDescription = "نسخ الحديث",
-                        circular = true,
-                        reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.testTag("copy_hadith_btn"),
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val copyText = buildString {
-                                append(hadith.fullText)
-                                append("\n\n— ")
-                                append(collectionName)
-                                hadith.displayNumber?.let { append(" (#$it)") }
-                            }
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Hadith", copyText))
-                            viewModel.showMessage("تم نسخ نص الحديث")
-                        }
-                    )
-
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_share_2,
-                        contentDescription = "مشاركة الحديث",
-                        circular = true,
-                        reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.testTag("share_hadith_btn"),
-                        onClick = {
-                            val shareIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName" +
-                                        (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
-                                )
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
-                        }
-                    )
-
-                    MishkatIconBoxButton(
-                        iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
-                        contentDescription = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
-                        circular = true,
-                        selected = isSaved,
-                        activeTint = extColors.warmGoldAccent,
-                        reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.testTag("save_hadith_btn"),
-                        onClick = { viewModel.toggleSaveHadith(hadith, collectionName) }
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                .then(
                     if (onOpenDetail != null) {
-                        MishkatTextIconButton(
-                            text = "قراءة الحديث",
-                            iconRes = R.drawable.ic_lucide_book_open,
+                        Modifier.clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(color = accentColor.copy(alpha = 0.14f)),
+                            role = Role.Button,
                             onClick = onOpenDetail
                         )
+                    } else {
+                        Modifier
                     }
+                )
+        ) {
+            // Subtle ornamental quote watermark in the reading zone, clear of header metadata
+            if (!hadith.hasMissingMatn && hadith.hadithType != HadithType.CHAPTER_HEADING) {
+                Text(
+                    text = "»",
+                    fontFamily = readingFont,
+                    fontSize = 72.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor.copy(alpha = if (isDarkSurface) 0.08f else 0.055f),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 14.dp, bottom = 12.dp)
+                )
+            }
 
-                    Box {
-                        MishkatIconBoxButton(
-                            iconRes = R.drawable.ic_lucide_ellipsis,
-                            contentDescription = "المزيد",
-                            circular = true,
-                            reduceMotion = prefs.reduceMotion,
-                            modifier = Modifier.testTag("more_hadith_btn"),
-                            onClick = { moreMenuExpanded = true }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                // Vertical identity ribbon along the RTL start edge
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 18.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.95f),
+                                    accentColor.copy(alpha = 0.30f)
+                                )
+                            )
                         )
-                        DropdownMenu(
-                            expanded = moreMenuExpanded,
-                            onDismissRequest = { moreMenuExpanded = false }
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 1. Calm editorial source line (never crushed by pills!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (onOpenDetail != null) {
-                                DropdownMenuItem(
-                                    text = { Text("فتح صفحة الحديث المستقلة") },
-                                    leadingIcon = {
-                                        Icon(painterResource(R.drawable.ic_lucide_book_open), contentDescription = null, modifier = Modifier.size(18.dp))
-                                    },
-                                    onClick = {
-                                        moreMenuExpanded = false
-                                        onOpenDetail()
-                                    }
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor)
+                            )
+                            Text(
+                                text = collectionName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        hadith.displayNumber?.let { num ->
+                            Surface(
+                                color = accentColor.copy(alpha = if (isDarkSurface) 0.18f else 0.09f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "# $num",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("التخريج والمعلومات") },
-                                leadingIcon = {
-                                    Icon(painterResource(R.drawable.ic_lucide_sliders), contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
+                        }
+                    }
+
+                    // 2. Graceful FlowRow metadata chips (wraps cleanly on narrow phones)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MishkatHadithTypeBadge(type = hadith.hadithType)
+                        hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        if (!matchBadge.isNullOrBlank()) {
+                            Surface(
+                                color = extColors.surfaceContainer,
+                                shape = CircleShape,
+                                border = BorderStroke(0.5.dp, extColors.cardBorder.copy(alpha = 0.7f))
+                            ) {
+                                Text(
+                                    text = matchBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Quiet Isnad / Narrator line with delicate vertical hairline
+                    val narratorHeader = when {
+                        hasSeparatedMatn && !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                        !hadith.cleanNarrator.isNullOrBlank() -> "عن ${hadith.cleanNarrator}"
+                        !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                        else -> null
+                    }
+                    if (prefs.showIsnad && !narratorHeader.isNullOrBlank()) {
+                        val headerDisplay = if (prefs.showTashkeel) {
+                            narratorHeader
+                        } else {
+                            ArabicNormalizer.stripTashkeelForDisplay(narratorHeader)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 2.dp)
+                                    .clip(CircleShape)
+                                    .background(extColors.cardBorder)
+                            )
+                            Text(
+                                text = headerDisplay,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = readingFont,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 20.sp
+                                ),
+                                color = extColors.isnadText,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // 4. Open, unboxed prophetic Matn sanctuary with generous breathing room
+                    val fontSize = prefs.readingFontSize
+                    val baseLineMult = if (prefs.comfortableReadingMode) {
+                        prefs.readingLineSpacing + 0.15f
+                    } else {
+                        prefs.readingLineSpacing
+                    }
+                    val lineHeight = fontSize * baseLineMult
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        if (hadith.hasMissingMatn) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "تنبيه: المتن النبوي غير متوفر في المصدر لهذا السجل (ورد الإسناد فقط).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = matnAnnotated,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = readingFont,
+                                    fontSize = fontSize.sp,
+                                    lineHeight = lineHeight.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.sp
+                                ),
+                                color = extColors.onMatnSurface,
+                                maxLines = if (expanded) Int.MAX_VALUE else 6,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (isLongText) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                MishkatTextIconButton(
+                                    text = if (expanded) "طيّ النص" else "إظهار النص كاملاً",
+                                    iconRes = if (expanded) R.drawable.ic_lucide_chevron_up else R.drawable.ic_lucide_chevron_down,
+                                    contentColor = accentColor,
+                                    onClick = { expanded = !expanded }
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Subtle chapter / closing caption
+                    val bookOrClosing = hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
+                    if (!bookOrClosing.isNullOrBlank()) {
+                        Text(
+                            text = bookOrClosing,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    HorizontalDivider(
+                        thickness = 0.7.dp,
+                        color = extColors.cardBorder.copy(alpha = if (isDarkSurface) 0.55f else 0.45f)
+                    )
+
+                    // 6. Quiet, borderless ghost action bar + refined Read pill CTA
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HadithGhostActionButton(
+                                iconRes = R.drawable.ic_lucide_copy,
+                                contentDescription = "نسخ الحديث",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("copy_hadith_btn"),
                                 onClick = {
-                                    moreMenuExpanded = false
-                                    viewModel.openExplanation(hadith, collectionName)
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val copyText = buildString {
+                                        append(hadith.fullText)
+                                        append("\n\n— ")
+                                        append(collectionName)
+                                        hadith.displayNumber?.let { append(" (#$it)") }
+                                    }
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Hadith", copyText))
+                                    viewModel.showMessage("تم نسخ نص الحديث")
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("تصميم بطاقة حديث") },
-                                leadingIcon = {
-                                    Icon(painterResource(R.drawable.ic_lucide_bookmark), contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
+
+                            HadithGhostActionButton(
+                                iconRes = R.drawable.ic_lucide_share_2,
+                                contentDescription = "مشاركة الحديث",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("share_hadith_btn"),
                                 onClick = {
-                                    moreMenuExpanded = false
-                                    viewModel.openCardDialog(hadith, collectionName)
+                                    val shareIntent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName" +
+                                                (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
                                 }
                             )
+
+                            HadithGhostActionButton(
+                                iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
+                                contentDescription = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
+                                tint = if (isSaved) extColors.warmGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                activeBg = if (isSaved) extColors.warmGoldAccent.copy(alpha = 0.14f) else Color.Transparent,
+                                modifier = Modifier.testTag("save_hadith_btn"),
+                                onClick = { viewModel.toggleSaveHadith(hadith, collectionName) }
+                            )
+
+                            Box {
+                                HadithGhostActionButton(
+                                    iconRes = R.drawable.ic_lucide_ellipsis,
+                                    contentDescription = "المزيد",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("more_hadith_btn"),
+                                    onClick = { moreMenuExpanded = true }
+                                )
+                                DropdownMenu(
+                                    expanded = moreMenuExpanded,
+                                    onDismissRequest = { moreMenuExpanded = false }
+                                ) {
+                                    if (onOpenDetail != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("فتح صفحة الحديث المستقلة") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    painterResource(R.drawable.ic_lucide_book_open),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                moreMenuExpanded = false
+                                                onOpenDetail()
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("التخريج والمعلومات") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painterResource(R.drawable.ic_lucide_sliders),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            viewModel.openExplanation(hadith, collectionName)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("تصميم بطاقة حديث") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painterResource(R.drawable.ic_lucide_bookmark),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            viewModel.openCardDialog(hadith, collectionName)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onOpenDetail != null) {
+                            val readView = LocalView.current
+                            val readInteraction = remember { MutableInteractionSource() }
+                            val readPressed by readInteraction.collectIsPressedAsState()
+                            val readScale by animateFloatAsState(
+                                targetValue = if (readPressed && !prefs.reduceMotion) 0.92f else 1f,
+                                animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
+                                label = "ReadPillScale"
+                            )
+                            val readBg by animateColorAsState(
+                                targetValue = accentColor.copy(
+                                    alpha = when {
+                                        readPressed -> if (isDarkSurface) 0.28f else 0.18f
+                                        else -> if (isDarkSurface) 0.16f else 0.09f
+                                    }
+                                ),
+                                animationSpec = tween(durationMillis = 120),
+                                label = "ReadPillBg"
+                            )
+                            Surface(
+                                onClick = {
+                                    readView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onOpenDetail()
+                                },
+                                interactionSource = readInteraction,
+                                shape = CircleShape,
+                                color = readBg,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .graphicsLayer {
+                                        scaleX = readScale
+                                        scaleY = readScale
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lucide_book_open),
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "قراءة",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HadithGhostActionButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeBg: Color = Color.Transparent
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.84f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
+        label = "GhostActionScale"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (isPressed) tint.copy(alpha = 0.14f) else activeBg,
+        animationSpec = tween(durationMillis = 120),
+        label = "GhostActionBg"
+    )
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = tint.copy(alpha = 0.2f)),
+                role = Role.Button,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(bg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

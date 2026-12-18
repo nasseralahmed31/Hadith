@@ -71,27 +71,56 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
         ) {
             when (level) {
                 0 -> {
+                    val hubTab = viewModel.encyclopediaHubTab
                     Text(
-                        text = "الموسوعة الحديثية الموضوعية",
+                        text = if (hubTab == 0) "الموسوعة الحديثية" else "الموسوعة الحديثية الموضوعية",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "تصفح الأحاديث مصنفةً حسب الموضوعات",
+                        text = if (hubTab == 0) {
+                            "جميع المصنفات والكتب المعتمدة متاحة كاملة دون إنترنت"
+                        } else {
+                            "تصفح الأحاديث مصنفةً حسب الموضوعات والأبواب"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Topic Search Input (Rounded Pill)
-                    MishkatRoundedSearchBar(
-                        query = viewModel.encyclopediaSearchQuery,
-                        onQueryChange = { viewModel.encyclopediaSearchQuery = it },
-                        placeholder = "ابحث داخل الموضوعات...",
-                        inputModifier = Modifier.testTag("encyclopedia_search_input")
-                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val labels = listOf(
+                            "المصنفات (${viewModel.manifest?.collections?.size ?: 18})",
+                            "الموضوعات"
+                        )
+                        labels.forEachIndexed { index, label ->
+                            SegmentedButton(
+                                selected = hubTab == index,
+                                onClick = { viewModel.encyclopediaHubTab = index },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag(if (index == 0) "encyclopedia_tab_collections" else "encyclopedia_tab_topics")
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
+
+                    if (hubTab == 0) {
+                        CollectionsScreen(viewModel = viewModel, embedded = true)
+                    } else {
+                        // Topic Search Input (Rounded Pill)
+                        MishkatRoundedSearchBar(
+                            query = viewModel.encyclopediaSearchQuery,
+                            onQueryChange = { viewModel.encyclopediaSearchQuery = it },
+                            placeholder = "ابحث داخل الموضوعات...",
+                            inputModifier = Modifier.testTag("encyclopedia_search_input")
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
 
                     if (categories.isEmpty()) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -284,6 +313,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                 }
                             }
                         }
+                    }
                     }
                 }
 

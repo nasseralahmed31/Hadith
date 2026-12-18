@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,7 +23,9 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.ui.theme.readingFontFamilyForKey
 import com.example.mishkat.ui.theme.readingFontLabel
+import com.example.mishkat.ui.theme.readingFontSubtitle
 
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
@@ -224,22 +229,105 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "نوع الخط العربي",
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf("cairo", "amiri", "naskh").forEach { key ->
-                                    MishkatCapsuleButton(
-                                        label = readingFontLabel(key),
-                                        selected = prefs.readingFontFamily == key,
-                                        reduceMotion = prefs.reduceMotion,
-                                        modifier = Modifier.testTag("font_chip_$key"),
-                                        onClick = { viewModel.setReadingFontFamily(key) }
-                                    )
+                            Text(
+                                text = "خط القاهرة أو المراعي يُطبَّق على الواجهة والأحاديث، وأميري ونسخ لنصوص الأحاديث.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val fontRows = listOf(
+                                listOf("cairo", "almarai"),
+                                listOf("amiri", "naskh")
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                fontRows.forEach { rowKeys ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowKeys.forEach { key ->
+                                            val isSelected = prefs.readingFontFamily == key
+                                            val sampleFamily = readingFontFamilyForKey(key)
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
+                                                } else {
+                                                    extColors.surfaceContainer
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (isSelected) 1.6.dp else 0.8.dp,
+                                                    color = if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        extColors.cardBorder
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .minimumInteractiveComponentSize()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { viewModel.setReadingFontFamily(key) }
+                                                    .testTag("font_chip_$key")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "أبجد",
+                                                            fontFamily = sampleFamily,
+                                                            fontSize = 20.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (isSelected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurface
+                                                            }
+                                                        )
+                                                        if (isSelected) {
+                                                            Surface(
+                                                                shape = CircleShape,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(18.dp)
+                                                            ) {
+                                                                Box(contentAlignment = Alignment.Center) {
+                                                                    Text(
+                                                                        text = "✓",
+                                                                        fontSize = 11.sp,
+                                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = readingFontLabel(key),
+                                                        fontFamily = sampleFamily,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = readingFontSubtitle(key),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 

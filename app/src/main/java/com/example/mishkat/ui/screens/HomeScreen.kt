@@ -1,5 +1,6 @@
 package com.example.mishkat.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -8,15 +9,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,29 +33,69 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.mishkat.data.model.CollectionItem
+import com.example.mishkat.data.model.Hadith
+import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.google.gson.Gson
 
 @Composable
 fun HomeScreen(viewModel: MainViewModel) {
     val manifest = viewModel.manifest
     val progressList = viewModel.progressFlow.collectAsState().value
+    val historyItems = viewModel.historyFlow.collectAsState().value
+    val savedItems = viewModel.savedHadithsFlow.collectAsState().value
+    val bookmarks = viewModel.bookmarkFlow.collectAsState().value
+    val notes = viewModel.notesFlow.collectAsState().value
     val planStats = viewModel.readingPlanFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val daily = viewModel.dailyHadith
     val randomPair = viewModel.randomHadith
     val extColors = LocalMishkatColors.current
+    val readingFont = LocalReadingFontFamily.current
+    val gson = remember { Gson() }
+
+    val latestProgress = progressList.firstOrNull()
+    val recentViewedPairs = remember(historyItems) {
+        historyItems.take(2).mapNotNull { rec ->
+            try {
+                val h = gson.fromJson(rec.hadithJson, Hadith::class.java)
+                if (h != null) h to rec.collectionName else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    val hasContinueData = latestProgress != null || recentViewedPairs.isNotEmpty()
+
+    val latestSavedPair = remember(savedItems) {
+        savedItems.firstOrNull()?.let { rec ->
+            try {
+                val h = gson.fromJson(rec.hadithJson, Hadith::class.java)
+                if (h != null) h to rec.collectionName else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    val snippetStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = readingFont,
+        fontSize = 14.sp,
+        lineHeight = 22.sp
+    )
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag("home_list"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
     ) {
-        // 0. Top Identity & Settings Bar
+        // 0. Compact Identity & Settings Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -69,398 +110,418 @@ fun HomeScreen(viewModel: MainViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "مكتبة الحديث النبوي دون إنترنت",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "موسوعة الحديث النبوي دون إنترنت",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_shuffle,
-                        contentDescription = "حديث للتأمل",
-                        circular = true,
-                        reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.testTag("home_random_screen_btn"),
-                        onClick = { viewModel.openRandomHadithScreen() }
-                    )
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_settings,
-                        contentDescription = "الإعدادات",
-                        circular = true,
-                        reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.testTag("home_settings_btn"),
-                        onClick = { viewModel.openSettingsScreen() }
-                    )
-                }
+                MishkatIconBoxButton(
+                    iconRes = R.drawable.ic_lucide_settings,
+                    contentDescription = "الإعدادات",
+                    circular = true,
+                    reduceMotion = prefs.reduceMotion,
+                    modifier = Modifier.testTag("home_settings_btn"),
+                    onClick = { viewModel.openSettingsScreen() }
+                )
             }
         }
 
-        // 1. Refined Islamic Identity Header Banner
+        // 1. HERO: البحث الحديثي (Primary Action)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(Color(0xFF003626), Color(0xFF134E3A))
                         )
                     )
-                    .padding(20.dp)
+                    .padding(18.dp)
             ) {
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_lucide_sparkles),
-                            contentDescription = null,
-                            tint = Color(0xFFEDC06A),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "من هدي النبوة نورٌ يُستضاء به",
-                            color = Color(0xFFFFEFD7),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "المكتبة الحديثية الكاملة في متناول يدك",
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "46,891 حديثاً نبوياً و268 ذكراً من حصن المسلم عبر 18 مصنفاً تعمل دون اتصال بالإنترنت.",
-                        color = Color(0xFFD8EBE1),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_sparkles),
+                                contentDescription = null,
+                                tint = Color(0xFFEDC06A),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "البحث الحديثي",
+                                color = Color(0xFFFFEFD7),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Surface(
+                            color = Color(0x26FFFFFF),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color(0x33FFFFFF))
+                        ) {
+                            Text(
+                                text = "${(manifest?.totalHadiths ?: 47159).toLocaleString()} نصاً",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Prominent Search Bar Entry
+                    Surface(
+                        onClick = { viewModel.openSearchWithScope("all", openAdvanced = false) },
+                        color = extColors.surfaceBright,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color(0x40FFFFFF)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .testTag("home_search_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_search),
+                                contentDescription = "بحث",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Text(
+                                text = "ابحث في المتن أو الراوي أو الإسناد...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Quick Search Scopes & Advanced Search Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HeroStatPill(
-                            text = "${(manifest?.totalHadiths ?: 47159).toLocaleString()} نصاً"
+                        HeroScopePill(
+                            label = "في المتن",
+                            testTag = "home_scope_matn",
+                            onClick = { viewModel.openSearchWithScope("matn") }
                         )
-                        HeroStatPill(
-                            text = "${manifest?.collections?.size ?: 18} مصنفاً"
+                        HeroScopePill(
+                            label = "في الراوي",
+                            testTag = "home_scope_narrator",
+                            onClick = { viewModel.openSearchWithScope("narrator") }
                         )
-                        HeroStatPill(
-                            text = "مكتبة بدون إنترنت"
+                        HeroScopePill(
+                            label = "في السند",
+                            testTag = "home_scope_isnad",
+                            onClick = { viewModel.openSearchWithScope("isnad") }
                         )
-                    }
-                }
-            }
-        }
-
-        // 2. Prominent Search Entry Bar (Rounded Pill)
-        item {
-            Surface(
-                onClick = { viewModel.navigateToTab("search") },
-                color = extColors.surfaceContainerLow,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, extColors.cardBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .testTag("home_search_bar")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lucide_search),
-                        contentDescription = "بحث",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "ابحث في جميع الأحاديث، الرواة، والموضوعات...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = CircleShape
-                    ) {
-                        Text(
-                            text = "بحث ذكي",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        HeroScopePill(
+                            label = "بحث متقدم",
+                            iconRes = R.drawable.ic_lucide_sliders,
+                            testTag = "home_scope_advanced",
+                            onClick = { viewModel.openSearchWithScope("all", openAdvanced = true) }
                         )
                     }
                 }
             }
         }
 
-        // 3. Quick Access Strip
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MishkatCapsuleButton(
-                    label = "الأحاديث القدسية",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_sparkles,
-                    reduceMotion = prefs.reduceMotion,
-                    modifier = Modifier.testTag("home_qudsi_chip"),
-                    onClick = { viewModel.openQudsiScreen() }
-                )
-                MishkatCapsuleButton(
-                    label = "فهرس الرواة",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_library,
-                    reduceMotion = prefs.reduceMotion,
-                    modifier = Modifier.testTag("home_narrators_chip"),
-                    onClick = { viewModel.openNarratorsScreen() }
-                )
-                MishkatCapsuleButton(
-                    label = "حديث للتأمل",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_shuffle,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.openRandomHadithScreen() }
-                )
-                MishkatCapsuleButton(
-                    label = "المصنفات",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_library,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.navigateToTab("collections") }
-                )
-                MishkatCapsuleButton(
-                    label = "الموسوعة",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_book_open,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.navigateToTab("encyclopedia") }
-                )
-                MishkatCapsuleButton(
-                    label = "حصن المسلم",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_heart,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = {
-                        val hisn = manifest?.collections?.find { it.id == "hisn" }
-                        if (hisn != null) viewModel.openCollection(hisn)
-                    }
-                )
-                MishkatCapsuleButton(
-                    label = "مكتبتي",
-                    selected = false,
-                    iconRes = R.drawable.ic_lucide_bookmark,
-                    reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.navigateToTab("saved") }
-                )
-            }
-        }
+        // 2. CONDITIONAL: متابعة القراءة والتصفح (Hidden if no prior data)
+        if (hasContinueData) {
+            item {
+                val todayKey = viewModel.extendedStorage.todayDateKey()
+                val todayRead = planStats.effectiveTodayCount(todayKey)
+                val goal = prefs.dailyGoalTarget.coerceAtLeast(1)
+                val streak = viewModel.extendedStorage.getEffectiveStreak()
 
-        // 3.5 Reading Plan & Streak Tracker Card
-        item {
-            val todayKey = viewModel.extendedStorage.todayDateKey()
-            val todayRead = planStats.effectiveTodayCount(todayKey)
-            val goal = prefs.dailyGoalTarget.coerceAtLeast(1)
-            val streak = viewModel.extendedStorage.getEffectiveStreak()
-            val ratio = (todayRead.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
-
-            MishkatCard(
-                onClick = { viewModel.openSettingsScreen() },
-                reduceMotion = prefs.reduceMotion,
-                modifier = Modifier.testTag("home_reading_plan_card")
-            ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.testTag("home_continue_section"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "متابعة القراءة والتصفح",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (planStats.totalReadCount > 0) {
                             Text(
-                                text = "خطة القراءة اليومية",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (todayRead >= goal) {
-                                    "أتممت وردك اليوم ($todayRead / $goal أحاديث)"
-                                } else {
-                                    "قرأت $todayRead من $goal أحاديث اليوم"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "ورد اليوم: $todayRead/$goal · سلسلة $streak",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+
+                    if (latestProgress != null) {
+                        MishkatCard(
+                            onClick = { viewModel.resumeReading(latestProgress) },
+                            reduceMotion = prefs.reduceMotion,
+                            cornerRadius = 18.dp,
+                            modifier = Modifier.testTag("home_resume_book_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.size(42.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.HistoryEdu,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "متابعة من آخر موضع",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = extColors.warmGoldAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${latestProgress.collectionName} · ${latestProgress.bookName}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "الصفحة ${latestProgress.pageIndex + 1}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                                    contentDescription = "استئناف",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (recentViewedPairs.isNotEmpty()) {
+                        Surface(
+                            color = extColors.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, extColors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                recentViewedPairs.forEachIndexed { idx, (hadith, colName) ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(
+                                            color = extColors.cardBorder,
+                                            modifier = Modifier.padding(horizontal = 14.dp)
+                                        )
+                                    }
+                                    val preview = if (prefs.showTashkeel) hadith.fullText
+                                    else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                viewModel.openHadithDetail(hadith, colName, recentViewedPairs)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_lucide_history),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = colName + (hadith.displayNumber?.let { " · #$it" } ?: ""),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = preview,
+                                                style = snippetStyle,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                                            contentDescription = "فتح",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2.5 Wirdi Hadithi Daily Reading Progress Entry
+        item {
+            val wirdConfig = viewModel.wirdConfigFlow.collectAsState().value
+            val wirdSession = viewModel.wirdSessionFlow.collectAsState().value
+            val todayKey = viewModel.wirdStorage.todayDateKey()
+            val wirdTarget = wirdConfig.dailyTarget.coerceAtLeast(1)
+            val wirdDone = wirdSession.completedCountFor(todayKey)
+            val wirdRemaining = wirdSession.remainingCountFor(todayKey, wirdTarget)
+            val wirdRatio = wirdSession.progressFractionFor(todayKey, wirdTarget)
+            val wirdPercent = (wirdRatio * 100f).toInt().coerceIn(0, 100)
+            val wirdStats = viewModel.wirdStatsSummary
+            val goalFinished = wirdDone >= wirdTarget
+
+            MishkatCard(
+                onClick = { viewModel.openWirdScreen("overview") },
+                reduceMotion = prefs.reduceMotion,
+                cornerRadius = 20.dp,
+                containerColor = if (goalFinished) extColors.gradeSahihBg.copy(alpha = 0.45f) else extColors.surfaceContainerLow,
+                modifier = Modifier.testTag("home_wird_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_lucide_book_open),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "وِردي الحديثي",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (goalFinished) {
+                                        "أتممت ورد اليوم ($wirdDone / $wirdTarget)"
+                                    } else {
+                                        "قرأت $wirdDone من $wirdTarget · متبقٍ $wirdRemaining"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = CircleShape
                         ) {
                             Text(
-                                text = "سلسلة $streak ${if (streak == 1) "يوم" else "أيام"}",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "$wirdPercent%",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
+
                     LinearProgressIndicator(
-                        progress = { ratio },
+                        progress = { wirdRatio },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(6.dp)
                             .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (goalFinished) extColors.gradeSahihText else MaterialTheme.colorScheme.primary,
                         trackColor = extColors.surfaceContainer
                     )
-                    Text(
-                        text = "إجمالي المقروء: ${planStats.totalReadCount.toLocaleString()} حديثاً · اضغط لتعديل الهدف",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
 
-        // 4. Continue Last Reading Card (if available)
-        val latestProgress = progressList.firstOrNull()
-        if (latestProgress != null) {
-            item {
-                MishkatCard(
-                    onClick = { viewModel.resumeReading(latestProgress) },
-                    reduceMotion = prefs.reduceMotion
-                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.HistoryEdu,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "متابعة آخر قراءة",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = extColors.warmGoldAccent,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${latestProgress.collectionName} · ${latestProgress.bookName}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "الصفحة ${latestProgress.pageIndex + 1}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
-                            contentDescription = "استئناف",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = "${wirdConfig.sourceDisplayLabel} · سلسلة ${wirdStats.currentStreak} ${if (wirdStats.currentStreak == 1) "يوم" else "أيام"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        MishkatSecondaryButton(
+                            text = when {
+                                goalFinished -> "مراجعة"
+                                wirdDone > 0 -> "متابعة"
+                                else -> "ابدأ الورد"
+                            },
+                            selected = true,
+                            pillShape = true,
+                            reduceMotion = prefs.reduceMotion,
+                            modifier = Modifier.testTag("home_wird_start_btn"),
+                            onClick = { viewModel.openWirdScreen("reader") }
                         )
                     }
                 }
             }
         }
 
-        // 5. «حديث عشوائي» (Random Hadith Section + Fullscreen Meditation Entry)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MishkatSectionHeader(
-                    title = "حديث عشوائي",
-                    subtitle = "اختيار فوري من كامل المكتبة دون تكرار متتالٍ",
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            MishkatIconBoxButton(
-                                iconRes = R.drawable.ic_lucide_book_open,
-                                contentDescription = "صفحة التأمل",
-                                circular = true,
-                                reduceMotion = prefs.reduceMotion,
-                                onClick = { viewModel.openRandomHadithScreen() }
-                            )
-                            MishkatPrimaryButton(
-                                text = if (viewModel.isLoadingRandomHadith) "جارٍ الاختيار..." else "حديث عشوائي",
-                                iconRes = R.drawable.ic_lucide_shuffle,
-                                enabled = !viewModel.isLoadingRandomHadith,
-                                pillShape = true,
-                                reduceMotion = prefs.reduceMotion,
-                                onClick = { viewModel.pickNextRandomHadith() },
-                                modifier = Modifier.testTag("random_hadith_btn")
-                            )
-                        }
-                    }
-                )
-
-                if (randomPair != null) {
-                    AnimatedContent(
-                        targetState = randomPair,
-                        transitionSpec = {
-                            if (prefs.reduceMotion) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                fadeIn() togetherWith fadeOut()
-                            }
-                        },
-                        label = "RandomHadithSwap"
-                    ) { currentRandom ->
-                        HadithCard(
-                            hadith = currentRandom.first,
-                            collectionName = currentRandom.second,
-                            viewModel = viewModel,
-                            matchBadge = "عشوائي",
-                            onOpenDetail = {
-                                viewModel.openHadithDetail(currentRandom.first, currentRandom.second)
-                            }
-                        )
-                    }
-                } else {
-                    MishkatSkeletonCard()
-                }
-            }
-        }
-
-        // 6. Daily Hadith Section
+        // 3. FEATURED: حديث اليوم
         if (daily != null) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -481,63 +542,237 @@ fun HomeScreen(viewModel: MainViewModel) {
             }
         }
 
-        // 7. Collections Grid Header
+        // 4. COMPACT GATEWAY: الوصول السريع للموسوعة (2×2 without duplicating all 18 collections)
         item {
-            MishkatSectionHeader(
-                title = "المصنفات والمجموعات (${manifest?.collections?.size ?: 18})",
-                subtitle = "المكتبة الكاملة المعتمدة",
-                trailing = {
-                    MishkatTextIconButton(
-                        text = "عرض الكل",
-                        iconRes = R.drawable.ic_lucide_chevron_left,
-                        onClick = { viewModel.navigateToTab("collections") }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MishkatSectionHeader(
+                    title = "الوصول السريع للموسوعة",
+                    subtitle = "الأقسام الرئيسية للمكتبة",
+                    trailing = {
+                        MishkatTextIconButton(
+                            text = "فتح الموسوعة",
+                            iconRes = R.drawable.ic_lucide_chevron_left,
+                            onClick = { viewModel.openEncyclopediaHub(0) }
+                        )
+                    }
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        EncyclopediaGatewayTile(
+                            title = "المصنفات",
+                            subtitle = "${manifest?.collections?.size ?: 18} كتاباً ومصنفاً",
+                            iconRes = R.drawable.ic_lucide_library,
+                            reduceMotion = prefs.reduceMotion,
+                            modifier = Modifier.weight(1f).testTag("home_gateway_collections"),
+                            onClick = { viewModel.openEncyclopediaHub(0) }
+                        )
+                        EncyclopediaGatewayTile(
+                            title = "الموضوعات",
+                            subtitle = "تصفح بالتصنيف والباب",
+                            iconRes = R.drawable.ic_lucide_book_open,
+                            reduceMotion = prefs.reduceMotion,
+                            modifier = Modifier.weight(1f).testTag("home_gateway_topics"),
+                            onClick = { viewModel.openEncyclopediaHub(1) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        EncyclopediaGatewayTile(
+                            title = "الأحاديث القدسية",
+                            subtitle = "القدسيات من المصنفات",
+                            iconRes = R.drawable.ic_lucide_sparkles,
+                            reduceMotion = prefs.reduceMotion,
+                            highlight = true,
+                            modifier = Modifier.weight(1f).testTag("home_qudsi_chip"),
+                            onClick = { viewModel.openQudsiScreen() }
+                        )
+                        EncyclopediaGatewayTile(
+                            title = "فهرس الرواة",
+                            subtitle = "بحث وتصفح بالصحابي",
+                            iconRes = R.drawable.ic_lucide_history,
+                            reduceMotion = prefs.reduceMotion,
+                            modifier = Modifier.weight(1f).testTag("home_narrators_chip"),
+                            onClick = { viewModel.openNarratorsScreen() }
+                        )
+                    }
                 }
-            )
+            }
         }
 
-        // 8. Collections Grid (2 columns, uniform bordered cards)
-        if (viewModel.isLoadingManifest) {
-            items(3) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        // 5. COMPACT SUMMARY: المفضلة والمحفوظات
+        item {
+            MishkatCard(
+                onClick = { viewModel.navigateToTab("saved") },
+                reduceMotion = prefs.reduceMotion,
+                cornerRadius = 18.dp,
+                modifier = Modifier.testTag("home_saved_summary_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MishkatSkeletonCard(modifier = Modifier.weight(1f))
-                    MishkatSkeletonCard(modifier = Modifier.weight(1f))
-                }
-            }
-        } else if (viewModel.manifestError != null) {
-            item {
-                MishkatEmptyState(
-                    icon = Icons.Rounded.CloudOff,
-                    title = "تعذّر تحميل المصنفات",
-                    subtitle = viewModel.manifestError!!,
-                    actionLabel = "إعادة المحاولة",
-                    onAction = { viewModel.loadManifest() }
-                )
-            }
-        } else if (manifest != null) {
-            val chunked = manifest.collections.chunked(2)
-            itemsIndexed(chunked) { rowIndex, pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    pair.forEachIndexed { colIndex, c ->
-                        val index = rowIndex * 2 + colIndex + 1
-                        Box(modifier = Modifier.weight(1f)) {
-                            CollectionTile(
-                                index = index,
-                                collection = c,
-                                reduceMotion = prefs.reduceMotion
-                            ) {
-                                viewModel.openCollection(c)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_bookmark),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "المفضلة والمحفوظات",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (savedItems.isEmpty() && bookmarks.isEmpty() && notes.isEmpty()) {
+                                    "احفظ الأحاديث والعلامات وملاحظاتك للرجوع إليها دون إنترنت"
+                                } else {
+                                    "${savedItems.size} مفضلة · ${bookmarks.size} علامة · ${notes.size} ملاحظة"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lucide_chevron_left),
+                            contentDescription = "مكتبتي",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    if (pair.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                    if (latestSavedPair != null) {
+                        val savedText = if (prefs.showTashkeel) latestSavedPair.first.fullText
+                        else ArabicNormalizer.stripTashkeelForDisplay(latestSavedPair.first.fullText)
+                        Surface(
+                            color = extColors.matnSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = savedText,
+                                style = snippetStyle,
+                                color = extColors.onMatnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. SUBORDINATE: حديث عشوائي (Small quiet discovery card at the bottom)
+        item {
+            Surface(
+                color = extColors.surfaceContainer,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, extColors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = randomPair != null) {
+                        randomPair?.let { viewModel.openHadithDetail(it.first, it.second) }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_shuffle),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "حديث عشوائي",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MishkatTextIconButton(
+                                text = "تأمل",
+                                onClick = { viewModel.openRandomHadithScreen() }
+                            )
+                            MishkatSecondaryButton(
+                                text = if (viewModel.isLoadingRandomHadith) "..." else "حديث آخر",
+                                iconRes = R.drawable.ic_lucide_refresh_cw,
+                                enabled = !viewModel.isLoadingRandomHadith,
+                                pillShape = true,
+                                reduceMotion = prefs.reduceMotion,
+                                modifier = Modifier.testTag("random_hadith_btn"),
+                                onClick = { viewModel.pickNextRandomHadith() }
+                            )
+                        }
+                    }
+                    if (randomPair != null) {
+                        AnimatedContent(
+                            targetState = randomPair,
+                            transitionSpec = {
+                                if (prefs.reduceMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn() togetherWith fadeOut()
+                                }
+                            },
+                            label = "RandomHadithMiniSwap"
+                        ) { current ->
+                            val text = if (prefs.showTashkeel) current.first.fullText
+                            else ArabicNormalizer.stripTashkeelForDisplay(current.first.fullText)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = text,
+                                    style = snippetStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = current.second + (current.first.displayNumber?.let { " · حديث $it" } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -546,18 +781,102 @@ fun HomeScreen(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun HeroStatPill(text: String) {
+private fun HeroScopePill(
+    label: String,
+    @DrawableRes iconRes: Int? = null,
+    testTag: String? = null,
+    onClick: () -> Unit
+) {
     Surface(
-        color = Color(0x26FFFFFF),
+        onClick = onClick,
+        color = Color(0x24FFFFFF),
         shape = CircleShape,
-        border = BorderStroke(1.dp, Color(0x33FFFFFF))
+        border = BorderStroke(1.dp, Color(0x3DFFFFFF)),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
-        Text(
-            text = text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = Color(0xFFEDC06A),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun EncyclopediaGatewayTile(
+    title: String,
+    subtitle: String,
+    @DrawableRes iconRes: Int,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false,
+    onClick: () -> Unit
+) {
+    val extColors = LocalMishkatColors.current
+    MishkatCard(
+        onClick = onClick,
+        reduceMotion = reduceMotion,
+        containerColor = if (highlight) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else extColors.surfaceContainerLow,
+        cornerRadius = 16.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                color = if (highlight) MaterialTheme.colorScheme.primaryContainer else extColors.surfaceContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

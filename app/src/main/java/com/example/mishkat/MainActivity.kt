@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.screens.*
+import com.example.mishkat.ui.screens.wird.WirdScreen
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.MishkatTheme
 import com.example.mishkat.util.NotificationHelper
@@ -36,11 +37,13 @@ import com.example.mishkat.util.NotificationHelper
 class MainActivity : ComponentActivity() {
 
     private var pendingDeepLinkHadithUid by mutableStateOf<String?>(null)
+    private var pendingOpenTarget by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingDeepLinkHadithUid = intent?.getStringExtra(NotificationHelper.EXTRA_HADITH_ID)
+        pendingOpenTarget = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_TARGET)
 
         setContent {
             val viewModel: MainViewModel = viewModel()
@@ -52,6 +55,14 @@ class MainActivity : ComponentActivity() {
                 if (!targetUid.isNullOrBlank()) {
                     viewModel.openHadithByUid(targetUid)
                     pendingDeepLinkHadithUid = null
+                }
+            }
+
+            LaunchedEffect(pendingOpenTarget) {
+                val target = pendingOpenTarget
+                if (target == NotificationHelper.TARGET_WIRD) {
+                    viewModel.openWirdScreen("overview")
+                    pendingOpenTarget = null
                 }
             }
 
@@ -85,21 +96,27 @@ class MainActivity : ComponentActivity() {
                 ) {
                     when {
                         detailContext != null -> viewModel.closeHadithDetail()
+                        viewModel.currentTab == "wird" && viewModel.wirdSubScreen != "overview" -> {
+                            viewModel.wirdSubScreen = "overview"
+                        }
+                        viewModel.currentTab == "wird" -> {
+                            viewModel.currentTab = viewModel.previousTab.takeIf { it != "wird" } ?: "home"
+                        }
                         viewModel.selectedNarrator != null -> viewModel.selectNarrator(null)
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
                         viewModel.currentTab in setOf("settings", "random", "qudsi", "narrators") -> {
                             viewModel.currentTab = viewModel.previousTab.takeIf {
-                                it !in setOf("settings", "random", "qudsi", "narrators")
-                            } ?: "home"
+                                it !in setOf("settings", "random", "qudsi", "narrators", "wird")
+                            } ?: "more"
                         }
-                        viewModel.currentTab == "book" -> viewModel.currentTab = "collections"
+                        viewModel.currentTab == "book" -> viewModel.openEncyclopediaHub(0)
                         else -> viewModel.currentTab = "home"
                     }
                 }
 
                 val showBottomBar = detailContext == null &&
-                    viewModel.currentTab !in setOf("settings", "random", "qudsi", "narrators")
+                    viewModel.currentTab !in setOf("settings", "random", "qudsi", "narrators", "wird")
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -143,6 +160,8 @@ class MainActivity : ComponentActivity() {
                                     "narrators" -> NarratorsScreen(viewModel)
                                     "random" -> RandomHadithScreen(viewModel)
                                     "saved" -> SavedScreen(viewModel)
+                                    "more" -> MoreScreen(viewModel)
+                                    "wird" -> WirdScreen(viewModel)
                                     "settings" -> SettingsScreen(viewModel)
                                 }
                             }
@@ -167,6 +186,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingDeepLinkHadithUid = intent.getStringExtra(NotificationHelper.EXTRA_HADITH_ID)
+        pendingOpenTarget = intent.getStringExtra(NotificationHelper.EXTRA_OPEN_TARGET)
     }
 }
 
@@ -185,10 +205,10 @@ private fun MishkatBottomBar(
     val items = remember {
         listOf(
             NavTabItem("home", "الرئيسية", R.drawable.ic_lucide_home),
-            NavTabItem("search", "البحث", R.drawable.ic_lucide_search),
             NavTabItem("encyclopedia", "الموسوعة", R.drawable.ic_lucide_book_open),
-            NavTabItem("collections", "المصنفات", R.drawable.ic_lucide_library),
-            NavTabItem("saved", "مكتبتي", R.drawable.ic_lucide_bookmark)
+            NavTabItem("search", "البحث", R.drawable.ic_lucide_search),
+            NavTabItem("saved", "مكتبتي", R.drawable.ic_lucide_bookmark),
+            NavTabItem("more", "المزيد", R.drawable.ic_lucide_ellipsis)
         )
     }
 
@@ -200,7 +220,8 @@ private fun MishkatBottomBar(
         ) {
             items.forEach { item ->
                 val selected = currentTab == item.key ||
-                    (item.key == "collections" && currentTab == "book")
+                    (item.key == "encyclopedia" && currentTab in setOf("collections", "book", "qudsi")) ||
+                    (item.key == "more" && currentTab in setOf("settings", "random", "narrators"))
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onSelectTab(item.key) },
