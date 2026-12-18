@@ -30,15 +30,11 @@ fun BookScreen(viewModel: MainViewModel) {
     val detail = viewModel.collectionDetail
     val selectedBook = viewModel.selectedBook
     val hadiths = viewModel.currentHadiths
-    val downloads = viewModel.downloadsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
 
     // 0 = Current Book Reading, 1 = All Books in Collection
     var levelTab by remember(collection?.id) { mutableStateOf(0) }
-
-    val isBookDownloaded = selectedBook != null && collection != null &&
-        downloads.any { it.key == "${collection.id}:${selectedBook.key}" }
 
     Column(
         modifier = Modifier
@@ -76,31 +72,13 @@ fun BookScreen(viewModel: MainViewModel) {
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_search,
-                        contentDescription = "بحث في المصنف",
-                        circular = true,
-                        reduceMotion = prefs.reduceMotion,
-                        onClick = { viewModel.openSearchWithCollection(collection?.id) }
-                    )
-                    MishkatSecondaryButton(
-                        text = when {
-                            viewModel.isDownloadingBook -> "جارٍ ${(viewModel.downloadProgress * 100).toInt()}%"
-                            isBookDownloaded -> "محفوظ"
-                            else -> "حفظ الكتاب"
-                        },
-                        iconRes = R.drawable.ic_lucide_download,
-                        selected = isBookDownloaded,
-                        pillShape = true,
-                        enabled = !viewModel.isDownloadingBook && selectedBook != null,
-                        reduceMotion = prefs.reduceMotion,
-                        onClick = { viewModel.downloadCurrentBook() }
-                    )
-                }
+                MishkatIconBoxButton(
+                    iconRes = R.drawable.ic_lucide_search,
+                    contentDescription = "بحث في المصنف",
+                    circular = true,
+                    reduceMotion = prefs.reduceMotion,
+                    onClick = { viewModel.openSearchWithCollection(collection?.id) }
+                )
             }
 
             // Navigation Breadcrumb Path Box

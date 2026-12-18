@@ -328,4 +328,31 @@ class MishkatCoreRobolectricTest {
         assertEquals("ن و ي", hit!!.root)
         assertEquals(1, reloaded.getCachedWordsForHadith("bukhari:1:0001:1").size)
     }
+
+    @Test
+    fun `hadith ai explanation cache stores and retrieves complete structured explanation`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storage = ExtendedStorage(context)
+        val aiExp = com.example.mishkat.data.ai.HadithAiExplanation(
+            hadithUid = "bukhari:1:0001:1",
+            title = "الأعمال بالنيات",
+            generalExplanation = "أصل عظيم في قبول الطاعات",
+            contextAndOccasion = "قاله النبي صلى الله عليه وسلم في المدينة",
+            vocabulary = listOf(
+                com.example.mishkat.data.ai.HadithVocabItem("النيات", "نوي", "المقاصد")
+            ),
+            benefits = listOf("وجوب الإخلاص لله تعالى"),
+            practicalGuidance = listOf("تصحيح القصد قبل العمل"),
+            scholarlySummary = "حديث تدور عليه أحكام الإسلام"
+        )
+        storage.saveHadithAiExplanation(aiExp)
+
+        val reloaded = ExtendedStorage(context)
+        val hit = reloaded.getCachedHadithAiExplanation("bukhari:1:0001:1")
+        assertNotNull("Expected cached AI explanation to be found", hit)
+        assertEquals("الأعمال بالنيات", hit!!.title)
+        assertEquals(1, hit.vocabulary.size)
+        assertEquals("النيات", hit.vocabulary.first().word)
+        assertEquals("وجوب الإخلاص لله تعالى", hit.benefits.first())
+    }
 }

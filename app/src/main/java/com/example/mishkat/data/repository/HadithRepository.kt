@@ -69,7 +69,6 @@ class HadithRepository(private val context: Context) {
     }
 
     val savedHadiths: StateFlow<List<SavedHadithRecord>> = localStorage.savedFlow
-    val downloads: StateFlow<List<DownloadRecord>> = localStorage.downloadFlow
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = extendedStorage.progressFlow
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = extendedStorage.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = extendedStorage.notesFlow
@@ -99,14 +98,6 @@ class HadithRepository(private val context: Context) {
                 savedAt = System.currentTimeMillis()
             )
         )
-    }
-
-    fun saveDownload(key: String, name: String, collectionName: String, pages: List<String>) {
-        localStorage.saveDownload(key, name, collectionName, pages)
-    }
-
-    fun removeDownload(key: String) {
-        localStorage.removeDownload(key)
     }
 
     fun saveProgress(record: ReadingProgressRecord) {

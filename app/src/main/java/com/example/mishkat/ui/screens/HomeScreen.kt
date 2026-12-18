@@ -39,7 +39,6 @@ import com.example.mishkat.ui.theme.LocalMishkatColors
 @Composable
 fun HomeScreen(viewModel: MainViewModel) {
     val manifest = viewModel.manifest
-    val downloadsCount = viewModel.downloadsFlow.collectAsState().value.size
     val progressList = viewModel.progressFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val daily = viewModel.dailyHadith
@@ -153,7 +152,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                             text = "${manifest?.collections?.size ?: 18} مصنفاً"
                         )
                         HeroStatPill(
-                            text = "المحفوظ محلياً: $downloadsCount"
+                            text = "مكتبة بدون إنترنت"
                         )
                     }
                 }
@@ -256,11 +255,11 @@ fun HomeScreen(viewModel: MainViewModel) {
                     }
                 )
                 MishkatCapsuleButton(
-                    label = "التنزيلات",
+                    label = "مكتبتي",
                     selected = false,
-                    iconRes = R.drawable.ic_lucide_download,
+                    iconRes = R.drawable.ic_lucide_bookmark,
                     reduceMotion = prefs.reduceMotion,
-                    onClick = { viewModel.navigateToTab("downloads") }
+                    onClick = { viewModel.navigateToTab("saved") }
                 )
             }
         }

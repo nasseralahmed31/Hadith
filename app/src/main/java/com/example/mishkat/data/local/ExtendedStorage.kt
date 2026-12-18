@@ -1,6 +1,7 @@
 package com.example.mishkat.data.local
 
 import android.content.Context
+import com.example.mishkat.data.ai.HadithAiExplanation
 import com.example.mishkat.data.ai.WordMeaningExplanation
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -69,6 +70,7 @@ class ExtendedStorage(context: Context) {
     private val prefsFile = File(context.filesDir, "app_preferences_v2.json")
     private val legacyPrefsFile = File(context.filesDir, "app_preferences.json")
     private val wordMeaningsFile = File(context.filesDir, "word_meanings_cache.json")
+    private val hadithAiExplanationsFile = File(context.filesDir, "hadith_ai_explanations_cache.json")
 
     private val _progressFlow = MutableStateFlow<List<ReadingProgressRecord>>(loadList(progressFile))
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = _progressFlow.asStateFlow()
@@ -267,5 +269,18 @@ class ExtendedStorage(context: Context) {
         }
         list.add(0, explanation)
         saveList(wordMeaningsFile, list.take(500), _wordMeaningsFlow)
+    }
+
+    private val _hadithAiExplanationsFlow = MutableStateFlow<List<HadithAiExplanation>>(loadList(hadithAiExplanationsFile))
+
+    fun getCachedHadithAiExplanation(hadithUid: String): HadithAiExplanation? {
+        return _hadithAiExplanationsFlow.value.firstOrNull { it.hadithUid == hadithUid }
+    }
+
+    fun saveHadithAiExplanation(explanation: HadithAiExplanation) {
+        val list = _hadithAiExplanationsFlow.value.toMutableList()
+        list.removeAll { it.hadithUid == explanation.hadithUid }
+        list.add(0, explanation)
+        saveList(hadithAiExplanationsFile, list.take(200), _hadithAiExplanationsFlow)
     }
 }

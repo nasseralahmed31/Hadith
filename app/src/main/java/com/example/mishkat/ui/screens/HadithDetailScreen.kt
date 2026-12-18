@@ -304,7 +304,13 @@ fun HadithDetailScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                    MishkatHadithTypeBadge(isAthar = hadith.isAthar)
+                }
             }
 
             // Separated Isnad & Narrator Section
@@ -449,6 +455,12 @@ fun HadithDetailScreen(
                     }
                 }
             }
+
+            // Advanced AI Hadith & Word Explanation Button
+            MishkatAdvancedAiExplainButton(
+                onClick = { viewModel.openHadithAiExplanation(hadith, collectionName) },
+                reduceMotion = prefs.reduceMotion
+            )
 
             // 3-Column Action Row (نسخ / مشاركة / حفظ)
             Row(

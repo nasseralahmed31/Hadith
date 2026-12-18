@@ -150,6 +150,29 @@ data class Hadith(
         get() = hadeethencId1?.takeIf { it.isNotBlank() }
             ?: explanationId?.takeIf { it.isNotBlank() }
             ?: hadeethencId2?.takeIf { it.isNotBlank() }
+
+    val isAthar: Boolean
+        get() {
+            val full = (fullText + " " + isnadAr.orEmpty() + " " + narrator.orEmpty() + " " + bookNameAr.orEmpty()).lowercase()
+            val hasProphet = full.contains("رسول الله") || 
+                             full.contains("النبي") || 
+                             full.contains("صلى الله عليه") || 
+                             full.contains("ﷺ") || 
+                             full.contains("قال رسول") || 
+                             full.contains("عن النبي")
+            if (hasProphet) return false
+
+            val startsWithCompanion = full.startsWith("عن عمر") || 
+                                      full.startsWith("عن علي") || 
+                                      full.startsWith("عن ابن عمر") || 
+                                      full.startsWith("عن ابن عباس") || 
+                                      full.startsWith("عن أبي بكر") || 
+                                      full.startsWith("عن عثمان") ||
+                                      full.startsWith("قال عمر") ||
+                                      full.startsWith("قال ابن مسعود") ||
+                                      full.startsWith("عن عائشة")
+            return startsWithCompanion
+        }
 }
 
 data class ExplanationResponse(

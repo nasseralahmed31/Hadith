@@ -87,9 +87,9 @@ class MainActivity : ComponentActivity() {
                         detailContext != null -> viewModel.closeHadithDetail()
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
-                        viewModel.currentTab in setOf("settings", "random", "qudsi", "downloads") -> {
+                        viewModel.currentTab in setOf("settings", "random", "qudsi") -> {
                             viewModel.currentTab = viewModel.previousTab.takeIf {
-                                it !in setOf("settings", "random", "qudsi", "downloads")
+                                it !in setOf("settings", "random", "qudsi")
                             } ?: "home"
                         }
                         viewModel.currentTab == "book" -> viewModel.currentTab = "collections"
@@ -140,7 +140,6 @@ class MainActivity : ComponentActivity() {
                                     "book" -> BookScreen(viewModel)
                                     "qudsi" -> QudsiScreen(viewModel)
                                     "random" -> RandomHadithScreen(viewModel)
-                                    "downloads" -> DownloadsScreen(viewModel)
                                     "saved" -> SavedScreen(viewModel)
                                     "settings" -> SettingsScreen(viewModel)
                                 }
@@ -149,6 +148,7 @@ class MainActivity : ComponentActivity() {
 
                         ExplanationBottomSheet(viewModel)
                         WordMeaningBottomSheet(viewModel)
+                        HadithAiExplanationBottomSheet(viewModel)
 
                         viewModel.cardDialogHadith?.let { (hadith, colName) ->
                             HadithCardDialog(
@@ -200,8 +200,7 @@ private fun MishkatBottomBar(
         ) {
             items.forEach { item ->
                 val selected = currentTab == item.key ||
-                    (item.key == "collections" && currentTab == "book") ||
-                    (item.key == "home" && currentTab == "downloads")
+                    (item.key == "collections" && currentTab == "book")
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onSelectTab(item.key) },

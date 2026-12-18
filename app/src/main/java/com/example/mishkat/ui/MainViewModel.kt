@@ -8,6 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mishkat.data.ai.FirebaseWordMeaningRepository
+import com.example.mishkat.data.ai.HadithAiExplanation
+import com.example.mishkat.data.ai.HadithAiExplanationRepository
+import com.example.mishkat.data.ai.HadithAiRepository
+import com.example.mishkat.data.ai.HadithAiUiState
 import com.example.mishkat.data.ai.TappedWordToken
 import com.example.mishkat.data.ai.WordMeaningAiRepository
 import com.example.mishkat.data.ai.WordMeaningExplanation
@@ -39,10 +43,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val searchEngine = SearchEngine(application)
     val extendedStorage = ExtendedStorage(application)
     private val wordMeaningRepository: WordMeaningAiRepository = FirebaseWordMeaningRepository()
+    private val hadithAiRepository: HadithAiRepository = HadithAiExplanationRepository()
 
     // Flows
     val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
-    val downloadsFlow: StateFlow<List<DownloadRecord>> = repository.downloads
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = repository.progressFlow
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = repository.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = repository.notesFlow
@@ -124,12 +128,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var cachedWordsForDetailHadith by mutableStateOf<List<WordMeaningExplanation>>(emptyList())
         private set
     private var wordMeaningJob: Job? = null
-
-    // Download progress
-    var isDownloadingBook by mutableStateOf(false)
+ 
+    // Hadith AI Explanation State
+    private val _hadithAiUiState = MutableStateFlow<HadithAiUiState>(HadithAiUiState.Idle)
+    val hadithAiUiState: StateFlow<HadithAiUiState> = _hadithAiUiState.asStateFlow()
+    var hadithAiSheetVisible by mutableStateOf(false)
         private set
-    var downloadProgress by mutableStateOf(0f)
+    var selectedAiHadith by mutableStateOf<Hadith?>(null)
         private set
+    var selectedAiCollectionName by mutableStateOf("")
+        private set
+    private var hadithAiJob: Job? = null
 
     // Search State
     var searchQuery by mutableStateOf("")
@@ -788,39 +797,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         explanationModalVisible = false
     }
 
-    fun downloadCurrentBook() {
-        val col = selectedCollection ?: return
-        val book = selectedBook ?: return
-        if (book.pages.isEmpty() || isDownloadingBook) return
+    fun openHadithAiExplanation(
+        hadith: Hadith,
+        collectionName: String = "",
+        forceRefresh: Boolean = false
+    ) {
+        hadithAiJob?.cancel()
+        selectedAiHadith = hadith
+        val resolvedCol = collectionName.ifBlank { detailContext?.collectionName ?: "مكتبة مشكاة" }
+        selectedAiCollectionName = resolvedCol
+        hadithAiSheetVisible = true
 
-        viewModelScope.launch {
-            isDownloadingBook = true
-            downloadProgress = 0f
+        if (!forceRefresh) {
+            val cached = extendedStorage.getCachedHadithAiExplanation(hadith.uniqueId)
+            if (cached != null) {
+                _hadithAiUiState.value = HadithAiUiState.Success(cached, fromCache = true)
+                return
+            }
+        }
+
+        val title = hadith.bookNameAr ?: resolvedCol
+        _hadithAiUiState.value = HadithAiUiState.Loading(title)
+        hadithAiJob = viewModelScope.launch {
             try {
-                var done = 0
-                for (p in book.pages) {
-                    repository.getPageHadiths(p)
-                    done++
-                    downloadProgress = done.toFloat() / book.pages.size.toFloat()
-                }
-                repository.saveDownload(
-                    key = "${col.id}:${book.key}",
-                    name = book.displayName,
-                    collectionName = col.displayName,
-                    pages = book.pages
+                val exp = hadithAiRepository.explainHadith(hadith, resolvedCol)
+                extendedStorage.saveHadithAiExplanation(exp)
+                _hadithAiUiState.value = HadithAiUiState.Success(exp, fromCache = false)
+            } catch (e: Exception) {
+                Log.e("MishkatAiExplanation", "Failed to generate Hadith AI explanation", e)
+                _hadithAiUiState.value = HadithAiUiState.Error(
+                    e.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "تعذّر توليد شرح الحديث حالياً. يرجى المحاولة مرة أخرى."
                 )
-                showMessage("تم حفظ «${book.displayName}» للقراءة دون اتصال")
-            } catch (_: Exception) {
-                showMessage("تعذّر حفظ الكتاب")
-            } finally {
-                isDownloadingBook = false
             }
         }
     }
 
-    fun removeDownload(key: String) {
-        viewModelScope.launch {
-            repository.removeDownload(key)
-        }
+    fun retryHadithAiExplanation(forceRefresh: Boolean = true) {
+        val h = selectedAiHadith ?: detailContext?.hadith ?: return
+        openHadithAiExplanation(h, selectedAiCollectionName, forceRefresh = forceRefresh)
+    }
+
+    fun dismissHadithAiSheet() {
+        hadithAiJob?.cancel()
+        hadithAiSheetVisible = false
     }
 }
