@@ -127,7 +127,7 @@ private fun MishkatApp(repo:HadithRepository){
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(10.dp))
  if(notice.isNotBlank())Text(notice,Modifier.clickable{notice=""}.padding(8.dp),color=MaterialTheme.colorScheme.primary)
  when{
- hadith!=null->HadithDetail(hadith!!,fontSize,lineSpace,font,
+ hadith!=null->StitchHadithDetail(hadith!!,fontSize,lineSpace,font,
   onSave={addEntry("saved",hJson(it));notice="أُضيف إلى المحفوظات"},
   onDownload={addEntry("offlineHadiths",hJson(it));notice="حُفظ الحديث محلياً دون اتصال"},
   onCopy={val cm=ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;cm.setPrimaryClip(android.content.ClipData.newPlainText("حديث",hText(it)));notice="تم نسخ الحديث"},
@@ -139,14 +139,14 @@ private fun MishkatApp(repo:HadithRepository){
   onTag={targetHadith=it;dialog="tag";dialogText=""},
   onGroup={targetHadith=it;dialog="group";dialogText=""},
   onShare={ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,hText(it)),"مشاركة الحديث"))})
- tab=="المكتبة"->LibraryScreen(manifest,collection,book,bookRows,pageIndex,currentPages.size,::openCollection,::openBook,::openHadith,::download,::loadPage,{ch->currentPages=ch.pages;currentHashes=ch.page_sha256;loadPage(0)})
- tab=="البحث"->SearchScreen(query,{query=it},manifest,searchCollection,{searchCollection=it},searchGrade,{searchGrade=it},results,{results=it},repo,::openHadith)
+ tab=="المكتبة"->StitchLibraryScreen(manifest,collection,book,bookRows,pageIndex,currentPages.size,::openCollection,::openBook,::openHadith,::download,::loadPage,{ch->currentPages=ch.pages;currentHashes=ch.page_sha256;loadPage(0)})
+ tab=="البحث"->StitchSearchScreen(query,{query=it},manifest,searchCollection,{searchCollection=it},searchGrade,{searchGrade=it},results,{results=it},repo,::openHadith)
  tab=="الأذكار"->AdhkarScreen(adhkarData,{adhkarData=it},user,::saveUser)
  tab=="الرواة"->NarratorsScreen(narratorData,{narratorData=it},repo,::openHadith)
- tab=="المحفوظات"->SavedScreen(entries("saved"),::removeEntry)
+ tab=="المحفوظات"->StitchSavedScreen(entries("saved"),::removeEntry)
  tab=="التنزيلات"->DownloadsScreen(cacheCount,repo,::refresh,::pauseDownloads,::resumeDownloads,entries("offlineHadiths"))
  tab=="الدراسة"->StudyScreen(user,::saveUser)
- else->SettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},user,{scope.launch{val arr=JSONArray();repo.cachedPages().forEach{p->arr.put(JSONObject().put("path",p.path).put("json",p.json).put("sha256",p.sha256).put("savedAt",p.savedAt))};val settings=JSONObject().put("font",fontSize).put("line",lineSpace).put("fontFamily",font).put("themeMode",themeMode).put("nightStart",nightStart).put("nightEnd",nightEnd);val history=JSONArray();(prefs.getStringSet("search_history",emptySet())?:emptySet()).forEach{history.put(it)};backupText=JSONObject().put("version",4).put("user",user).put("settings",settings).put("searchHistory",history).put("offlinePages",arr).toString();export.launch("mishkat-backup.json")}},{import.launch(arrayOf("application/json"))},themeMode,{themeMode=it;prefs.edit().putString("themeMode",it).apply()},nightStart,{nightStart=it;prefs.edit().putString("nightStart",it).apply()},nightEnd,{nightEnd=it;prefs.edit().putString("nightEnd",it).apply()})
+ else->StitchSettingsScreen(fontSize,{fontSize=it;prefs.edit().putFloat("font",it).apply()},lineSpace,{lineSpace=it;prefs.edit().putFloat("line",it).apply()},font,{font=it;prefs.edit().putString("font",it).apply()},user,{scope.launch{val arr=JSONArray();repo.cachedPages().forEach{p->arr.put(JSONObject().put("path",p.path).put("json",p.json).put("sha256",p.sha256).put("savedAt",p.savedAt))};val settings=JSONObject().put("font",fontSize).put("line",lineSpace).put("fontFamily",font).put("themeMode",themeMode).put("nightStart",nightStart).put("nightEnd",nightEnd);val history=JSONArray();(prefs.getStringSet("search_history",emptySet())?:emptySet()).forEach{history.put(it)};backupText=JSONObject().put("version",4).put("user",user).put("settings",settings).put("searchHistory",history).put("offlinePages",arr).toString();export.launch("mishkat-backup.json")}},{import.launch(arrayOf("application/json"))},themeMode,{themeMode=it;prefs.edit().putString("themeMode",it).apply()},nightStart,{nightStart=it;prefs.edit().putString("nightStart",it).apply()},nightEnd,{nightEnd=it;prefs.edit().putString("nightEnd",it).apply()})
  }
  }
  }
