@@ -612,3 +612,163 @@ fun StitchSettingsScreen(
         }
     }
 }
+
+
+@Composable
+fun StitchEncyclopediaScreen(onTopicSelected: (String) -> Unit) {
+    val topics = listOf(
+        "العقيدة والإيمان" to listOf("الإيمان بالله", "التوحيد", "الإيمان بالملائكة", "الإيمان باليوم الآخر"),
+        "الأخلاق والآداب" to listOf("بر الوالدين وصلة الرحم", "الصدق والأمانة", "حسن الخلق", "التواضع ولين الجانب"),
+        "الطهارة والصلاة" to listOf("الطهارة", "الوضوء", "الصلاة", "الخشوع في الصلاة"),
+        "المعاملات والبيوع" to listOf("البيع والشراء", "الأمانة في المعاملات", "الربا", "الحقوق المالية")
+    )
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item { MishkatPageHeader("الموسوعة الحديثية", "تصفح الأحاديث حسب الموضوعات، بالبحث في نصوص المصدر") }
+        items(topics) { (title, children) ->
+            StitchOutlineCard {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(10.dp))
+                children.forEach { child ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onTopicSelected(child) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(child, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بحث في الموضوع", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (child != children.last()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+        item {
+            Text(
+                "تُستخدم الموضوعات كعبارات بحث في فهرس الأحاديث؛ لا تُعرض أعداد موضوعية غير موجودة في مصدر البيانات.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun StitchQudsiScreen(
+    manifest: DatasetManifest?,
+    repo: HadithRepository,
+    onOpen: (Hadith) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var records by remember { mutableStateOf<List<SearchRecord>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val markers = remember {
+        listOf("فيما يرويه عن ربه", "عن ربه عز وجل", "عن الله تبارك وتعالى", "قال الله تعالى", "قال الله عز وجل", "يقول الله عز وجل")
+    }
+    LaunchedEffect(manifest?.collections?.map { it.id }) {
+        val collections = manifest?.collections ?: emptyList()
+        if (collections.isNotEmpty() && records.isEmpty()) {
+            busy = true
+            try {
+                records = collections.flatMap { repo.searchIndex(it.id).records }
+                    .filter { row ->
+                        val text = stitchNormalize(row.text_ar + " " + row.matn_ar + " " + row.isnad_ar)
+                        markers.any { text.contains(stitchNormalize(it)) }
+                    }
+                    .distinctBy { it.collection_id + ":" + it.id }
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحميل المرشحات"
+            }
+            busy = false
+        }
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            MishkatPageHeader("الأحاديث القدسية", "مرشحات نصية من فهرس المصدر")
+            StitchOutlineCard {
+                Text(
+                    "تنبيه: لا يتضمن الفهرس الحالي تصنيفاً مستقلاً موثّقاً للأحاديث القدسية؛ لذلك تعرض هذه الصفحة الروايات التي تطابق صيغاً نصية محددة، ولا تدّعي حصر جميع الأحاديث القدسية.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            Text("${records.size} رواية مرشحة", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+        }
+        items(records) { row ->
+            StitchOutlineCard(Modifier.clickable {
+                scope.launch {
+                    runCatching {
+                        val index = repo.collection(row.collection_id)
+                        val selectedBook = index.books.find { it.key == row.book_key }
+                        val hadith = selectedBook?.pages?.flatMap { repo.page(it) }?.find { it.id == row.id }
+                            ?.copy(collection_id = index.id, collection_name_ar = index.name_ar, book_key = selectedBook.key, book_name_ar = selectedBook.name_ar)
+                        if (hadith != null) onOpen(hadith)
+                    }
+                }
+            }) {
+                Text(row.collection_name_ar + " • " + row.hadith_number, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(8.dp))
+                MishkatMatnSurface {
+                    Text(row.matn_ar.ifBlank { row.text_ar }, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 32.sp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StitchRandomScreen(
+    hadith: Hadith?,
+    busy: Boolean,
+    onNext: () -> Unit,
+    onSave: (Hadith) -> Unit,
+    onCopy: (Hadith) -> Unit,
+    onShare: (Hadith) -> Unit
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item { MishkatPageHeader("حديث للتأمل", "حديث مختار من بيانات المكتبة") }
+        if (hadith == null) {
+            item {
+                StitchOutlineCard {
+                    Text(if (busy) "جارٍ اختيار الحديث..." else "اضغط للحصول على حديث")
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    else Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text("حديث عشوائي") }
+                }
+            }
+        } else {
+            item {
+                StitchOutlineCard {
+                    Text(hadith.collection_name_ar + " • " + hadith.book_name_ar, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(12.dp))
+                    if (hadith.narrator.isNotBlank()) Text(hadith.narrator, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MishkatMatnSurface {
+                        Text(
+                            hadith.matn_ar.ifBlank { hadith.text_ar },
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                    Text("المرجع: " + hadith.reference.ifBlank { hadith.source_reference }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        IconButton(onClick = { onCopy(hadith) }) { Icon(Icons.Default.ContentCopy, contentDescription = "نسخ") }
+                        IconButton(onClick = { onShare(hadith) }) { Icon(Icons.Default.Share, contentDescription = "مشاركة") }
+                        IconButton(onClick = { onSave(hadith) }) { Icon(Icons.Default.Bookmark, contentDescription = "حفظ") }
+                    }
+                }
+            }
+            item {
+                Button(onClick = onNext, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Text("حديث آخر")
+                }
+            }
+        }
+    }
+}
