@@ -396,7 +396,7 @@ fun StitchSearchScreen(
                         runCatching {
                             val index = repo.collection(row.collection_id)
                             val selectedBook = index.books.find { it.key == row.book_key }
-                            val hadith = selectedBook?.pages?.asSequence()?.flatMap { repo.page(it).asSequence() }?.find { it.id == row.id }
+                            val hadith = selectedBook?.pages?.flatMap { repo.page(it) }?.find { it.id == row.id }
                                 ?.copy(collection_id = index.id, collection_name_ar = index.name_ar, book_key = selectedBook.key, book_name_ar = selectedBook.name_ar)
                             if (hadith != null) onOpen(hadith)
                         }
