@@ -1,0 +1,23 @@
+name: Export Mishkat SQLite Database
+on:
+  push:
+    branches: [export-mishkat-sqlite]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact Mishkat dataset
+        uses: actions/checkout@v4
+        with:
+          ref: export-mishkat-sqlite
+      - name: Build SQLite database
+        run: python3 tools/export_sqlite.py
+      - name: Upload database file
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mishkat-SQLite-47159
+          path: mishkat_47159.db
+          if-no-files-found: error
+          retention-days: 3
