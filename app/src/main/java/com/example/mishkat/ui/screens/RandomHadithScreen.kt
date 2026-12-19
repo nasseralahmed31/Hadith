@@ -1,12 +1,13 @@
 package com.example.mishkat.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -18,11 +19,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +37,7 @@ import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.util.HadithCopyHelper
 
 @Composable
 fun RandomHadithScreen(viewModel: MainViewModel) {
@@ -208,17 +213,79 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    MishkatIconBoxButton(
-                                        iconRes = R.drawable.ic_lucide_copy,
+                                    InteractiveHadithCopyControl(
                                         contentDescription = "نسخ",
-                                        circular = true,
                                         reduceMotion = prefs.reduceMotion,
-                                        onClick = {
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("Hadith", hadith.fullText))
-                                            viewModel.showMessage("تم نسخ نص الحديث")
+                                        modifier = Modifier.testTag("random_copy_hadith_btn"),
+                                        onCopy = { withTashkeel ->
+                                            HadithCopyHelper.copyHadithToClipboard(
+                                                context = context,
+                                                hadithBody = hadith.fullText,
+                                                withTashkeel = withTashkeel,
+                                                clipLabel = "Hadith"
+                                            )
+                                            viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
                                         }
-                                    )
+                                    ) { isPressed, isMenuActive ->
+                                        val scale by animateFloatAsState(
+                                            targetValue = if (isPressed && !prefs.reduceMotion) 0.87f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
+                                            label = "RandomCopyScale"
+                                        )
+                                        val bgColor by animateColorAsState(
+                                            targetValue = when {
+                                                isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                                else -> extColors.surfaceContainerLow
+                                            },
+                                            animationSpec = tween(durationMillis = 140),
+                                            label = "RandomCopyBg"
+                                        )
+                                        val borderCol by animateColorAsState(
+                                            targetValue = when {
+                                                isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                                isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                else -> extColors.cardBorder.copy(alpha = 0.8f)
+                                            },
+                                            animationSpec = tween(durationMillis = 140),
+                                            label = "RandomCopyBorder"
+                                        )
+                                        val tint by animateColorAsState(
+                                            targetValue = when {
+                                                isMenuActive || isPressed -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            animationSpec = tween(durationMillis = 120),
+                                            label = "RandomCopyTint"
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .size(48.dp)
+                                                .graphicsLayer {
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Surface(
+                                                color = bgColor,
+                                                shape = CircleShape,
+                                                border = BorderStroke(1.dp, borderCol),
+                                                shadowElevation = if (isPressed || isMenuActive) 0.dp else 1.dp,
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_lucide_copy),
+                                                        contentDescription = "نسخ",
+                                                        tint = tint,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     MishkatIconBoxButton(
                                         iconRes = R.drawable.ic_lucide_share_2,
                                         contentDescription = "مشاركة",
@@ -231,6 +298,14 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
                                             }
                                             context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
                                         }
+                                    )
+                                    MishkatIconBoxButton(
+                                        iconRes = R.drawable.ic_lucide_image,
+                                        contentDescription = "حفظ كصورة",
+                                        circular = true,
+                                        reduceMotion = prefs.reduceMotion,
+                                        modifier = Modifier.testTag("random_save_image_btn"),
+                                        onClick = { viewModel.openCardDialog(hadith, collectionName) }
                                     )
                                     MishkatIconBoxButton(
                                         iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,

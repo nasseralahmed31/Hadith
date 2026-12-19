@@ -173,6 +173,9 @@ class MainActivity : ComponentActivity() {
                             HadithCardDialog(
                                 hadith = hadith,
                                 collectionName = colName,
+                                readingFontKey = prefs.readingFontFamily,
+                                initialShowTashkeel = prefs.showTashkeel,
+                                onShowMessage = { viewModel.showMessage(it) },
                                 onDismiss = { viewModel.cardDialogHadith = null }
                             )
                         }

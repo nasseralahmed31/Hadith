@@ -45,6 +45,7 @@ data class WirdDailySession(
     val targetCount: Int = 10,
     val hadithUids: List<String> = emptyList(),
     val completedUids: List<String> = emptyList(),
+    val viewedUids: List<String> = emptyList(),
     val currentIndex: Int = 0,
     val goalCompleted: Boolean = false,
     val sourceSignature: String = "all"
@@ -63,6 +64,13 @@ data class WirdDailySession(
     fun isCompletedToday(uid: String, todayKey: String): Boolean =
         dateKey == todayKey && uid in completedUids
 }
+
+data class WirdPickResult(
+    val pickedUids: List<String> = emptyList(),
+    val totalUniqueInSource: Int = 0,
+    val remainingUnreadBeforePick: Int = 0,
+    val remainingUnreadAfterPick: Int = 0
+)
 
 data class WirdMarkResult(
     val added: Boolean,

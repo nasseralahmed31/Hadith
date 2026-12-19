@@ -64,9 +64,27 @@ class WirdStorage(context: Context) {
         WirdConfig()
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun sanitizeSession(raw: WirdDailySession): WirdDailySession {
+        val safeQueue = (raw.hadithUids as List<String>?).orEmpty().distinct()
+        val safeCompleted = (raw.completedUids as List<String>?).orEmpty().distinct()
+        val safeViewed = (raw.viewedUids as List<String>?).orEmpty().distinct()
+        val maxIdx = (safeQueue.size - 1).coerceAtLeast(0)
+        return raw.copy(
+            dateKey = (raw.dateKey as String?).orEmpty(),
+            targetCount = raw.targetCount.coerceIn(1, 200),
+            hadithUids = safeQueue,
+            completedUids = safeCompleted,
+            viewedUids = safeViewed,
+            currentIndex = raw.currentIndex.coerceIn(0, maxIdx),
+            sourceSignature = (raw.sourceSignature as String?).orEmpty().ifBlank { "all" }
+        )
+    }
+
     private fun loadSession(): WirdDailySession = try {
         if (sessionFile.exists()) {
-            gson.fromJson(sessionFile.readText(), WirdDailySession::class.java) ?: WirdDailySession()
+            gson.fromJson(sessionFile.readText(), WirdDailySession::class.java)?.let(::sanitizeSession)
+                ?: WirdDailySession()
         } else {
             WirdDailySession()
         }
@@ -98,9 +116,10 @@ class WirdStorage(context: Context) {
     }
 
     private fun persistSession(session: WirdDailySession) {
-        _sessionFlow.value = session
+        val safe = sanitizeSession(session)
+        _sessionFlow.value = safe
         try {
-            sessionFile.writeText(gson.toJson(session))
+            sessionFile.writeText(gson.toJson(safe))
         } catch (_: Exception) {}
     }
 
@@ -134,23 +153,31 @@ class WirdStorage(context: Context) {
         preserveExistingProgress: Boolean = true
     ) {
         val cur = _sessionFlow.value
-        val sameDay = preserveExistingProgress && cur.dateKey == dateKey
-        val preservedCompleted = if (sameDay) cur.completedUids.distinct() else emptyList()
-        val distinctQueue = queueUids.distinct()
-        val mergedQueue = if (sameDay && preservedCompleted.isNotEmpty()) {
-            (preservedCompleted + distinctQueue.filterNot { it in preservedCompleted })
-                .take(maxOf(targetCount, preservedCompleted.size))
-        } else {
-            distinctQueue
-        }
         val safeTarget = targetCount.coerceIn(1, 200)
-        val restoredIdx = if (sameDay) cur.currentIndex.coerceIn(0, (mergedQueue.size - 1).coerceAtLeast(0)) else 0
+        val sameContext = preserveExistingProgress &&
+            cur.dateKey == dateKey &&
+            cur.sourceSignature == sourceSignature
+        val preservedCompleted = if (sameContext) cur.completedUids.distinct() else emptyList()
+        val preservedViewed = if (sameContext) cur.viewedUids.distinct() else emptyList()
+        val distinctQueue = queueUids.distinct()
+        val mergedQueue = if (sameContext && preservedCompleted.isNotEmpty()) {
+            (preservedCompleted + distinctQueue.filterNot { it in preservedCompleted })
+                .take(maxOf(safeTarget, preservedCompleted.size))
+        } else {
+            distinctQueue.take(safeTarget)
+        }
+        val restoredIdx = if (sameContext) {
+            cur.currentIndex.coerceIn(0, (mergedQueue.size - 1).coerceAtLeast(0))
+        } else {
+            0
+        }
         persistSession(
             WirdDailySession(
                 dateKey = dateKey,
                 targetCount = safeTarget,
                 hadithUids = mergedQueue,
                 completedUids = preservedCompleted,
+                viewedUids = preservedViewed,
                 currentIndex = restoredIdx,
                 goalCompleted = preservedCompleted.size >= safeTarget,
                 sourceSignature = sourceSignature
@@ -158,22 +185,94 @@ class WirdStorage(context: Context) {
         )
     }
 
+    fun replaceQueueUids(sanitizedUids: List<String>, dateKey: String = todayDateKey()) {
+        val cur = _sessionFlow.value
+        if (cur.dateKey != dateKey) return
+        val distinct = sanitizedUids.distinct()
+        if (distinct == cur.hadithUids) return
+        val safeIdx = cur.currentIndex.coerceIn(0, (distinct.size - 1).coerceAtLeast(0))
+        persistSession(
+            cur.copy(
+                hadithUids = distinct,
+                currentIndex = safeIdx
+            )
+        )
+    }
+
+    fun trimQueueToTarget(targetCount: Int, dateKey: String = todayDateKey()) {
+        val cur = _sessionFlow.value
+        if (cur.dateKey != dateKey) return
+        val safeTarget = targetCount.coerceIn(1, 200)
+        val desiredSize = maxOf(safeTarget, cur.completedUids.size)
+        if (cur.hadithUids.size <= desiredSize) return
+
+        val completedSet = cur.completedUids.toHashSet()
+        val currentUid = cur.hadithUids.getOrNull(cur.currentIndex)
+        val kept = ArrayList<String>(desiredSize)
+        val keptSet = HashSet<String>(desiredSize)
+        // Always retain completed items first, preserving original order
+        for (uid in cur.hadithUids) {
+            if (uid in completedSet && keptSet.add(uid)) {
+                kept.add(uid)
+            }
+        }
+        // Retain current position if possible before adding remaining unread items up to desiredSize
+        if (currentUid != null && currentUid !in keptSet && kept.size < desiredSize) {
+            if (keptSet.add(currentUid)) kept.add(currentUid)
+        }
+        for (uid in cur.hadithUids) {
+            if (kept.size >= desiredSize) break
+            if (keptSet.add(uid)) kept.add(uid)
+        }
+        val orderedKept = cur.hadithUids.filter { it in keptSet }
+        val newIdx = if (currentUid != null) {
+            orderedKept.indexOf(currentUid).takeIf { it >= 0 } ?: 0
+        } else {
+            0
+        }
+        persistSession(
+            cur.copy(
+                targetCount = safeTarget,
+                hadithUids = orderedKept,
+                currentIndex = newIdx.coerceIn(0, (orderedKept.size - 1).coerceAtLeast(0)),
+                goalCompleted = cur.completedUids.size >= safeTarget
+            )
+        )
+    }
+
     fun appendQueueUids(additionalUids: List<String>, dateKey: String = todayDateKey()) {
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey || additionalUids.isEmpty()) return
-        val existing = cur.hadithUids.toSet()
+        val existing = (cur.hadithUids + cur.completedUids + cur.viewedUids).toHashSet()
         val fresh = additionalUids.distinct().filterNot { it in existing }
         if (fresh.isEmpty()) return
         persistSession(cur.copy(hadithUids = cur.hadithUids + fresh))
     }
 
-    fun saveCurrentIndex(index: Int, dateKey: String = todayDateKey()) {
+    fun saveCurrentIndex(index: Int, dateKey: String = todayDateKey(), recordViewed: Boolean = true) {
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey || cur.hadithUids.isEmpty()) return
         val safeIdx = index.coerceIn(0, cur.hadithUids.lastIndex)
-        if (safeIdx != cur.currentIndex) {
-            persistSession(cur.copy(currentIndex = safeIdx))
+        val viewedUid = cur.hadithUids[safeIdx]
+        val updatedViewed = if (recordViewed && viewedUid !in cur.viewedUids) {
+            cur.viewedUids + viewedUid
+        } else {
+            cur.viewedUids
         }
+        if (safeIdx != cur.currentIndex || updatedViewed.size != cur.viewedUids.size) {
+            persistSession(
+                cur.copy(
+                    currentIndex = safeIdx,
+                    viewedUids = updatedViewed
+                )
+            )
+        }
+    }
+
+    fun markCurrentIndexViewed(dateKey: String = todayDateKey()) {
+        val cur = _sessionFlow.value
+        if (cur.dateKey != dateKey || cur.hadithUids.isEmpty()) return
+        saveCurrentIndex(cur.currentIndex, dateKey, recordViewed = true)
     }
 
     /**
@@ -279,6 +378,12 @@ class WirdStorage(context: Context) {
             .distinct()
             .count()
         return historyCountToday >= target
+    }
+
+    fun getAllReadUids(): Set<String> {
+        val fromHistory = _historyFlow.value.asSequence().map { it.hadithUid }.toSet()
+        val fromSession = _sessionFlow.value.completedUids.toSet()
+        return fromHistory + fromSession
     }
 
     fun getReadUidsExcludingToday(todayKey: String = todayDateKey()): Set<String> {

@@ -18,6 +18,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class HadithDetailContext(
     val hadith: Hadith,
@@ -194,6 +196,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var wirdCompletionDialogVisible by mutableStateOf(false)
     var wirdStatsSummary by mutableStateOf(wirdStorage.computeStats())
         private set
+    var wirdTotalUniqueInSource by mutableStateOf(0)
+        private set
+    var wirdRemainingUnreadInSource by mutableStateOf(0)
+        private set
+    var wirdShortageNotice by mutableStateOf<String?>(null)
+        private set
+    private val wirdLoadMutex = Mutex()
 
     // Snackbar feedback
     var snackbarMessage by mutableStateOf<String?>(null)
@@ -890,6 +899,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ==================== Wirdi Hadithi Actions ====================
 
+    private fun formatArabicHadithCount(count: Int): String = when (count) {
+        1 -> "حديث واحد"
+        2 -> "حديثان"
+        in 3..10 -> "$count أحاديث"
+        else -> "$count حديثاً"
+    }
+
     fun openWirdScreen(subScreen: String = "overview") {
         wirdSubScreen = subScreen
         wirdStatsSummary = wirdStorage.computeStats()
@@ -897,9 +913,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             previousTab = currentTab
             currentTab = "wird"
         }
-        if (subScreen == "reader") {
-            viewModelScope.launch { ensureTodayWirdLoaded() }
-        } else if (wirdHadiths.isEmpty()) {
+        val todayKey = wirdStorage.todayDateKey()
+        val cur = wirdSessionFlow.value
+        val cfg = wirdConfigFlow.value
+        if (subScreen == "reader" ||
+            wirdHadiths.isEmpty() ||
+            cur.dateKey != todayKey ||
+            cur.sourceSignature != cfg.sourceSignature
+        ) {
             viewModelScope.launch { ensureTodayWirdLoaded() }
         }
     }
@@ -919,6 +940,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         wirdStorage.saveCurrentIndex(firstUnread, todayKey)
                     }
                 }
+                wirdStorage.markCurrentIndexViewed(todayKey)
             }
         }
     }
@@ -927,15 +949,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wirdStatsSummary = wirdStorage.computeStats()
     }
 
-    private suspend fun ensureTodayWirdLoaded(forceRefreshSource: Boolean = false) {
+    internal suspend fun ensureTodayWirdLoaded(
+        forceRefreshSource: Boolean = false,
+        dateKeyOverride: String? = null
+    ) = wirdLoadMutex.withLock {
         isLoadingWird = true
         try {
-            val todayKey = wirdStorage.todayDateKey()
+            val todayKey = dateKeyOverride ?: wirdStorage.todayDateKey()
             val cfg = wirdConfigFlow.value
             val cur = wirdSessionFlow.value
             val target = cfg.dailyTarget.coerceIn(1, 200)
             val sig = cfg.sourceSignature
             val seed = todayKey.hashCode()
+            val allReadUids = wirdStorage.getAllReadUids()
 
             val needsFullRebuild = forceRefreshSource ||
                 cur.dateKey != todayKey ||
@@ -943,9 +969,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 cur.hadithUids.isEmpty()
 
             if (needsFullRebuild) {
-                val exclude = wirdStorage.getReadUidsExcludingToday(todayKey) +
-                    if (cur.dateKey == todayKey) cur.completedUids.toSet() else emptySet()
-                val queue = searchEngine.pickWirdHadithUids(
+                val sameContext = cur.dateKey == todayKey && cur.sourceSignature == sig
+                val exclude = if (sameContext) {
+                    allReadUids + cur.completedUids + cur.viewedUids
+                } else {
+                    allReadUids
+                }
+                val pickResult = searchEngine.pickWirdHadiths(
                     count = target,
                     sourceMode = cfg.sourceMode,
                     collectionId = cfg.sourceCollectionId,
@@ -957,26 +987,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     dateKey = todayKey,
                     targetCount = target,
                     sourceSignature = sig,
-                    queueUids = queue,
+                    queueUids = pickResult.pickedUids,
                     preserveExistingProgress = true
                 )
-            } else if (cur.hadithUids.size < target) {
-                val needed = target - cur.hadithUids.size
-                val exclude = wirdStorage.getReadUidsExcludingToday(todayKey) + cur.hadithUids.toSet()
-                val extra = searchEngine.pickWirdHadithUids(
-                    count = needed,
-                    sourceMode = cfg.sourceMode,
-                    collectionId = cfg.sourceCollectionId,
-                    bookKey = cfg.sourceBookKey,
-                    excludeUids = exclude,
-                    seed = seed + cur.hadithUids.size
-                )
-                wirdStorage.appendQueueUids(extra, todayKey)
+                wirdTotalUniqueInSource = pickResult.totalUniqueInSource
+                wirdRemainingUnreadInSource = pickResult.remainingUnreadAfterPick
+            } else {
+                val sanitized = searchEngine.sanitizeWirdQueueUids(cur.hadithUids)
+                if (sanitized != cur.hadithUids) {
+                    wirdStorage.replaceQueueUids(sanitized, todayKey)
+                }
+
+                if (sanitized.size < target) {
+                    val needed = target - sanitized.size
+                    val exclude = allReadUids + sanitized + cur.completedUids + cur.viewedUids
+                    val pickResult = searchEngine.pickWirdHadiths(
+                        count = needed,
+                        sourceMode = cfg.sourceMode,
+                        collectionId = cfg.sourceCollectionId,
+                        bookKey = cfg.sourceBookKey,
+                        excludeUids = exclude,
+                        seed = seed + sanitized.size
+                    )
+                    wirdStorage.appendQueueUids(pickResult.pickedUids, todayKey)
+                    wirdTotalUniqueInSource = pickResult.totalUniqueInSource
+                    wirdRemainingUnreadInSource = pickResult.remainingUnreadAfterPick
+                } else {
+                    if (sanitized.size > maxOf(target, cur.completedUids.size)) {
+                        wirdStorage.trimQueueToTarget(target, todayKey)
+                    }
+                    val activeSession = wirdStorage.sessionFlow.value
+                    val exclude = allReadUids + activeSession.hadithUids + activeSession.viewedUids
+                    val availability = searchEngine.getWirdSourceAvailability(
+                        sourceMode = cfg.sourceMode,
+                        collectionId = cfg.sourceCollectionId,
+                        bookKey = cfg.sourceBookKey,
+                        excludeUids = exclude
+                    )
+                    wirdTotalUniqueInSource = availability.totalUniqueInSource
+                    wirdRemainingUnreadInSource = availability.remainingUnreadAfterPick
+                }
             }
 
-            val updatedUids = wirdSessionFlow.value.hadithUids
+            val updatedUids = wirdStorage.sessionFlow.value.hadithUids
             wirdHadiths = searchEngine.getHadithsByUids(updatedUids)
             wirdStatsSummary = wirdStorage.computeStats(todayKey)
+
+            val queueSize = wirdHadiths.size
+            wirdShortageNotice = when {
+                wirdTotalUniqueInSource <= 0 -> null
+                queueSize == 0 ->
+                    "أتممت جميع الأحاديث غير المكررة في ${cfg.sourceDisplayLabel} ($wirdTotalUniqueInSource حديثاً). يمكنك تغيير المصدر لقراءة أحاديث جديدة."
+                queueSize < target ->
+                    "لم يتبقَّ في ${cfg.sourceDisplayLabel} سوى ${formatArabicHadithCount(queueSize)} غير مكرر من أصل هدفك ($target)، ولن تُعاد أحاديث سبق عرضها."
+                else -> null
+            }
         } finally {
             isLoadingWird = false
         }
@@ -1025,7 +1090,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wirdCompletionDialogVisible = true
             showMessage("أتممت وردك اليومي بفضل الله (${result.completedCount}/${result.targetCount})")
         } else {
-            val updated = wirdSessionFlow.value
+            val updated = wirdStorage.sessionFlow.value
             val nextUnreadAfter = ((idx + 1)..updated.hadithUids.lastIndex)
                 .firstOrNull { updated.hadithUids[it] !in updated.completedUids }
                 ?: updated.hadithUids.indexOfFirst { it !in updated.completedUids }
@@ -1035,7 +1100,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 wirdStorage.saveCurrentIndex(idx + 1, todayKey)
             }
             if (result.added) {
-                showMessage("تم احتساب الحديث (${result.completedCount}/${result.targetCount})")
+                if (updated.completedUids.size >= updated.hadithUids.size &&
+                    updated.hadithUids.size < result.targetCount &&
+                    wirdRemainingUnreadInSource == 0
+                ) {
+                    showMessage("أتممت جميع الأحاديث المتبقية دون تكرار (${result.completedCount} من أصل ${result.targetCount})")
+                } else {
+                    showMessage("تم احتساب الحديث (${result.completedCount}/${result.targetCount})")
+                }
             }
         }
     }

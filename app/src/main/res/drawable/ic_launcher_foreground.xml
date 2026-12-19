@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/mishkat_app_icon_1797451109460"
+        android:drawable="@drawable/mishkat_logo_foreground"
         android:gravity="center" />
 </layer-list>

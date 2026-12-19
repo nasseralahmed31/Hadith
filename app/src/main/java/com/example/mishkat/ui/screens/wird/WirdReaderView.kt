@@ -1,12 +1,13 @@
 package com.example.mishkat.ui.screens.wird
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -17,13 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -38,6 +41,7 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.util.HadithCopyHelper
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -139,12 +143,13 @@ fun WirdReaderView(viewModel: MainViewModel) {
                     }
                 }
                 hadiths.isEmpty() -> {
+                    val exhausted = viewModel.wirdTotalUniqueInSource > 0 && viewModel.wirdRemainingUnreadInSource == 0
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         MishkatEmptyState(
-                            icon = Icons.Rounded.MenuBook,
-                            title = "لا توجد أحاديث متاحة لهذا المصدر",
-                            subtitle = "جرّب تغيير مصدر الورد من الإعدادات أو اختيار جميع المصنفات.",
-                            actionLabel = "إعداد الورد",
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            title = if (exhausted) "أتممت جميع أحاديث هذا المصدر دون تكرار" else "لا توجد أحاديث متاحة لهذا المصدر",
+                            subtitle = viewModel.wirdShortageNotice ?: "جرّب تغيير مصدر الورد من الإعدادات أو اختيار جميع المصنفات.",
+                            actionLabel = "تغيير المصدر",
                             onAction = { viewModel.wirdSubScreen = "settings" }
                         )
                     }
@@ -192,6 +197,36 @@ fun WirdReaderView(viewModel: MainViewModel) {
                                 .padding(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            val shortageNotice = viewModel.wirdShortageNotice
+                            if (shortageNotice != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, extColors.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("wird_reader_shortage_notice")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = shortageNotice,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        if (completedCount >= hadiths.size) {
+                                            MishkatTextIconButton(
+                                                text = "تغيير مصدر الورد",
+                                                iconRes = R.drawable.ic_lucide_sliders,
+                                                onClick = { viewModel.wirdSubScreen = "settings" }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             Surface(
                                 color = extColors.surfaceContainerLow,
                                 shape = RoundedCornerShape(22.dp),
@@ -317,24 +352,86 @@ fun WirdReaderView(viewModel: MainViewModel) {
                                             reduceMotion = prefs.reduceMotion,
                                             onClick = { viewModel.toggleSaveHadith(curHadith, curColName) }
                                         )
-                                        MishkatIconBoxButton(
-                                            iconRes = R.drawable.ic_lucide_copy,
+                                        InteractiveHadithCopyControl(
                                             contentDescription = "نسخ الحديث",
-                                            circular = true,
                                             reduceMotion = prefs.reduceMotion,
-                                            onClick = {
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                val clipText = buildString {
-                                                    append(curHadith.fullText)
+                                            modifier = Modifier.testTag("wird_copy_hadith_btn"),
+                                            onCopy = { withTashkeel ->
+                                                val attribution = buildString {
                                                     append("\n[")
                                                     append(curColName)
                                                     curHadith.displayNumber?.let { append(" - $it") }
                                                     append("]")
                                                 }
-                                                cm.setPrimaryClip(ClipData.newPlainText("hadith", clipText))
-                                                viewModel.showMessage("تم نسخ الحديث")
+                                                HadithCopyHelper.copyHadithToClipboard(
+                                                    context = context,
+                                                    hadithBody = curHadith.fullText,
+                                                    withTashkeel = withTashkeel,
+                                                    attributionSuffix = attribution,
+                                                    clipLabel = "hadith"
+                                                )
+                                                viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel, shortVariant = true))
                                             }
-                                        )
+                                        ) { isPressed, isMenuActive ->
+                                            val scale by animateFloatAsState(
+                                                targetValue = if (isPressed && !prefs.reduceMotion) 0.87f else 1f,
+                                                animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
+                                                label = "WirdCopyScale"
+                                            )
+                                            val bgColor by animateColorAsState(
+                                                targetValue = when {
+                                                    isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                    isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                                    else -> extColors.surfaceContainerLow
+                                                },
+                                                animationSpec = tween(durationMillis = 140),
+                                                label = "WirdCopyBg"
+                                            )
+                                            val borderCol by animateColorAsState(
+                                                targetValue = when {
+                                                    isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                                    isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                    else -> extColors.cardBorder.copy(alpha = 0.8f)
+                                                },
+                                                animationSpec = tween(durationMillis = 140),
+                                                label = "WirdCopyBorder"
+                                            )
+                                            val tint by animateColorAsState(
+                                                targetValue = when {
+                                                    isMenuActive || isPressed -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                animationSpec = tween(durationMillis = 120),
+                                                label = "WirdCopyTint"
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(48.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = scale
+                                                        scaleY = scale
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Surface(
+                                                    color = bgColor,
+                                                    shape = CircleShape,
+                                                    border = BorderStroke(1.dp, borderCol),
+                                                    shadowElevation = if (isPressed || isMenuActive) 0.dp else 1.dp,
+                                                    modifier = Modifier.size(40.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.ic_lucide_copy),
+                                                            contentDescription = "نسخ الحديث",
+                                                            tint = tint,
+                                                            modifier = Modifier.size(19.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                         MishkatIconBoxButton(
                                             iconRes = R.drawable.ic_lucide_share_2,
                                             contentDescription = "مشاركة الحديث",
@@ -354,6 +451,14 @@ fun WirdReaderView(viewModel: MainViewModel) {
                                                 }
                                                 context.startActivity(Intent.createChooser(intent, "مشاركة الحديث"))
                                             }
+                                        )
+                                        MishkatIconBoxButton(
+                                            iconRes = R.drawable.ic_lucide_image,
+                                            contentDescription = "حفظ كصورة",
+                                            circular = true,
+                                            reduceMotion = prefs.reduceMotion,
+                                            modifier = Modifier.testTag("wird_save_image_btn"),
+                                            onClick = { viewModel.openCardDialog(curHadith, curColName) }
                                         )
                                     }
                                 }

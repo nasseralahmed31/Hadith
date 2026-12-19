@@ -386,21 +386,58 @@ private fun WirdOverviewContent(
                             trackColor = trackColor
                         )
 
+                        val shortageNotice = viewModel.wirdShortageNotice
+                        val noAvailableHadiths = viewModel.wirdHadiths.isEmpty() && !viewModel.isLoadingWird && shortageNotice != null
+                        if (shortageNotice != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, extColors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("wird_shortage_notice")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = shortageNotice,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    MishkatTextIconButton(
+                                        text = "تغيير مصدر الورد",
+                                        iconRes = R.drawable.ic_lucide_sliders,
+                                        modifier = Modifier.testTag("wird_shortage_change_source_btn"),
+                                        onClick = { viewModel.wirdSubScreen = "settings" }
+                                    )
+                                }
+                            }
+                        }
+
                         // Primary CTA
                         val ctaLabel = when {
+                            noAvailableHadiths -> "تغيير مصدر الورد"
                             goalDone -> "مراجعة ورد اليوم"
                             completed > 0 || (session.dateKey == todayKey && session.currentIndex > 0) -> "متابعة القراءة"
                             else -> "ابدأ القراءة"
                         }
                         MishkatPrimaryButton(
                             text = ctaLabel,
-                            iconRes = R.drawable.ic_lucide_book_open,
+                            iconRes = if (noAvailableHadiths) R.drawable.ic_lucide_sliders else R.drawable.ic_lucide_book_open,
                             pillShape = true,
                             reduceMotion = prefs.reduceMotion,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("wird_start_reading_btn"),
-                            onClick = { viewModel.openWirdReader() }
+                            onClick = {
+                                if (noAvailableHadiths) {
+                                    viewModel.wirdSubScreen = "settings"
+                                } else {
+                                    viewModel.openWirdReader()
+                                }
+                            }
                         )
                     }
                 }

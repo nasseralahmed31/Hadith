@@ -34,10 +34,11 @@ object ArabicNormalizer {
         if (c in TASHKEEL_OR_TATWEEL) return null
         return when (c) {
             'أ', 'إ', 'آ', 'ٱ' -> 'ا'
-            'ى' -> 'ي'
-            'ة' -> 'ه'
+            'ى', '\u06CC', '\u06D2' -> 'ي'
+            'ة', '\u06BE', '\u06C1', '\u06C3' -> 'ه'
             'ؤ' -> 'و'
             'ئ' -> 'ي'
+            '\u06A9' -> 'ك'
             'ﷺ' -> ' '
             else -> c
         }

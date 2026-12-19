@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.mishkat.data.local.WirdConfig
 import com.example.mishkat.data.local.WirdReadEntry
 import com.example.mishkat.data.local.WirdStorage
+import com.example.mishkat.data.model.CatalogItem
 import com.example.mishkat.data.search.SearchEngine
+import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.WirdReminderWorker
 import kotlinx.coroutines.runBlocking
@@ -220,5 +222,254 @@ class WirdRobolectricTest {
         assertTrue(bookQueue.isNotEmpty())
         val loaded = engine.getHadithsByUids(bookQueue)
         assertEquals(bookQueue.size, loaded.size)
+    }
+
+    @Test
+    fun `multi day nawawi40 never repeats read hadiths and reports shortage without refilling`() = runBlocking {
+        val engine1 = SearchEngine(context)
+        val storage1 = WirdStorage(context)
+
+        // Day 1: target 15 from nawawi40 (42 unique hadiths total)
+        val day1Pick = engine1.pickWirdHadiths(
+            count = 15,
+            sourceMode = "collection",
+            collectionId = "nawawi40",
+            excludeUids = storage1.getAllReadUids(),
+            seed = "2026-12-10".hashCode()
+        )
+        assertEquals(15, day1Pick.pickedUids.size)
+        assertEquals(42, day1Pick.totalUniqueInSource)
+        assertEquals(27, day1Pick.remainingUnreadAfterPick)
+        day1Pick.pickedUids.forEach { uid ->
+            storage1.markHadithCompleted(uid, "nawawi40", "الأربعون النووية", "2026-12-10")
+        }
+
+        // Simulate closing app / rebooting device
+        val storage2 = WirdStorage(context)
+        val engine2 = SearchEngine(context)
+
+        // Day 2: must exclude all 15 from Day 1
+        val day2Pick = engine2.pickWirdHadiths(
+            count = 15,
+            sourceMode = "collection",
+            collectionId = "nawawi40",
+            excludeUids = storage2.getAllReadUids(),
+            seed = "2026-12-11".hashCode()
+        )
+        assertEquals(15, day2Pick.pickedUids.size)
+        assertTrue((day1Pick.pickedUids intersect day2Pick.pickedUids.toSet()).isEmpty())
+        day2Pick.pickedUids.forEach { uid ->
+            storage2.markHadithCompleted(uid, "nawawi40", "الأربعون النووية", "2026-12-11")
+        }
+
+        // Day 3: only 12 unread remain; must return 12 (never refill to 15 with previously read items!)
+        val day3Pick = engine2.pickWirdHadiths(
+            count = 15,
+            sourceMode = "collection",
+            collectionId = "nawawi40",
+            excludeUids = storage2.getAllReadUids(),
+            seed = "2026-12-12".hashCode()
+        )
+        assertEquals(12, day3Pick.pickedUids.size)
+        assertEquals(0, day3Pick.remainingUnreadAfterPick)
+        val seenSoFar = (day1Pick.pickedUids + day2Pick.pickedUids).toSet()
+        assertTrue((seenSoFar intersect day3Pick.pickedUids.toSet()).isEmpty())
+        day3Pick.pickedUids.forEach { uid ->
+            storage2.markHadithCompleted(uid, "nawawi40", "الأربعون النووية", "2026-12-12")
+        }
+
+        // Day 4 after another restart: 0 unread left -> returns empty, never repeats!
+        val storage3 = WirdStorage(context)
+        val day4Pick = engine2.pickWirdHadiths(
+            count = 15,
+            sourceMode = "collection",
+            collectionId = "nawawi40",
+            excludeUids = storage3.getAllReadUids(),
+            seed = "2026-12-13".hashCode()
+        )
+        assertTrue(day4Pick.pickedUids.isEmpty())
+        assertEquals(0, day4Pick.remainingUnreadBeforePick)
+        assertEquals(42, storage3.historyFlow.value.size)
+    }
+
+    @Test
+    fun `orthographic duplicates are skipped while distinct narrations across sources or chains remain independent`() {
+        val engine = SearchEngine(context)
+        val items = listOf(
+            CatalogItem(
+                uid = "bukhari:1:1:0",
+                id = "b1",
+                cid = "bukhari",
+                cname = "صحيح البخاري",
+                bkey = "1",
+                num = "1",
+                nar = "أبو هريرة",
+                isnad = "حدثنا عبد الله عن مالك عن أبي هريرة",
+                matn = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى.",
+                txt = "حدثنا عبد الله عن مالك عن أبي هريرة إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى."
+            ),
+            // Same collection, same chain/narrator, same matn differing only in tashkeel, hamzas, and Persian Yeh/Keheh -> MUST BE DEDUPED
+            CatalogItem(
+                uid = "bukhari:99:1:4",
+                id = "b1_dup",
+                cid = "bukhari",
+                cname = "صحيح البخاري",
+                bkey = "99",
+                num = "6001",
+                nar = "ابي هريره",
+                isnad = "حدثنا عبدالله عن مالک عن ابى هريرة",
+                matn = "انما الاعمال بالنيات وانما لكل امرئ ما نوى",
+                txt = "حدثنا عبدالله عن مالک عن ابى هريرة انما الاعمال بالنيات وانما لكل امرئ ما نوى"
+            ),
+            // Same matn in Muslim (different source & ID) -> independent narration, MUST BE KEPT
+            CatalogItem(
+                uid = "muslim:1:1:0",
+                id = "m1",
+                cid = "muslim",
+                cname = "صحيح مسلم",
+                bkey = "1",
+                num = "1907",
+                nar = "عمر بن الخطاب",
+                isnad = "حدثنا يحيى بن يحيى عن عمر بن الخطاب",
+                matn = "إنما الأعمال بالنيات وإنما لكل امرئ ما نوى",
+                txt = "حدثنا يحيى بن يحيى عن عمر بن الخطاب إنما الأعمال بالنيات وإنما لكل امرئ ما نوى"
+            ),
+            // Same collection (bukhari) & similar matn via a DIFFERENT chain/narrator -> independent narration, MUST BE KEPT
+            CatalogItem(
+                uid = "bukhari:50:1:2",
+                id = "b2_diff_chain",
+                cid = "bukhari",
+                cname = "صحيح البخاري",
+                bkey = "50",
+                num = "54",
+                nar = "عمر بن الخطاب",
+                isnad = "حدثنا الحميدي عبد الله بن الزبير عن عمر بن الخطاب",
+                matn = "إنما الأعمال بالنيات وإنما لكل امرئ ما نوى",
+                txt = "حدثنا الحميدي عبد الله بن الزبير عن عمر بن الخطاب إنما الأعمال بالنيات وإنما لكل امرئ ما نوى"
+            )
+        )
+
+        val result = engine.pickWirdHadithsFromItems(
+            items = items,
+            count = 10,
+            sourceMode = "all",
+            seed = 10
+        )
+        assertEquals(3, result.totalUniqueInSource)
+        assertEquals(3, result.pickedUids.size)
+        assertTrue("bukhari:1:1:0" in result.pickedUids)
+        assertFalse("Orthographic duplicate in same source/chain must be excluded", "bukhari:99:1:4" in result.pickedUids)
+        assertTrue("Distinct source narration (Muslim) must remain independent", "muslim:1:1:0" in result.pickedUids)
+        assertTrue("Distinct chain/narrator narration must remain independent", "bukhari:50:1:2" in result.pickedUids)
+
+        // If the canonical Bukhari entry is later excluded as already read, its orthographic twin must ALSO stay excluded!
+        val afterReadingOne = engine.pickWirdHadithsFromItems(
+            items = items,
+            count = 10,
+            sourceMode = "collection",
+            collectionId = "bukhari",
+            excludeUids = setOf("bukhari:1:1:0"),
+            seed = 11
+        )
+        assertEquals(listOf("bukhari:50:1:2"), afterReadingOne.pickedUids)
+    }
+
+    @Test
+    fun `book source mode picks hadiths strictly in sequential book order without repetition`() = runBlocking {
+        val engine = SearchEngine(context)
+        val books = engine.getBooksForCollection("bukhari")
+        // Pick a book that has multiple pages / > 6 hadiths (e.g. "2" = Kitab al-Iman)
+        val targetBook = books.firstOrNull { it.first == "2" }?.first ?: books.first().first
+
+        val batch1 = engine.pickWirdHadiths(
+            count = 4,
+            sourceMode = "book",
+            collectionId = "bukhari",
+            bookKey = targetBook
+        )
+        assertEquals(4, batch1.pickedUids.size)
+
+        val batch2 = engine.pickWirdHadiths(
+            count = 4,
+            sourceMode = "book",
+            collectionId = "bukhari",
+            bookKey = targetBook,
+            excludeUids = batch1.pickedUids.toSet()
+        )
+        assertTrue(batch2.pickedUids.isNotEmpty())
+        assertTrue((batch1.pickedUids intersect batch2.pickedUids.toSet()).isEmpty())
+
+        val combinedItems = engine.getHadithsByUids(batch1.pickedUids + batch2.pickedUids)
+        val numbers = combinedItems.mapNotNull { it.first.displayNumber?.toIntOrNull() }
+        assertTrue("Expected book numbers in non-decreasing sequential order: $numbers", numbers == numbers.sorted())
+    }
+
+    @Test
+    fun `viewModel handles mid day target growth source switch and restart without duplicate hadiths`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm1 = MainViewModel(app)
+
+        vm1.wirdStorage.updateConfig(
+            WirdConfig(
+                dailyTarget = 5,
+                sourceMode = "collection",
+                sourceCollectionId = "nawawi40",
+                sourceCollectionName = "الأربعون النووية"
+            )
+        )
+        vm1.ensureTodayWirdLoaded()
+        assertEquals(5, vm1.wirdHadiths.size)
+        assertNull(vm1.wirdShortageNotice)
+        val initialUids = vm1.wirdHadiths.map { it.first.uniqueId }
+        assertEquals(5, initialUids.toSet().size)
+
+        // Mark first two read
+        vm1.wirdGoToIndex(0)
+        vm1.markCurrentWirdHadithRead()
+        vm1.markCurrentWirdHadithRead()
+        assertEquals(2, vm1.wirdSessionFlow.value.completedUids.size)
+
+        // Mid-day target increase 5 -> 12: original 5 preserved, 7 distinct new items appended
+        vm1.wirdStorage.updateConfig(vm1.wirdConfigFlow.value.copy(dailyTarget = 12))
+        vm1.ensureTodayWirdLoaded()
+        assertEquals(12, vm1.wirdHadiths.size)
+        val expandedUids = vm1.wirdHadiths.map { it.first.uniqueId }
+        assertEquals(12, expandedUids.toSet().size)
+        assertTrue(initialUids.all { it in expandedUids })
+
+        // Switch source same day to qudsi40 and back to nawawi40 -> today's read UIDs never repeat & sessions don't leak
+        vm1.wirdStorage.updateConfig(
+            WirdConfig(
+                dailyTarget = 5,
+                sourceMode = "collection",
+                sourceCollectionId = "qudsi40",
+                sourceCollectionName = "الأربعون القدسية"
+            )
+        )
+        vm1.ensureTodayWirdLoaded(forceRefreshSource = true)
+        assertTrue(vm1.wirdHadiths.all { it.first.collectionId == "qudsi40" })
+        assertTrue(vm1.wirdSessionFlow.value.completedUids.isEmpty())
+
+        val readBeforeSwitch = vm1.wirdStorage.getAllReadUids()
+        vm1.wirdStorage.updateConfig(
+            WirdConfig(
+                dailyTarget = 50, // larger than 42 total in nawawi40 (with 2 already read today -> 40 remain)
+                sourceMode = "collection",
+                sourceCollectionId = "nawawi40",
+                sourceCollectionName = "الأربعون النووية"
+            )
+        )
+        vm1.ensureTodayWirdLoaded(forceRefreshSource = true)
+        val remainingUids = vm1.wirdHadiths.map { it.first.uniqueId }
+        assertEquals(40, remainingUids.size)
+        assertEquals(40, remainingUids.toSet().size)
+        assertTrue((readBeforeSwitch intersect remainingUids.toSet()).isEmpty())
+        assertNotNull("Expected shortage message when fewer non-duplicate hadiths remain", vm1.wirdShortageNotice)
+
+        // Simulate app restart / reboot and verify queue + history persisted cleanly
+        val vmAfterRestart = MainViewModel(app)
+        vmAfterRestart.ensureTodayWirdLoaded()
+        assertEquals(remainingUids, vmAfterRestart.wirdHadiths.map { it.first.uniqueId })
+        assertEquals(readBeforeSwitch, vmAfterRestart.wirdStorage.getAllReadUids())
     }
 }

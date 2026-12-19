@@ -1,10 +1,11 @@
 package com.example.mishkat.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -19,9 +20,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.util.HadithCopyHelper
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -383,17 +387,90 @@ fun HadithDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MishkatSecondaryButton(
-                    text = "نسخ",
-                    iconRes = R.drawable.ic_lucide_copy,
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Hadith", hadith.fullText))
-                        viewModel.showMessage("تم نسخ نص الحديث")
-                    },
-                    modifier = Modifier.weight(1f),
-                    reduceMotion = prefs.reduceMotion
-                )
+                InteractiveHadithCopyControl(
+                    contentDescription = "نسخ",
+                    reduceMotion = prefs.reduceMotion,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_copy_hadith_btn"),
+                    onCopy = { withTashkeel ->
+                        HadithCopyHelper.copyHadithToClipboard(
+                            context = context,
+                            hadithBody = hadith.fullText,
+                            withTashkeel = withTashkeel,
+                            clipLabel = "Hadith"
+                        )
+                        viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
+                    }
+                ) { isPressed, isMenuActive ->
+                    val scale by animateFloatAsState(
+                        targetValue = if (isPressed && !prefs.reduceMotion) 0.945f else 1f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+                        label = "DetailCopyScale"
+                    )
+                    val bgColor by animateColorAsState(
+                        targetValue = when {
+                            isMenuActive -> MaterialTheme.colorScheme.secondaryContainer
+                            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else -> extColors.surfaceContainerLow
+                        },
+                        animationSpec = tween(durationMillis = 140),
+                        label = "DetailCopyBg"
+                    )
+                    val fgColor by animateColorAsState(
+                        targetValue = when {
+                            isMenuActive -> MaterialTheme.colorScheme.onSecondaryContainer
+                            isPressed -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        animationSpec = tween(durationMillis = 120),
+                        label = "DetailCopyFg"
+                    )
+                    val borderCol by animateColorAsState(
+                        targetValue = when {
+                            isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else -> extColors.cardBorder
+                        },
+                        animationSpec = tween(durationMillis = 140),
+                        label = "DetailCopyBorder"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = bgColor,
+                        contentColor = fgColor,
+                        border = BorderStroke(1.dp, borderCol),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_copy),
+                                contentDescription = null,
+                                tint = fgColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "نسخ",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fgColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 MishkatSecondaryButton(
                     text = "مشاركة",
                     iconRes = R.drawable.ic_lucide_share_2,
@@ -416,6 +493,16 @@ fun HadithDetailScreen(
                     reduceMotion = prefs.reduceMotion
                 )
             }
+
+            MishkatSecondaryButton(
+                text = "حفظ كصورة",
+                iconRes = R.drawable.ic_lucide_image,
+                onClick = { viewModel.openCardDialog(hadith, collectionName) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("detail_save_image_btn"),
+                reduceMotion = prefs.reduceMotion
+            )
 
             // Metadata & Takhrij Card
             MishkatCard(reduceMotion = prefs.reduceMotion) {

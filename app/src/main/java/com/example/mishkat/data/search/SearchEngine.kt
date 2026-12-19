@@ -2,6 +2,7 @@ package com.example.mishkat.data.search
 
 import android.content.Context
 import android.util.Log
+import com.example.mishkat.data.local.WirdPickResult
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.google.gson.Gson
@@ -702,6 +703,54 @@ class SearchEngine(private val context: Context) {
         getRandomHadith(excludeUids, repository)
     }
 
+    private fun extractNumericOrder(raw: String): Int {
+        if (raw.isBlank()) return Int.MAX_VALUE
+        val digits = buildString {
+            var started = false
+            for (ch in raw) {
+                if (ch.isDigit()) {
+                    append(ch)
+                    started = true
+                } else if (started) {
+                    break
+                }
+            }
+        }
+        return digits.toIntOrNull() ?: Int.MAX_VALUE
+    }
+
+    /**
+     * Computes a canonical narration signature per collection/source + chain/narrator + normalized matn.
+     * - Prevents the exact same narration differing only in tashkeel, hamzas, or spelling variants from repeating.
+     * - Preserves independent narrations (`الروايات المختلفة`) that belong to different collections/sources
+     *   or carry distinct chains/narrators.
+     */
+    private fun normalizeForWirdSignature(raw: String): String {
+        return ArabicNormalizer.normalize(raw)
+            .replace("عبد الله", "عبدالله")
+            .replace("عبد الرحمن", "عبدالرحمن")
+    }
+
+    internal fun computeWirdNarrationSignature(item: CatalogItem): String {
+        val normFull = normalizeForWirdSignature(item.txt)
+        val rawMatn = item.matn.ifBlank { item.txt }
+        val normMatn = normalizeForWirdSignature(rawMatn).ifBlank { normFull }
+        val normIsnad = normalizeForWirdSignature(item.isnad)
+        val normNar = normalizeForWirdSignature(
+            NarratorNormalizer.cleanDisplayNarrator(item.nar) ?: item.nar
+        )
+        val chainKey = when {
+            normIsnad.isNotBlank() && normMatn.isNotBlank() && normIsnad != normFull -> "$normIsnad|$normNar"
+            normNar.isNotBlank() -> normNar
+            else -> ""
+        }
+        return if (chainKey.isNotBlank()) {
+            "${item.cid}|$chainKey|$normMatn"
+        } else {
+            "${item.cid}|$normFull"
+        }
+    }
+
     suspend fun getBooksForCollection(collectionId: String): List<Pair<String, String>> = withContext(Dispatchers.Default) {
         if (collectionId.isBlank()) return@withContext emptyList()
         val allItems = ensureCatalogLoaded()
@@ -713,22 +762,29 @@ class SearchEngine(private val context: Context) {
                 seen[key] = item.bname.ifBlank { "الكتاب $key" }
             }
         }
-        seen.entries.map { it.key to it.value }
+        seen.entries
+            .sortedWith(
+                compareBy<Map.Entry<String, String>>(
+                    {
+                        val k = it.key.lowercase()
+                        when {
+                            k == "introduction" || k == "intro" || k == "0" -> -1
+                            else -> k.toIntOrNull() ?: extractNumericOrder(k)
+                        }
+                    },
+                    { it.key }
+                )
+            )
+            .map { it.key to it.value }
     }
 
-    suspend fun pickWirdHadithUids(
-        count: Int,
+    private fun buildUniqueWirdPool(
+        items: List<CatalogItem>,
         sourceMode: String,
-        collectionId: String? = null,
-        bookKey: String? = null,
-        excludeUids: Set<String> = emptySet(),
-        seed: Int = 0
-    ): List<String> = withContext(Dispatchers.Default) {
-        val safeCount = count.coerceIn(1, 200)
-        val allItems = ensureCatalogLoaded()
-        if (allItems.isEmpty()) return@withContext emptyList()
-
-        val pool = allItems.filter { item ->
+        collectionId: String?,
+        bookKey: String?
+    ): List<CatalogItem> {
+        val rawPool = items.filter { item ->
             if (item.txt.isBlank()) return@filter false
             // Skip pure chapter headings so every wird item is a readable text
             if (item.isnad.isBlank() && item.txt.length < 95 && ArabicNormalizer.normalize(item.txt).startsWith("باب ")) {
@@ -741,36 +797,175 @@ class SearchEngine(private val context: Context) {
                 else -> true
             }
         }
-        if (pool.isEmpty()) return@withContext emptyList()
+        if (rawPool.isEmpty()) return emptyList()
 
-        val unreadPool = pool.filter { it.safeUid !in excludeUids }
-        val rng = Random(seed.toLong() + 1337L)
-
-        // For specific books, keep natural sequential order so reading through a book feels authentic
-        val picked = if (sourceMode == "book") {
-            val primary = unreadPool.take(safeCount).map { it.safeUid }
-            if (primary.size >= safeCount) {
-                primary
-            } else {
-                val remainder = pool.map { it.safeUid }
-                    .filterNot { it in primary }
-                    .take(safeCount - primary.size)
-                primary + remainder
-            }
+        val orderedPool = if (sourceMode == "book") {
+            rawPool.sortedWith(
+                compareBy<CatalogItem>(
+                    { extractNumericOrder(it.page) },
+                    { it.page },
+                    { it.idx },
+                    { extractNumericOrder(it.num) }
+                )
+            )
         } else {
-            val shuffledUnread = unreadPool.shuffled(rng).map { it.safeUid }
-            if (shuffledUnread.size >= safeCount) {
-                shuffledUnread.take(safeCount)
-            } else {
-                val used = shuffledUnread.toHashSet()
-                val refill = pool.shuffled(rng).map { it.safeUid }
-                    .filterNot { it in used }
-                    .take(safeCount - shuffledUnread.size)
-                shuffledUnread + refill
+            rawPool
+        }
+
+        val seenUids = HashSet<String>(orderedPool.size)
+        val seenSigs = HashSet<String>(orderedPool.size)
+        val uniquePool = ArrayList<CatalogItem>(orderedPool.size)
+        for (item in orderedPool) {
+            val uid = item.safeUid
+            if (!seenUids.add(uid)) continue
+            val sig = computeWirdNarrationSignature(item)
+            if (!seenSigs.add(sig)) continue
+            uniquePool.add(item)
+        }
+        return uniquePool
+    }
+
+    internal fun pickWirdHadithsFromItems(
+        items: List<CatalogItem>,
+        count: Int,
+        sourceMode: String,
+        collectionId: String? = null,
+        bookKey: String? = null,
+        excludeUids: Set<String> = emptySet(),
+        seed: Int = 0
+    ): WirdPickResult {
+        val safeCount = count.coerceIn(1, 200)
+        if (items.isEmpty()) return WirdPickResult()
+
+        val uniquePool = buildUniqueWirdPool(items, sourceMode, collectionId, bookKey)
+        if (uniquePool.isEmpty()) return WirdPickResult()
+
+        val excludedUids = excludeUids.toHashSet()
+        val byUid = items.associateBy { it.safeUid }
+        val byId = items.associateBy { it.id }
+        val excludedSigs = HashSet<String>(excludedUids.size + 8)
+        for (exUid in excludedUids) {
+            val exItem = byUid[exUid] ?: byId[exUid] ?: continue
+            excludedSigs.add(computeWirdNarrationSignature(exItem))
+        }
+
+        val unreadPool = uniquePool.filter { item ->
+            item.safeUid !in excludedUids && computeWirdNarrationSignature(item) !in excludedSigs
+        }
+        val remainingBefore = unreadPool.size
+
+        val rng = Random(seed.toLong() + 1337L)
+        val pickedItems = if (sourceMode == "book") {
+            unreadPool.take(safeCount)
+        } else {
+            unreadPool.shuffled(rng).take(safeCount)
+        }
+
+        // Strict final guard against any duplicate UID or narration signature within the returned batch
+        val pickedUids = ArrayList<String>(pickedItems.size)
+        val batchUids = HashSet<String>(pickedItems.size)
+        val batchSigs = HashSet<String>(pickedItems.size)
+        for (item in pickedItems) {
+            val uid = item.safeUid
+            val sig = computeWirdNarrationSignature(item)
+            if (batchUids.add(uid) && batchSigs.add(sig)) {
+                pickedUids.add(uid)
             }
         }
-        picked.distinct()
+
+        return WirdPickResult(
+            pickedUids = pickedUids,
+            totalUniqueInSource = uniquePool.size,
+            remainingUnreadBeforePick = remainingBefore,
+            remainingUnreadAfterPick = (remainingBefore - pickedUids.size).coerceAtLeast(0)
+        )
     }
+
+    suspend fun pickWirdHadiths(
+        count: Int,
+        sourceMode: String,
+        collectionId: String? = null,
+        bookKey: String? = null,
+        excludeUids: Set<String> = emptySet(),
+        seed: Int = 0
+    ): WirdPickResult = withContext(Dispatchers.Default) {
+        val allItems = ensureCatalogLoaded()
+        pickWirdHadithsFromItems(
+            items = allItems,
+            count = count,
+            sourceMode = sourceMode,
+            collectionId = collectionId,
+            bookKey = bookKey,
+            excludeUids = excludeUids,
+            seed = seed
+        )
+    }
+
+    suspend fun getWirdSourceAvailability(
+        sourceMode: String,
+        collectionId: String? = null,
+        bookKey: String? = null,
+        excludeUids: Set<String> = emptySet()
+    ): WirdPickResult = withContext(Dispatchers.Default) {
+        val allItems = ensureCatalogLoaded()
+        if (allItems.isEmpty()) return@withContext WirdPickResult()
+        val uniquePool = buildUniqueWirdPool(allItems, sourceMode, collectionId, bookKey)
+        if (uniquePool.isEmpty()) return@withContext WirdPickResult()
+
+        val excludedUids = excludeUids.toHashSet()
+        val byUid = catalogByUid ?: emptyMap()
+        val byId = catalogById ?: emptyMap()
+        val excludedSigs = HashSet<String>(excludedUids.size + 8)
+        for (exUid in excludedUids) {
+            val exItem = byUid[exUid] ?: byId[exUid] ?: continue
+            excludedSigs.add(computeWirdNarrationSignature(exItem))
+        }
+        val unreadCount = uniquePool.count { item ->
+            item.safeUid !in excludedUids && computeWirdNarrationSignature(item) !in excludedSigs
+        }
+        WirdPickResult(
+            pickedUids = emptyList(),
+            totalUniqueInSource = uniquePool.size,
+            remainingUnreadBeforePick = unreadCount,
+            remainingUnreadAfterPick = unreadCount
+        )
+    }
+
+    suspend fun sanitizeWirdQueueUids(uids: List<String>): List<String> = withContext(Dispatchers.Default) {
+        if (uids.isEmpty()) return@withContext emptyList()
+        ensureCatalogLoaded()
+        val byUid = catalogByUid ?: return@withContext uids.distinct()
+        val byId = catalogById.orEmpty()
+        val seenUids = HashSet<String>(uids.size)
+        val seenSigs = HashSet<String>(uids.size)
+        val result = ArrayList<String>(uids.size)
+        for (uid in uids) {
+            if (!seenUids.add(uid)) continue
+            val item = byUid[uid] ?: byId[uid]
+            if (item != null) {
+                val sig = computeWirdNarrationSignature(item)
+                if (!seenSigs.add(sig)) continue
+            }
+            result.add(uid)
+        }
+        result
+    }
+
+    suspend fun pickWirdHadithUids(
+        count: Int,
+        sourceMode: String,
+        collectionId: String? = null,
+        bookKey: String? = null,
+        excludeUids: Set<String> = emptySet(),
+        seed: Int = 0
+    ): List<String> = pickWirdHadiths(
+        count = count,
+        sourceMode = sourceMode,
+        collectionId = collectionId,
+        bookKey = bookKey,
+        excludeUids = excludeUids,
+        seed = seed
+    ).pickedUids
 
     suspend fun getHadithsByUids(uids: List<String>): List<Pair<Hadith, String>> = withContext(Dispatchers.IO) {
         if (uids.isEmpty()) return@withContext emptyList()

@@ -1,8 +1,5 @@
 package com.example.mishkat.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
@@ -44,6 +41,7 @@ import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
+import com.example.mishkat.util.HadithCopyHelper
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -400,23 +398,71 @@ fun HadithCard(
                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            HadithGhostActionButton(
-                                iconRes = R.drawable.ic_lucide_copy,
+                            InteractiveHadithCopyControl(
                                 contentDescription = "نسخ الحديث",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                reduceMotion = prefs.reduceMotion,
                                 modifier = Modifier.testTag("copy_hadith_btn"),
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val copyText = buildString {
-                                        append(hadith.fullText)
+                                onCopy = { withTashkeel ->
+                                    val attribution = buildString {
                                         append("\n\n— ")
                                         append(collectionName)
                                         hadith.displayNumber?.let { append(" (#$it)") }
                                     }
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Hadith", copyText))
-                                    viewModel.showMessage("تم نسخ نص الحديث")
+                                    HadithCopyHelper.copyHadithToClipboard(
+                                        context = context,
+                                        hadithBody = hadith.fullText,
+                                        withTashkeel = withTashkeel,
+                                        attributionSuffix = attribution,
+                                        clipLabel = "Hadith"
+                                    )
+                                    viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
                                 }
-                            )
+                            ) { isPressed, isMenuActive ->
+                                val copyTint = if (isMenuActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                val copyScale by animateFloatAsState(
+                                    targetValue = if (isPressed && !prefs.reduceMotion) 0.84f else 1f,
+                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
+                                    label = "CopyGhostScale"
+                                )
+                                val copyBg by animateColorAsState(
+                                    targetValue = when {
+                                        isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                        isPressed -> copyTint.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
+                                    },
+                                    animationSpec = tween(durationMillis = 120),
+                                    label = "CopyGhostBg"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
+                                        .graphicsLayer {
+                                            scaleX = copyScale
+                                            scaleY = copyScale
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(copyBg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_lucide_copy),
+                                            contentDescription = "نسخ الحديث",
+                                            tint = copyTint,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
 
                             HadithGhostActionButton(
                                 iconRes = R.drawable.ic_lucide_share_2,
@@ -486,6 +532,21 @@ fun HadithCard(
                                         onClick = {
                                             moreMenuExpanded = false
                                             viewModel.openExplanation(hadith, collectionName)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("حفظ كصورة") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painterResource(R.drawable.ic_lucide_image),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("menu_save_hadith_image_btn"),
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            viewModel.openCardDialog(hadith, collectionName)
                                         }
                                     )
                                     DropdownMenuItem(
