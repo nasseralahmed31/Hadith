@@ -15,25 +15,24 @@ if OUT.exists():
 db = sqlite3.connect(OUT)
 db.execute("PRAGMA journal_mode=DELETE")
 db.execute("PRAGMA synchronous=FULL")
+db.execute("PRAGMA temp_store=MEMORY")
 db.executescript("""
 CREATE TABLE collections (
   id TEXT PRIMARY KEY,
   name_ar TEXT NOT NULL,
   hadith_count INTEGER NOT NULL,
-  book_count INTEGER NOT NULL,
-  source_json TEXT NOT NULL
+  book_count INTEGER NOT NULL
 );
 CREATE TABLE books (
   collection_id TEXT NOT NULL,
   book_key TEXT NOT NULL,
   name_ar TEXT NOT NULL,
   hadith_count INTEGER NOT NULL,
-  source_json TEXT NOT NULL,
   PRIMARY KEY(collection_id, book_key),
   FOREIGN KEY(collection_id) REFERENCES collections(id)
 );
 CREATE TABLE hadiths (
-  row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  row_id INTEGER PRIMARY KEY,
   uid TEXT NOT NULL UNIQUE,
   collection_id TEXT NOT NULL,
   collection_name_ar TEXT,
@@ -56,7 +55,6 @@ CREATE TABLE hadiths (
   source_reference TEXT,
   url_source TEXT,
   has_variants TEXT,
-  source_json TEXT NOT NULL,
   FOREIGN KEY(collection_id) REFERENCES collections(id)
 );
 CREATE INDEX idx_hadith_collection_number ON hadiths(collection_id, hadith_number);
@@ -74,17 +72,15 @@ try:
             index_path = DATA / "collections" / cid / "index.json"
             index = json.loads(index_path.read_text(encoding="utf-8"))
             db.execute(
-                "INSERT INTO collections VALUES(?,?,?,?,?)",
-                (cid, c["name_ar"], int(c["hadith_count"]), int(c["book_count"]),
-                 json.dumps(c, ensure_ascii=False))
+                "INSERT INTO collections VALUES(?,?,?,?)",
+                (cid, c["name_ar"], int(c["hadith_count"]), int(c["book_count"]))
             )
 
             for book in index.get("books", []):
                 bkey = str(book.get("key", ""))
                 db.execute(
-                    "INSERT INTO books VALUES(?,?,?,?,?)",
-                    (cid, bkey, book.get("name_ar", ""), int(book.get("hadith_count", 0)),
-                     json.dumps(book, ensure_ascii=False))
+                    "INSERT INTO books VALUES(?,?,?,?)",
+                    (cid, bkey, book.get("name_ar", ""), int(book.get("hadith_count", 0)))
                 )
                 for rel in book.get("pages", []):
                     if rel in seen_pages:
@@ -105,8 +101,7 @@ try:
                             h.get("text_ar"), h.get("isnad_ar"), h.get("matn_ar"),
                             h.get("closing_ar"), h.get("narrator"), h.get("grade_ar"),
                             h.get("source_grade"), h.get("source_reference"),
-                            h.get("url_source"), h.get("has_variants"),
-                            json.dumps(h, ensure_ascii=False, separators=(",", ":"))
+                            h.get("url_source"), h.get("has_variants")
                         )
                         db.execute("""
                           INSERT INTO hadiths (
@@ -114,8 +109,8 @@ try:
                             reference, in_book_reference, book_number, book_key, book_name_ar,
                             chapter_number, chapter_name_ar, text_ar, isnad_ar, matn_ar,
                             closing_ar, narrator, grade_ar, source_grade, source_reference,
-                            url_source, has_variants, source_json
-                          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            url_source, has_variants
+                          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """, values)
                         total += 1
 
@@ -129,4 +124,5 @@ try:
 finally:
     db.close()
 
-print(f"Created {OUT} with {total} hadiths from {len(manifest['collections'])} collections.")
+size = OUT.stat().st_size
+print(f"Created {OUT} with {total} hadiths from {len(manifest['collections'])} collections; {size:,} bytes.")
