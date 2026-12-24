@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,12 +32,34 @@ fun BookScreen(viewModel: MainViewModel) {
     val selectedBook = viewModel.selectedBook
     val hadiths = viewModel.currentHadiths
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val readStates = viewModel.readStatesFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
 
     // 0 = Current Book Reading, 1 = All Books in Collection
     var levelTab by remember(collection?.id) { mutableStateOf(0) }
     var quickJumpVisible by remember { mutableStateOf(false) }
     var bookSearchQuery by remember(collection?.id) { mutableStateOf("") }
+    var unreadOnly by remember(collection?.id, selectedBook?.key) { mutableStateOf(false) }
+
+    val readCountInSelectedBook = remember(readStates, collection?.id, selectedBook?.key) {
+        val colId = collection?.id ?: return@remember 0
+        val bkKey = selectedBook?.key ?: return@remember 0
+        readStates.values.count { it.collectionId == colId && it.bookKey == bkKey }
+    }
+    val readCountsByBook = remember(readStates, collection?.id) {
+        val colId = collection?.id ?: return@remember emptyMap()
+        readStates.values
+            .filter { it.collectionId == colId && !it.bookKey.isNullOrBlank() }
+            .groupingBy { it.bookKey!! }
+            .eachCount()
+    }
+    val lastReadInBook = remember(readStates, collection?.id, selectedBook?.key) {
+        val colId = collection?.id ?: return@remember null
+        val bkKey = selectedBook?.key ?: return@remember null
+        readStates.values
+            .filter { it.collectionId == colId && it.bookKey == bkKey }
+            .maxByOrNull { it.lastReadAt }
+    }
 
     Column(
         modifier = Modifier
@@ -267,7 +290,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                                 )
                                             }
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(
                                                 text = book.displayName,
                                                 style = MaterialTheme.typography.titleMedium,
@@ -275,11 +298,22 @@ fun BookScreen(viewModel: MainViewModel) {
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val bookRead = readCountsByBook[book.key] ?: 0
                                             Text(
-                                                text = "${book.hadithCount.toLocaleString()} حديثاً • ${book.pages.size} صفحات",
+                                                text = "${book.hadithCount.toLocaleString()} حديثاً • ${book.pages.size} صفحات" +
+                                                    if (bookRead > 0) " • مقروء $bookRead" else "",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (bookRead > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                            if (book.hadithCount > 0 && bookRead > 0) {
+                                                val ratio = (bookRead.toFloat() / book.hadithCount.toFloat()).coerceIn(0f, 1f)
+                                                LinearProgressIndicator(
+                                                    progress = { ratio },
+                                                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    trackColor = extColors.surfaceContainer
+                                                )
+                                            }
                                         }
                                     }
                                     Icon(
@@ -315,19 +349,99 @@ fun BookScreen(viewModel: MainViewModel) {
                     }
                     else -> {
                         val colName = collection?.displayName ?: "مكتبة مشكاة"
-                        val siblings = remember(hadiths, colName) { hadiths.map { it to colName } }
+                        val totalInBook = selectedBook?.hadithCount ?: hadiths.size
+                        val displayedHadiths = remember(hadiths, readStates, unreadOnly) {
+                            if (!unreadOnly) hadiths else hadiths.filter { !readStates.containsKey(it.uniqueId) }
+                        }
+                        val siblings = remember(displayedHadiths, colName) { displayedHadiths.map { it to colName } }
+                        val ratio = if (totalInBook > 0) (readCountInSelectedBook.toFloat() / totalInBook.toFloat()).coerceIn(0f, 1f) else 0f
+                        val pct = (ratio * 100f).toInt().coerceIn(0, 100)
+
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("book_hadiths_list"),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
-                            items(hadiths, key = { it.uniqueId }) { h ->
-                                HadithCard(
-                                    hadith = h,
-                                    collectionName = colName,
-                                    viewModel = viewModel,
-                                    onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings) }
-                                )
+                            item {
+                                Surface(
+                                    color = extColors.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, extColors.cardBorder),
+                                    modifier = Modifier.fillMaxWidth().testTag("book_read_progress_card")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "تقدم القراءة في الكتاب: $readCountInSelectedBook / $totalInBook ($pct%)",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FilterChip(
+                                                selected = unreadOnly,
+                                                onClick = { unreadOnly = !unreadOnly },
+                                                label = { Text("غير المقروء") },
+                                                leadingIcon = {
+                                                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp).testTag("book_unread_filter_chip")
+                                            )
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { ratio },
+                                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = extColors.surfaceContainer
+                                        )
+                                        if (lastReadInBook != null) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "آخر قراءة: ${formatArabicDateTime(lastReadInBook.lastReadAt)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                TextButton(
+                                                    onClick = { viewModel.openHadithByUid(lastReadInBook.hadithUid) },
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("متابعة")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (displayedHadiths.isEmpty()) {
+                                item {
+                                    MishkatEmptyState(
+                                        icon = Icons.Rounded.OfflinePin,
+                                        title = "أتممت قراءة أحاديث هذه الصفحة",
+                                        subtitle = "انتقل للصفحة التالية أو ألغِ تصفية «غير المقروء».",
+                                        actionLabel = "إظهار الكل",
+                                        onAction = { unreadOnly = false }
+                                    )
+                                }
+                            } else {
+                                items(displayedHadiths, key = { it.uniqueId }) { h ->
+                                    HadithCard(
+                                        hadith = h,
+                                        collectionName = colName,
+                                        viewModel = viewModel,
+                                        onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings, sourceLabel = selectedBook?.displayName) }
+                                    )
+                                }
                             }
                         }
                     }

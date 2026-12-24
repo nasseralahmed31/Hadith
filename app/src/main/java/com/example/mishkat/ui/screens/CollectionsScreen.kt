@@ -29,6 +29,7 @@ fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
     val manifest = viewModel.manifest
     val prefs = viewModel.prefsFlow.collectAsState().value
     val planStats = viewModel.readingPlanFlow.collectAsState().value
+    val readStates = viewModel.readStatesFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
 
     Column(
@@ -183,7 +184,12 @@ fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
 
                     items(collections, key = { it.id }) { col ->
                         val isPrimaryTwo = col.id == "bukhari" || col.id == "muslim"
-                        val readInCol = planStats.collectionReadUids[col.id]?.size ?: 0
+                        val fromPlan = planStats.collectionReadUids[col.id].orEmpty()
+                        val fromReadStates = readStates.values.asSequence()
+                            .filter { it.collectionId == col.id }
+                            .map { it.hadithUid }
+                            .toSet()
+                        val readInCol = (fromPlan + fromReadStates).size
                         CollectionRowCard(
                             collection = col,
                             readCount = readInCol,

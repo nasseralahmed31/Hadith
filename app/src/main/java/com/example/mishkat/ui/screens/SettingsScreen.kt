@@ -465,6 +465,60 @@ fun SettingsScreen(viewModel: MainViewModel) {
             // 3. Flexible Multi-Schedule Notifications
             SettingsRemindersSection(viewModel)
 
+            // 3.5 Local-First User Data & Backup
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "بيانات المستخدم والنسخ الاحتياطي",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                MishkatCard(reduceMotion = prefs.reduceMotion, cornerRadius = 18.dp) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable { viewModel.openBackupRestoreScreen() }
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("settings_backup_row"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "تصدير واستيراد محلي آمن ونسخ تلقائي دون إنترنت",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("فتح", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        HorizontalDivider(color = extColors.cardBorder)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable { viewModel.openUserDataOverviewScreen() }
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("settings_user_data_row"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("إدارة بيانات المستخدم", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "المجموعات، الوسوم، الحفظ، وسلامة المعرفات",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("فتح", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
             // 4. App Info
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

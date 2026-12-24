@@ -1,11 +1,17 @@
 package com.example.mishkat.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,6 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -30,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.mishkat.data.local.userdb.*
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.HadithDetailContext
@@ -39,8 +53,11 @@ import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 import com.example.mishkat.util.HadithCopyHelper
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, FlowPreview::class)
 @Composable
 fun HadithDetailScreen(
     detail: HadithDetailContext,
@@ -53,6 +70,12 @@ fun HadithDetailScreen(
     val savedList = viewModel.savedHadithsFlow.collectAsState().value
     val bookmarks = viewModel.bookmarkFlow.collectAsState().value
     val notes = viewModel.notesFlow.collectAsState().value
+    val userTags = viewModel.userTagsFlow.collectAsState().value
+    val hadithTagsMap = viewModel.hadithTagsMapFlow.collectAsState().value
+    val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
+    val hadithCollectionsMap = viewModel.hadithCollectionsMapFlow.collectAsState().value
+    val readStates = viewModel.readStatesFlow.collectAsState().value
+    val memorizationList = viewModel.memorizationFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
     val systemDark = isSystemInDarkTheme()
     val currentlyDark = when (prefs.themeMode) {
@@ -67,6 +90,77 @@ fun HadithDetailScreen(
     var noteText by remember(hadith.uniqueId, existingNote) { mutableStateOf(existingNote) }
     var showIsnadPanel by remember(hadith.uniqueId) { mutableStateOf(false) }
 
+    val assignedTagIds = remember(hadith.uniqueId, hadithTagsMap) {
+        hadithTagsMap[hadith.uniqueId].orEmpty().toSet()
+    }
+    val assignedTags = remember(userTags, assignedTagIds) {
+        userTags.filter { it.tagId in assignedTagIds }
+    }
+    val assignedCollectionIds = remember(hadith.uniqueId, hadithCollectionsMap) {
+        hadithCollectionsMap[hadith.uniqueId].orEmpty().toSet()
+    }
+    val assignedCollections = remember(personalCollections, assignedCollectionIds) {
+        personalCollections.filter { it.collectionId in assignedCollectionIds }
+    }
+    val readState = readStates[hadith.uniqueId]
+    val memItem = memorizationList.find { it.hadithUid == hadith.uniqueId }
+
+    var showQuickCollectionsSheet by remember { mutableStateOf(false) }
+    var showCreateCollectionDialog by remember { mutableStateOf(false) }
+    var createCollectionError by remember { mutableStateOf<String?>(null) }
+    var showTagsSheet by remember { mutableStateOf(false) }
+
+    val scrollState = rememberScrollState()
+    var matnBoxTopY by remember(hadith.uniqueId) { mutableFloatStateOf(0f) }
+    var matnTextTopY by remember(hadith.uniqueId) { mutableFloatStateOf(0f) }
+    var firstMatchLineTopY by remember(hadith.uniqueId, detail.highlightQueryTerms) { mutableStateOf<Float?>(null) }
+    var autoScrolledForQuery by remember(hadith.uniqueId, detail.highlightQueryTerms) { mutableStateOf(false) }
+
+    // Restore saved reading position offset when resuming
+    LaunchedEffect(hadith.uniqueId) {
+        val targetOffset = viewModel.pendingDetailScrollOffset
+        if (targetOffset > 0) {
+            scrollState.scrollTo(targetOffset)
+            viewModel.pendingDetailScrollOffset = 0
+        } else if (detail.highlightQueryTerms.isEmpty()) {
+            scrollState.scrollTo(0)
+        }
+    }
+
+    // Auto-scroll to first matched search term when opened from Search
+    LaunchedEffect(hadith.uniqueId, detail.highlightQueryTerms, firstMatchLineTopY, matnBoxTopY, matnTextTopY) {
+        if (!autoScrolledForQuery && detail.highlightQueryTerms.isNotEmpty() && firstMatchLineTopY != null) {
+            val targetPx = (matnBoxTopY + matnTextTopY + firstMatchLineTopY!! - 180f).toInt().coerceAtLeast(0)
+            if (prefs.reduceMotion) {
+                scrollState.scrollTo(targetPx)
+            } else {
+                scrollState.animateScrollTo(targetPx)
+            }
+            autoScrolledForQuery = true
+        }
+    }
+
+    // Persist separate last_reading_position (distinct from reading_history)
+    LaunchedEffect(hadith.uniqueId, scrollState) {
+        snapshotFlow { scrollState.value }
+            .distinctUntilChanged()
+            .debounce(450L)
+            .collect { offset ->
+                viewModel.userDataRepo.saveLastReadingPosition(
+                    LastReadingPosition(
+                        collectionId = hadith.collectionId.orEmpty(),
+                        collectionName = collectionName,
+                        bookKey = hadith.bookNumber ?: hadith.bookNameAr ?: "",
+                        bookName = hadith.bookNameAr ?: "",
+                        pageIndex = viewModel.currentPageIndex,
+                        hadithUid = hadith.uniqueId,
+                        scrollOffset = offset,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+    }
+
     val relatedTopics = viewModel.detailRelatedTopics
     val relatedHadiths = viewModel.detailRelatedHadiths
 
@@ -74,22 +168,37 @@ fun HadithDetailScreen(
     val resolvedMatn = hadith.resolvedMatn
     val hasSeparatedMatn = hadith.hasSeparateIsnadAndMatn && resolvedMatn != null
 
+    val targetBodyText = remember(hadith.uniqueId, hasSeparatedMatn, resolvedMatn) {
+        if (hasSeparatedMatn) resolvedMatn!! else (resolvedMatn ?: "")
+    }
+    val displayBodyForMatch = remember(targetBodyText, prefs.showTashkeel) {
+        if (prefs.showTashkeel) targetBodyText else ArabicNormalizer.stripTashkeelForDisplay(targetBodyText)
+    }
+    val queryMatchRanges = remember(displayBodyForMatch, detail.highlightQueryTerms) {
+        HadithTextHighlighter.findQueryMatchRanges(displayBodyForMatch, detail.highlightQueryTerms)
+    }
+
     val highlightedText = remember(
         hadith.uniqueId,
-        hadith.fullText,
+        targetBodyText,
         resolvedIsnad,
         resolvedMatn,
+        detail.highlightQueryTerms,
         prefs.highlightMatnEnabled,
         prefs.showTashkeel,
         extColors.matnHighlightBg,
+        extColors.queryHighlightBg,
+        extColors.queryHighlightText,
         extColors.isnadText
     ) {
-        val targetText = if (hasSeparatedMatn) resolvedMatn!! else (resolvedMatn ?: "")
         HadithTextHighlighter.buildHighlightedHadithAnnotatedString(
-            fullText = targetText,
+            fullText = targetBodyText,
             isnadAr = if (hasSeparatedMatn) null else resolvedIsnad,
             matnAr = resolvedMatn,
             matnHighlightBg = extColors.matnHighlightBg,
+            queryTerms = detail.highlightQueryTerms,
+            queryHighlightBg = extColors.queryHighlightBg,
+            queryHighlightTextColor = extColors.queryHighlightText,
             isnadColor = extColors.isnadText,
             highlightMatn = prefs.highlightMatnEnabled && !hadith.hasMissingMatn,
             showTashkeel = prefs.showTashkeel
@@ -257,13 +366,24 @@ fun HadithDetailScreen(
 
         HorizontalDivider(color = extColors.cardBorder)
 
-        // 3. Focused Reading Canvas (with RTL horizontal swipe between sibling hadiths)
+        // 3. Focused Reading Canvas (with RTL horizontal swipe between sibling hadiths + subtle transition)
         var cumulativeDrag by remember(hadith.uniqueId) { mutableFloatStateOf(0f) }
         val readingFont = LocalReadingFontFamily.current
+        AnimatedContent(
+            targetState = hadith.uniqueId,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (prefs.reduceMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                }
+            },
+            label = "HadithDetailSwap"
+        ) { _ ->
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .pointerInput(hadith.uniqueId, detail.siblings.size, detail.currentIndex) {
                     if (detail.siblings.size <= 1) return@pointerInput
                     detectHorizontalDragGestures(
@@ -282,11 +402,11 @@ fun HadithDetailScreen(
                         onDragCancel = { cumulativeDrag = 0f }
                     )
                 }
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Number, Type & Grade Header
+            // Number, Type, Grade & Read State Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -297,12 +417,63 @@ fun HadithDetailScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    HadithReadStateBadge(
+                        isRead = readState != null,
+                        readCount = readState?.readCount ?: 0
+                    )
                     hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
                     MishkatHadithTypeBadge(type = hadith.hadithType)
+                }
+            }
+
+            // Search Highlight Clear Chip
+            if (detail.highlightQueryTerms.isNotEmpty()) {
+                Surface(
+                    color = extColors.queryHighlightBg,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("detail_highlight_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (queryMatchRanges.isNotEmpty()) {
+                                "تم تمييز ${queryMatchRanges.size} تطابق للبحث"
+                            } else {
+                                "عرض نتائج البحث"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extColors.queryHighlightText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.clearDetailHighlight() },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_clear_highlight_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = null,
+                                tint = extColors.queryHighlightText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "إزالة التمييز",
+                                color = extColors.queryHighlightText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -336,7 +507,9 @@ fun HadithDetailScreen(
                 withBorder = true,
                 cornerRadius = 18.dp,
                 contentPadding = PaddingValues(20.dp),
-                modifier = Modifier.testTag("detail_matn_box")
+                modifier = Modifier
+                    .onGloballyPositioned { matnBoxTopY = it.positionInParent().y }
+                    .testTag("detail_matn_box")
             ) {
                 if (hadith.hasMissingMatn) {
                     Surface(
@@ -368,8 +541,16 @@ fun HadithDetailScreen(
                             lineHeight = lh.sp
                         ),
                         color = extColors.onMatnSurface,
+                        onTextLayout = { layoutResult ->
+                            val firstRange = queryMatchRanges.minByOrNull { it.first }
+                            if (firstRange != null && firstRange.first in 0 until highlightedText.length) {
+                                val box = layoutResult.getBoundingBox(firstRange.first)
+                                firstMatchLineTopY = box.top
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { matnTextTopY = it.positionInParent().y }
                             .testTag("detail_matn_text")
                     )
                 }
@@ -382,7 +563,7 @@ fun HadithDetailScreen(
                 )
             }
 
-            // 3-Column Action Row (نسخ / مشاركة / حفظ)
+            // 4-Column Visible Primary Action Row (نسخ / مشاركة / مفضلة / مجموعة)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -449,7 +630,7 @@ fun HadithDetailScreen(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -459,10 +640,10 @@ fun HadithDetailScreen(
                                 tint = fgColor,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "نسخ",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = fgColor,
                                 maxLines = 1,
@@ -485,24 +666,200 @@ fun HadithDetailScreen(
                     reduceMotion = prefs.reduceMotion
                 )
                 MishkatSecondaryButton(
-                    text = if (isSaved) "محفوظ" else "حفظ",
+                    text = if (isSaved) "مفضل" else "حفظ",
                     iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
                     selected = isSaved,
                     onClick = { viewModel.toggleSaveHadith(hadith, collectionName) },
                     modifier = Modifier.weight(1f),
                     reduceMotion = prefs.reduceMotion
                 )
+                InteractiveCollectionActionButton(
+                    hadithUid = hadith.uniqueId,
+                    collections = personalCollections,
+                    assignedCollectionIds = assignedCollectionIds,
+                    reduceMotion = prefs.reduceMotion,
+                    onSingleTapOpenSheet = { showQuickCollectionsSheet = true },
+                    onSwipeCreateNew = {
+                        createCollectionError = null
+                        showCreateCollectionDialog = true
+                    },
+                    onSwipeAddToCollection = { col ->
+                        val res = viewModel.userDataRepo.addHadithToCollection(col.collectionId, hadith.uniqueId)
+                        if (res.added) {
+                            viewModel.showMessage("أُضيف الحديث إلى «${col.name}»")
+                        } else if (res.alreadyExists) {
+                            viewModel.showMessage("الحديث موجود بالفعل في «${col.name}»")
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_collection_action_btn")
+                )
             }
 
-            MishkatSecondaryButton(
-                text = "حفظ كصورة",
-                iconRes = R.drawable.ic_lucide_image,
-                onClick = { viewModel.openCardDialog(hadith, collectionName) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("detail_save_image_btn"),
-                reduceMotion = prefs.reduceMotion
-            )
+            // Secondary copy options strictly when Isnad & Matn are separated in source
+            if (hasSeparatedMatn && !resolvedIsnad.isNullOrBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = {
+                            HadithCopyHelper.copyHadithToClipboard(context, hadith.fullText, prefs.showTashkeel, clipLabel = "FullHadith")
+                            viewModel.showMessage("تم نسخ الحديث كاملاً")
+                        },
+                        label = { Text("نسخ الكامل") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("detail_copy_full_chip")
+                    )
+                    AssistChip(
+                        onClick = {
+                            HadithCopyHelper.copyHadithToClipboard(context, resolvedMatn, prefs.showTashkeel, clipLabel = "Matn")
+                            viewModel.showMessage("تم نسخ المتن فقط")
+                        },
+                        label = { Text("نسخ المتن") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("detail_copy_matn_chip")
+                    )
+                    AssistChip(
+                        onClick = {
+                            HadithCopyHelper.copyHadithToClipboard(context, resolvedIsnad, prefs.showTashkeel, clipLabel = "Isnad")
+                            viewModel.showMessage("تم نسخ الإسناد فقط")
+                        },
+                        label = { Text("نسخ الإسناد") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("detail_copy_isnad_chip")
+                    )
+                }
+            }
+
+            // Save as Image & Memorization Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MishkatSecondaryButton(
+                    text = "حفظ كصورة",
+                    iconRes = R.drawable.ic_lucide_image,
+                    onClick = { viewModel.openCardDialog(hadith, collectionName) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_save_image_btn"),
+                    reduceMotion = prefs.reduceMotion
+                )
+                val isMemorizing = memItem != null
+                Surface(
+                    onClick = {
+                        if (isMemorizing) {
+                            viewModel.userDataRepo.removeMemorizationItem(hadith.uniqueId)
+                            viewModel.showMessage("أُزيل الحديث من قائمة الحفظ")
+                        } else {
+                            viewModel.userDataRepo.addOrUpdateMemorization(hadith.uniqueId, collectionName, MemorizationStatus.IN_PROGRESS)
+                            viewModel.showMessage("أُضيف الحديث إلى قائمة الحفظ والمراجعة")
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isMemorizing) MaterialTheme.colorScheme.secondaryContainer else extColors.surfaceContainerLow,
+                    border = BorderStroke(1.dp, if (isMemorizing) MaterialTheme.colorScheme.secondary else extColors.cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("detail_memorize_toggle_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Psychology,
+                            contentDescription = null,
+                            tint = if (isMemorizing) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isMemorizing) memItem!!.status.labelAr else "إضافة للحفظ",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isMemorizing) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Personal Collections & Tags Card (clickable colored chips + inline add/remove)
+            MishkatCard(reduceMotion = prefs.reduceMotion) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "المجموعات الشخصية والوسوم",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { showQuickCollectionsSheet = true },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_collection_text_btn")
+                            ) {
+                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("مجموعة")
+                            }
+                            TextButton(
+                                onClick = { showTagsSheet = true },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_tag_text_btn")
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("وسم")
+                            }
+                        }
+                    }
+                    if (assignedCollections.isEmpty() && assignedTags.isEmpty()) {
+                        Text(
+                            text = "لم تُضف مجموعات أو وسوماً لهذا الحديث بعد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            assignedCollections.forEach { col ->
+                                UserAccentChip(
+                                    label = col.name,
+                                    colorKey = col.colorKey,
+                                    iconKey = col.iconKey,
+                                    onClick = {
+                                        viewModel.closeHadithDetail()
+                                        viewModel.openPersonalCollectionsScreen(col.collectionId)
+                                    }
+                                )
+                            }
+                            assignedTags.forEach { tag ->
+                                UserAccentChip(
+                                    label = tag.name,
+                                    colorKey = tag.colorKey,
+                                    iconKey = tag.iconKey,
+                                    onClick = {
+                                        viewModel.closeHadithDetail()
+                                        viewModel.openTagsScreen(tag.tagId)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // Metadata & Takhrij Card
             MishkatCard(reduceMotion = prefs.reduceMotion) {
@@ -642,6 +999,7 @@ fun HadithDetailScreen(
                 }
             }
         }
+        } // end AnimatedContent
 
         // 4. Pinned Previous / Next Hadith Footer
         if (detail.siblings.size > 1) {
@@ -660,7 +1018,7 @@ fun HadithDetailScreen(
                         enabled = detail.currentIndex > 0,
                         pillShape = true,
                         onClick = { viewModel.navigateDetailSibling(-1) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("detail_prev_btn"),
                         reduceMotion = prefs.reduceMotion
                     )
                     MishkatSecondaryButton(
@@ -670,12 +1028,78 @@ fun HadithDetailScreen(
                         selected = true,
                         pillShape = true,
                         onClick = { viewModel.navigateDetailSibling(1) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("detail_next_btn"),
                         reduceMotion = prefs.reduceMotion
                     )
                 }
             }
         }
+    }
+
+    if (showQuickCollectionsSheet) {
+        QuickCollectionBottomSheet(
+            hadithUid = hadith.uniqueId,
+            collections = personalCollections,
+            assignedCollectionIds = assignedCollectionIds,
+            onToggleCollection = { col, shouldAdd ->
+                if (shouldAdd) {
+                    val res = viewModel.userDataRepo.addHadithToCollection(col.collectionId, hadith.uniqueId)
+                    if (res.added) viewModel.showMessage("أُضيف إلى «${col.name}»")
+                } else {
+                    viewModel.userDataRepo.removeHadithFromCollection(col.collectionId, hadith.uniqueId)
+                    viewModel.showMessage("أُزيل من «${col.name}»")
+                }
+            },
+            onCreateNewClicked = {
+                createCollectionError = null
+                showCreateCollectionDialog = true
+            },
+            onDismiss = { showQuickCollectionsSheet = false }
+        )
+    }
+
+    if (showCreateCollectionDialog) {
+        PersonalCollectionEditorDialog(
+            title = "إنشاء مجموعة شخصية جديدة",
+            confirmLabel = "إنشاء وإضافة الحديث",
+            autoAddNote = "سيُضاف هذا الحديث تلقائياً إلى المجموعة الجديدة فور حفظها.",
+            errorMessage = createCollectionError,
+            onConfirm = { name, desc, iconKey, colorKey ->
+                when (val res = viewModel.userDataRepo.createPersonalCollection(name, desc, iconKey, colorKey, autoAddHadithUid = hadith.uniqueId)) {
+                    is CollectionMutationResult.Success -> {
+                        showCreateCollectionDialog = false
+                        viewModel.showMessage("تم إنشاء «${res.collection.name}» وإضافة الحديث إليها")
+                    }
+                    is CollectionMutationResult.Error -> createCollectionError = res.messageAr
+                }
+            },
+            onDismiss = { showCreateCollectionDialog = false }
+        )
+    }
+
+    if (showTagsSheet) {
+        HadithTagsBottomSheet(
+            tags = userTags,
+            assignedTagIds = assignedTagIds,
+            onToggleTag = { tag, shouldAttach ->
+                if (shouldAttach) {
+                    viewModel.userDataRepo.attachTagToHadith(hadith.uniqueId, tag.tagId)
+                } else {
+                    viewModel.userDataRepo.detachTagFromHadith(hadith.uniqueId, tag.tagId)
+                }
+            },
+            onCreateTagAndAssign = { name, colorKey, iconKey ->
+                when (val res = viewModel.userDataRepo.createTag(name, colorKey, iconKey)) {
+                    is TagMutationResult.Success -> {
+                        viewModel.userDataRepo.attachTagToHadith(hadith.uniqueId, res.tag.tagId)
+                        viewModel.showMessage("تم إنشاء الوسم «${res.tag.name}» وربطه بالحديث")
+                        null
+                    }
+                    is TagMutationResult.Error -> res.messageAr
+                }
+            },
+            onDismiss = { showTagsSheet = false }
+        )
     }
 }
 

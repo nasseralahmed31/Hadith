@@ -229,13 +229,77 @@ fun MoreScreen(viewModel: MainViewModel) {
                     border = BorderStroke(1.dp, extColors.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    MoreMenuRow(
-                        iconRes = R.drawable.ic_lucide_settings,
-                        title = "الإعدادات والتخصيص",
-                        subtitle = "المظهر، الخطوط، التشكيل، السند، والإشعارات اليومية",
-                        modifier = Modifier.testTag("more_settings_btn"),
-                        onClick = { viewModel.openSettingsScreen() }
-                    )
+                    Column {
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_settings,
+                            title = "الإعدادات والتخصيص",
+                            subtitle = "المظهر، الخطوط، التشكيل، السند، والإشعارات اليومية",
+                            modifier = Modifier.testTag("more_settings_btn"),
+                            onClick = { viewModel.openSettingsScreen() }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 2b: Local User Data Management
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "إدارة بياناتي",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Surface(
+                    color = extColors.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, extColors.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_bookmark,
+                            title = "المجموعات الشخصية",
+                            subtitle = "تنظيم الأحاديث في مجموعات مخصصة ومثبتة",
+                            modifier = Modifier.testTag("more_personal_collections_btn"),
+                            onClick = { viewModel.openPersonalCollectionsScreen() }
+                        )
+                        HorizontalDivider(color = extColors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_sliders,
+                            title = "الوسوم والتصنيفات",
+                            subtitle = "إدارة الوسوم الجاهزة والمخصصة وتصفية الأحاديث",
+                            modifier = Modifier.testTag("more_tags_btn"),
+                            onClick = { viewModel.openTagsScreen() }
+                        )
+                        HorizontalDivider(color = extColors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_sparkles,
+                            title = "الحفظ والمراجعة",
+                            subtitle = "جدول مراجعة ذكي ومستوى إتقان الأحاديث",
+                            modifier = Modifier.testTag("more_memorization_btn"),
+                            onClick = { viewModel.openMemorizationScreen() }
+                        )
+                        HorizontalDivider(color = extColors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_history,
+                            title = "النسخ الاحتياطي والاستعادة",
+                            subtitle = "تصدير واستيراد محلي آمن مع نسخ تلقائي",
+                            modifier = Modifier.testTag("more_backup_btn"),
+                            onClick = { viewModel.openBackupRestoreScreen() }
+                        )
+                        HorizontalDivider(color = extColors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        MoreMenuRow(
+                            iconRes = R.drawable.ic_lucide_library,
+                            title = "إدارة بيانات المستخدم",
+                            subtitle = "ملخص قاعدة SQLite وفحص المعرفات المرتبطة",
+                            modifier = Modifier.testTag("more_user_data_btn"),
+                            onClick = { viewModel.openUserDataOverviewScreen() }
+                        )
+                    }
                 }
             }
         }

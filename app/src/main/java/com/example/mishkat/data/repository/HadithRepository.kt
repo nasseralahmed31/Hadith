@@ -2,6 +2,7 @@ package com.example.mishkat.data.repository
 
 import android.content.Context
 import com.example.mishkat.data.local.*
+import com.example.mishkat.data.local.userdb.UserDataRepository
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.remote.HadithClient
 import com.example.mishkat.data.remote.HadeethEncRemoteApi
@@ -11,12 +12,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-class HadithRepository(private val context: Context) {
+class HadithRepository(
+    private val context: Context,
+    userDataRepo: UserDataRepository = UserDataRepository(context)
+) {
     private val hadithApi = HadithClient.api
     private val encApi = HadeethEncRemoteApi.create()
     private val gson = Gson()
-    private val localStorage = LocalStorage(context)
-    private val extendedStorage = ExtendedStorage(context)
+    private val localStorage = LocalStorage(userDataRepo)
+    private val extendedStorage = ExtendedStorage(userDataRepo)
 
     private val baseUrl = "https://nasseralahmed31.github.io/Hadith/data/"
 

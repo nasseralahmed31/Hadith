@@ -1,0 +1,761 @@
+package com.example.mishkat.data.local.userdb
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import com.example.mishkat.data.local.*
+import java.util.UUID
+
+// ==================== QUERY HELPERS ====================
+
+internal fun UserDataRepository.queryTags(db: SQLiteDatabase): List<HadithTag> {
+    val sql = """
+        SELECT t.tag_id, t.name, t.normalized_name, t.color_key, t.icon_key, t.is_preset, t.created_at, t.updated_at,
+               COUNT(ht.hadith_uid) AS cnt
+        FROM tags t
+        LEFT JOIN hadith_tags ht ON ht.tag_id = t.tag_id
+        GROUP BY t.tag_id
+        ORDER BY t.is_preset DESC, cnt DESC, t.name ASC
+    """.trimIndent()
+    val out = mutableListOf<HadithTag>()
+    db.rawQuery(sql, null).use { c ->
+        while (c.moveToNext()) {
+            out.add(
+                HadithTag(
+                    tagId = c.getString(0),
+                    name = c.getString(1),
+                    normalizedName = c.getString(2),
+                    colorKey = c.getString(3),
+                    iconKey = c.getString(4),
+                    isPreset = c.getInt(5) == 1,
+                    createdAt = c.getLong(6),
+                    updatedAt = c.getLong(7),
+                    hadithCount = c.getInt(8)
+                )
+            )
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryHadithTagsMap(db: SQLiteDatabase): Map<String, List<String>> {
+    val map = mutableMapOf<String, MutableList<String>>()
+    db.rawQuery("SELECT hadith_uid, tag_id FROM hadith_tags ORDER BY created_at ASC", null).use { c ->
+        while (c.moveToNext()) {
+            map.getOrPut(c.getString(0)) { mutableListOf() }.add(c.getString(1))
+        }
+    }
+    return map
+}
+
+internal fun UserDataRepository.queryCollections(db: SQLiteDatabase): List<PersonalCollection> {
+    val sql = """
+        SELECT c.collection_id, c.name, c.description, c.icon_key, c.color_key, c.is_pinned,
+               c.sort_order, c.usage_count, c.created_at, c.updated_at,
+               COUNT(ch.hadith_uid) AS cnt
+        FROM personal_collections c
+        LEFT JOIN collection_hadiths ch ON ch.collection_id = c.collection_id
+        GROUP BY c.collection_id
+        ORDER BY c.is_pinned DESC, c.sort_order ASC, c.usage_count DESC, c.created_at DESC
+    """.trimIndent()
+    val out = mutableListOf<PersonalCollection>()
+    db.rawQuery(sql, null).use { c ->
+        while (c.moveToNext()) {
+            out.add(
+                PersonalCollection(
+                    collectionId = c.getString(0),
+                    name = c.getString(1),
+                    description = c.getString(2),
+                    iconKey = c.getString(3),
+                    colorKey = c.getString(4),
+                    isPinned = c.getInt(5) == 1,
+                    sortOrder = c.getInt(6),
+                    usageCount = c.getInt(7),
+                    createdAt = c.getLong(8),
+                    updatedAt = c.getLong(9),
+                    hadithCount = c.getInt(10)
+                )
+            )
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryCollectionLinksMap(db: SQLiteDatabase): Map<String, List<CollectionHadithLink>> {
+    val map = mutableMapOf<String, MutableList<CollectionHadithLink>>()
+    db.rawQuery(
+        "SELECT collection_id, hadith_uid, sort_order, added_at FROM collection_hadiths ORDER BY sort_order ASC, added_at ASC",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            val colId = c.getString(0)
+            map.getOrPut(colId) { mutableListOf() }.add(
+                CollectionHadithLink(
+                    collectionId = colId,
+                    hadithUid = c.getString(1),
+                    sortOrder = c.getInt(2),
+                    addedAt = c.getLong(3)
+                )
+            )
+        }
+    }
+    return map
+}
+
+internal fun UserDataRepository.queryReadStates(db: SQLiteDatabase): Map<String, ReadStateRecord> {
+    val map = mutableMapOf<String, ReadStateRecord>()
+    db.rawQuery(
+        "SELECT hadith_uid, first_read_at, last_read_at, read_count, collection_id, book_key FROM read_states",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            val uid = c.getString(0)
+            map[uid] = ReadStateRecord(
+                hadithUid = uid,
+                firstReadAt = c.getLong(1),
+                lastReadAt = c.getLong(2),
+                readCount = c.getInt(3),
+                collectionId = if (c.isNull(4)) null else c.getString(4),
+                bookKey = if (c.isNull(5)) null else c.getString(5)
+            )
+        }
+    }
+    return map
+}
+
+internal fun UserDataRepository.queryLastReadingPosition(db: SQLiteDatabase): LastReadingPosition? {
+    db.rawQuery(
+        "SELECT collection_id, collection_name, book_key, book_name, page_index, hadith_uid, scroll_offset, updated_at FROM last_reading_position WHERE id = 1",
+        null
+    ).use { c ->
+        if (!c.moveToFirst()) return null
+        return LastReadingPosition(
+            collectionId = c.getString(0),
+            collectionName = c.getString(1),
+            bookKey = c.getString(2),
+            bookName = c.getString(3),
+            pageIndex = c.getInt(4),
+            hadithUid = if (c.isNull(5)) null else c.getString(5),
+            scrollOffset = c.getInt(6),
+            updatedAt = c.getLong(7)
+        )
+    }
+}
+
+internal fun UserDataRepository.queryMemorizationItems(db: SQLiteDatabase): List<MemorizationItem> {
+    val out = mutableListOf<MemorizationItem>()
+    db.rawQuery(
+        "SELECT hadith_uid, collection_name, status, mastery_level, review_count, correct_count, next_review_at, last_reviewed_at, created_at, updated_at FROM memorization_items ORDER BY next_review_at ASC, updated_at DESC",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            out.add(
+                MemorizationItem(
+                    hadithUid = c.getString(0),
+                    collectionName = c.getString(1),
+                    status = MemorizationStatus.fromKey(c.getString(2)),
+                    masteryLevel = c.getInt(3),
+                    reviewCount = c.getInt(4),
+                    correctCount = c.getInt(5),
+                    nextReviewAt = c.getLong(6),
+                    lastReviewedAt = c.getLong(7),
+                    createdAt = c.getLong(8),
+                    updatedAt = c.getLong(9)
+                )
+            )
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryReviewLogs(db: SQLiteDatabase): List<ReviewLogRecord> {
+    val out = mutableListOf<ReviewLogRecord>()
+    db.rawQuery(
+        "SELECT log_id, hadith_uid, result, mastery_after, notes, reviewed_at FROM review_logs ORDER BY reviewed_at DESC LIMIT 300",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            out.add(
+                ReviewLogRecord(
+                    logId = c.getString(0),
+                    hadithUid = c.getString(1),
+                    result = ReviewResult.fromKey(c.getString(2)),
+                    masteryAfter = c.getInt(3),
+                    notes = c.getString(4),
+                    reviewedAt = c.getLong(5)
+                )
+            )
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.querySearchHistory(db: SQLiteDatabase): List<SearchHistoryRecord> {
+    val out = mutableListOf<SearchHistoryRecord>()
+    db.rawQuery(
+        "SELECT query_norm, query_text, searched_at FROM search_history ORDER BY searched_at DESC LIMIT 30",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            out.add(SearchHistoryRecord(c.getString(0), c.getString(1), c.getLong(2)))
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryBackupLogs(db: SQLiteDatabase): List<BackupOperationLog> {
+    val out = mutableListOf<BackupOperationLog>()
+    db.rawQuery(
+        "SELECT log_id, timestamp, operation_type, file_name, file_size_bytes, affected_count, status, error_details, details_summary FROM backup_history ORDER BY timestamp DESC LIMIT 100",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            out.add(
+                BackupOperationLog(
+                    logId = c.getString(0),
+                    timestamp = c.getLong(1),
+                    operationType = c.getString(2),
+                    fileName = c.getString(3),
+                    fileSizeBytes = c.getLong(4),
+                    affectedCount = c.getInt(5),
+                    status = c.getString(6),
+                    errorDetails = c.getString(7),
+                    detailsSummary = c.getString(8)
+                )
+            )
+        }
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryAutoBackupConfig(db: SQLiteDatabase): AutoBackupConfig {
+    db.rawQuery(
+        "SELECT pref_value FROM app_preferences WHERE pref_key = ?",
+        arrayOf(MishkatUserDatabase.PREF_KEY_AUTO_BACKUP_JSON)
+    ).use { c ->
+        if (!c.moveToFirst()) return AutoBackupConfig()
+        return runCatching { gson.fromJson(c.getString(0), AutoBackupConfig::class.java) }.getOrNull() ?: AutoBackupConfig()
+    }
+}
+
+internal fun UserDataRepository.queryFavorites(db: SQLiteDatabase): List<SavedHadithRecord> {
+    val out = mutableListOf<SavedHadithRecord>()
+    db.rawQuery("SELECT hadith_uid, collection_name, hadith_json, saved_at FROM favorites ORDER BY saved_at DESC", null).use { c ->
+        while (c.moveToNext()) out.add(SavedHadithRecord(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryBookmarks(db: SQLiteDatabase): List<BookmarkRecord> {
+    val out = mutableListOf<BookmarkRecord>()
+    db.rawQuery("SELECT hadith_uid, collection_name, book_name, hadith_json, label, created_at FROM bookmarks ORDER BY created_at DESC", null).use { c ->
+        while (c.moveToNext()) out.add(BookmarkRecord(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5)))
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryNotes(db: SQLiteDatabase): List<NoteRecord> {
+    val out = mutableListOf<NoteRecord>()
+    db.rawQuery("SELECT hadith_uid, note_text, updated_at FROM notes ORDER BY updated_at DESC", null).use { c ->
+        while (c.moveToNext()) out.add(NoteRecord(c.getString(0), c.getString(1), c.getLong(2)))
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryHistory(db: SQLiteDatabase): List<SavedHadithRecord> {
+    val out = mutableListOf<SavedHadithRecord>()
+    db.rawQuery("SELECT hadith_uid, collection_name, hadith_json, viewed_at FROM reading_history ORDER BY viewed_at DESC LIMIT 80", null).use { c ->
+        while (c.moveToNext()) out.add(SavedHadithRecord(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryProgress(db: SQLiteDatabase): List<ReadingProgressRecord> {
+    val out = mutableListOf<ReadingProgressRecord>()
+    db.rawQuery("SELECT collection_id, collection_name, book_key, book_name, page_index, updated_at FROM reading_progress ORDER BY updated_at DESC", null).use { c ->
+        while (c.moveToNext()) out.add(ReadingProgressRecord(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getLong(5)))
+    }
+    return out
+}
+
+internal fun UserDataRepository.querySchedules(db: SQLiteDatabase): List<NotificationScheduleRecord> {
+    val out = mutableListOf<NotificationScheduleRecord>()
+    db.rawQuery("SELECT id, time_str, hour, minute, mode, target_value, enabled FROM notification_schedules", null).use { c ->
+        while (c.moveToNext()) out.add(NotificationScheduleRecord(c.getString(0), c.getString(1), c.getInt(2), c.getInt(3), c.getString(4), c.getString(5), c.getInt(6) == 1))
+    }
+    return out
+}
+
+internal fun UserDataRepository.queryAppPreferences(db: SQLiteDatabase): AppPreferences {
+    db.rawQuery(
+        "SELECT pref_value FROM app_preferences WHERE pref_key = ?",
+        arrayOf(MishkatUserDatabase.PREF_KEY_APP_PREFS_JSON)
+    ).use { c ->
+        if (!c.moveToFirst()) return AppPreferences()
+        return runCatching { gson.fromJson(c.getString(0), AppPreferences::class.java) }.getOrNull() ?: AppPreferences()
+    }
+}
+
+internal fun UserDataRepository.queryReadingPlanStats(db: SQLiteDatabase): ReadingPlanStats {
+    db.rawQuery(
+        "SELECT pref_value FROM app_preferences WHERE pref_key = ?",
+        arrayOf(MishkatUserDatabase.PREF_KEY_READING_PLAN_JSON)
+    ).use { c ->
+        if (!c.moveToFirst()) return ReadingPlanStats()
+        return runCatching { gson.fromJson(c.getString(0), ReadingPlanStats::class.java) }.getOrNull() ?: ReadingPlanStats()
+    }
+}
+
+// ==================== READING, MEMORIZATION, SEARCH, BACKUP LOG OPS ====================
+
+/**
+ * Universally records that the user opened and viewed [hadithUid], independent of entry source
+ * (Search, Favorites, Tag, Personal Collection, Book, or Related Hadith).
+ * Preserves `first_read_at`, updates `last_read_at`, increments `read_count` without double-counting unique hadiths.
+ */
+fun UserDataRepository.markHadithRead(
+    hadithUid: String,
+    collectionId: String? = null,
+    bookKey: String? = null
+): ReadStateRecord? {
+    if (hadithUid.isBlank()) return null
+    return synchronized(dbLock) {
+        val db = dbHelper.writableDatabase
+        val now = System.currentTimeMillis()
+        var existing: ReadStateRecord? = null
+        db.rawQuery(
+            "SELECT first_read_at, last_read_at, read_count, collection_id, book_key FROM read_states WHERE hadith_uid = ?",
+            arrayOf(hadithUid)
+        ).use { c ->
+            if (c.moveToFirst()) {
+                existing = ReadStateRecord(
+                    hadithUid = hadithUid,
+                    firstReadAt = c.getLong(0),
+                    lastReadAt = c.getLong(1),
+                    readCount = c.getInt(2),
+                    collectionId = if (c.isNull(3)) null else c.getString(3),
+                    bookKey = if (c.isNull(4)) null else c.getString(4)
+                )
+            }
+        }
+        val next = if (existing == null) {
+            ReadStateRecord(
+                hadithUid = hadithUid,
+                firstReadAt = now,
+                lastReadAt = now,
+                readCount = 1,
+                collectionId = collectionId?.takeIf { it.isNotBlank() },
+                bookKey = bookKey?.takeIf { it.isNotBlank() }
+            )
+        } else {
+            existing!!.copy(
+                lastReadAt = now,
+                readCount = existing!!.readCount + 1,
+                collectionId = existing!!.collectionId ?: collectionId?.takeIf { it.isNotBlank() },
+                bookKey = existing!!.bookKey ?: bookKey?.takeIf { it.isNotBlank() }
+            )
+        }
+        val cv = ContentValues().apply {
+            put("hadith_uid", next.hadithUid)
+            put("first_read_at", next.firstReadAt)
+            put("last_read_at", next.lastReadAt)
+            put("read_count", next.readCount)
+            put("collection_id", next.collectionId)
+            put("book_key", next.bookKey)
+        }
+        db.insertWithOnConflict("read_states", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        refreshReadStatesInternal(db)
+        next
+    }
+}
+
+fun UserDataRepository.isHadithRead(hadithUid: String): Boolean =
+    readStatesFlow.value.containsKey(hadithUid)
+
+fun UserDataRepository.computeBookReadStats(
+    collectionId: String,
+    bookKey: String,
+    bookHadithUids: Collection<String>
+): BookReadStats {
+    val states = readStatesFlow.value
+    var readCount = 0
+    var lastUid: String? = null
+    var lastAt = 0L
+    bookHadithUids.forEach { uid ->
+        val rs = states[uid]
+        if (rs != null) {
+            readCount++
+            if (rs.lastReadAt >= lastAt) {
+                lastAt = rs.lastReadAt
+                lastUid = uid
+            }
+        }
+    }
+    return BookReadStats(
+        collectionId = collectionId,
+        bookKey = bookKey,
+        totalCount = bookHadithUids.size,
+        readCount = readCount,
+        lastReadHadithUid = lastUid,
+        lastReadAt = lastAt
+    )
+}
+
+fun UserDataRepository.saveLastReadingPosition(pos: LastReadingPosition) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("id", 1)
+        put("collection_id", pos.collectionId)
+        put("collection_name", pos.collectionName)
+        put("book_key", pos.bookKey)
+        put("book_name", pos.bookName)
+        put("page_index", pos.pageIndex)
+        put("hadith_uid", pos.hadithUid)
+        put("scroll_offset", pos.scrollOffset)
+        put("updated_at", pos.updatedAt)
+    }
+    db.insertWithOnConflict("last_reading_position", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setLastReadingPositionCache(pos)
+}
+
+// ==================== MEMORIZATION & REVIEW ====================
+
+fun UserDataRepository.addOrUpdateMemorization(
+    hadithUid: String,
+    collectionName: String,
+    status: MemorizationStatus = MemorizationStatus.IN_PROGRESS
+) = synchronized(dbLock) {
+    if (hadithUid.isBlank()) return@synchronized
+    val db = dbHelper.writableDatabase
+    val now = System.currentTimeMillis()
+    val existing = memorizationFlow.value.find { it.hadithUid == hadithUid }
+    val item = existing?.copy(
+        collectionName = collectionName.ifBlank { existing.collectionName },
+        status = status,
+        updatedAt = now
+    ) ?: MemorizationItem(
+        hadithUid = hadithUid,
+        collectionName = collectionName,
+        status = status,
+        masteryLevel = if (status == MemorizationStatus.MASTERED) 100 else 0,
+        nextReviewAt = now + 86_400_000L,
+        createdAt = now,
+        updatedAt = now
+    )
+    val cv = ContentValues().apply {
+        put("hadith_uid", item.hadithUid)
+        put("collection_name", item.collectionName)
+        put("status", item.status.key)
+        put("mastery_level", item.masteryLevel)
+        put("review_count", item.reviewCount)
+        put("correct_count", item.correctCount)
+        put("next_review_at", item.nextReviewAt)
+        put("last_reviewed_at", item.lastReviewedAt)
+        put("created_at", item.createdAt)
+        put("updated_at", item.updatedAt)
+    }
+    db.insertWithOnConflict("memorization_items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    refreshMemorizationInternal(db)
+}
+
+fun UserDataRepository.removeMemorizationItem(hadithUid: String) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.beginTransaction()
+    try {
+        db.delete("memorization_items", "hadith_uid = ?", arrayOf(hadithUid))
+        db.delete("review_logs", "hadith_uid = ?", arrayOf(hadithUid))
+        db.setTransactionSuccessful()
+        refreshMemorizationInternal(db)
+    } finally {
+        db.endTransaction()
+    }
+}
+
+fun UserDataRepository.recordMemorizationReview(
+    hadithUid: String,
+    collectionName: String,
+    result: ReviewResult,
+    notes: String = ""
+): MemorizationItem = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val now = System.currentTimeMillis()
+    val dayMs = 86_400_000L
+    db.beginTransaction()
+    try {
+        val existing = memorizationFlow.value.find { it.hadithUid == hadithUid }
+            ?: MemorizationItem(hadithUid = hadithUid, collectionName = collectionName, createdAt = now, updatedAt = now)
+        val delta = when (result) {
+            ReviewResult.EASY -> 25
+            ReviewResult.GOOD -> 15
+            ReviewResult.HARD -> 5
+            ReviewResult.FORGOT -> -20
+        }
+        val newMastery = (existing.masteryLevel + delta).coerceIn(0, 100)
+        val isCorrect = result == ReviewResult.EASY || result == ReviewResult.GOOD
+        val intervalDays = when (result) {
+            ReviewResult.EASY -> (4 + existing.correctCount * 2).coerceAtMost(30)
+            ReviewResult.GOOD -> (2 + existing.correctCount).coerceAtMost(14)
+            ReviewResult.HARD -> 1
+            ReviewResult.FORGOT -> 0
+        }
+        val newStatus = when {
+            newMastery >= 85 -> MemorizationStatus.MASTERED
+            existing.reviewCount + 1 >= 2 -> MemorizationStatus.REVIEWING
+            else -> MemorizationStatus.IN_PROGRESS
+        }
+        val updated = existing.copy(
+            collectionName = collectionName.ifBlank { existing.collectionName },
+            status = newStatus,
+            masteryLevel = newMastery,
+            reviewCount = existing.reviewCount + 1,
+            correctCount = existing.correctCount + if (isCorrect) 1 else 0,
+            nextReviewAt = if (intervalDays == 0) now + 3_600_000L else now + intervalDays * dayMs,
+            lastReviewedAt = now,
+            updatedAt = now
+        )
+        val mCv = ContentValues().apply {
+            put("hadith_uid", updated.hadithUid)
+            put("collection_name", updated.collectionName)
+            put("status", updated.status.key)
+            put("mastery_level", updated.masteryLevel)
+            put("review_count", updated.reviewCount)
+            put("correct_count", updated.correctCount)
+            put("next_review_at", updated.nextReviewAt)
+            put("last_reviewed_at", updated.lastReviewedAt)
+            put("created_at", updated.createdAt)
+            put("updated_at", updated.updatedAt)
+        }
+        db.insertWithOnConflict("memorization_items", null, mCv, SQLiteDatabase.CONFLICT_REPLACE)
+
+        val logCv = ContentValues().apply {
+            put("log_id", "rev_${UUID.randomUUID().toString().take(12)}")
+            put("hadith_uid", hadithUid)
+            put("result", result.key)
+            put("mastery_after", newMastery)
+            put("notes", notes.trim())
+            put("reviewed_at", now)
+        }
+        db.insertOrThrow("review_logs", null, logCv)
+        db.setTransactionSuccessful()
+        refreshMemorizationInternal(db)
+        updated
+    } finally {
+        db.endTransaction()
+    }
+}
+
+// ==================== SEARCH HISTORY, BACKUP LOGS, AUTO-BACKUP CONFIG ====================
+
+fun UserDataRepository.recordSearchQuery(query: String) = synchronized(dbLock) {
+    val clean = query.trim()
+    if (clean.length < 2) return@synchronized
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("query_norm", normalizeUserLabel(clean))
+        put("query_text", clean)
+        put("searched_at", System.currentTimeMillis())
+    }
+    db.insertWithOnConflict("search_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setSearchHistoryCache(querySearchHistory(db))
+}
+
+fun UserDataRepository.clearSearchHistoryDb() = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.delete("search_history", null, null)
+    setSearchHistoryCache(emptyList())
+}
+
+fun UserDataRepository.appendBackupLog(log: BackupOperationLog) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("log_id", log.logId)
+        put("timestamp", log.timestamp)
+        put("operation_type", log.operationType)
+        put("file_name", log.fileName)
+        put("file_size_bytes", log.fileSizeBytes)
+        put("affected_count", log.affectedCount)
+        put("status", log.status)
+        put("error_details", log.errorDetails)
+        put("details_summary", log.detailsSummary)
+    }
+    db.insertWithOnConflict("backup_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    refreshBackupLogsInternal(db)
+}
+
+fun UserDataRepository.saveAutoBackupConfig(config: AutoBackupConfig) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("pref_key", MishkatUserDatabase.PREF_KEY_AUTO_BACKUP_JSON)
+        put("pref_value", gson.toJson(config))
+    }
+    db.insertWithOnConflict("app_preferences", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setAutoBackupConfigCache(config)
+}
+
+// ==================== CORE LEGACY-COMPATIBLE SQLITE OPS ====================
+
+fun UserDataRepository.saveFavoriteDb(rec: SavedHadithRecord) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("hadith_uid", rec.id)
+        put("collection_name", rec.collectionName)
+        put("hadith_json", rec.hadithJson)
+        put("saved_at", rec.savedAt)
+    }
+    db.insertWithOnConflict("favorites", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setFavoritesCache(queryFavorites(db))
+}
+
+fun UserDataRepository.removeFavoriteDb(hadithUid: String) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.delete("favorites", "hadith_uid = ?", arrayOf(hadithUid))
+    setFavoritesCache(queryFavorites(db))
+}
+
+fun UserDataRepository.saveBookmarkDb(rec: BookmarkRecord) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("hadith_uid", rec.id)
+        put("collection_name", rec.collectionName)
+        put("book_name", rec.bookName)
+        put("hadith_json", rec.hadithJson)
+        put("label", rec.label)
+        put("created_at", rec.createdAt)
+    }
+    db.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setBookmarksCache(queryBookmarks(db))
+}
+
+fun UserDataRepository.removeBookmarkDb(hadithUid: String) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.delete("bookmarks", "hadith_uid = ?", arrayOf(hadithUid))
+    setBookmarksCache(queryBookmarks(db))
+}
+
+fun UserDataRepository.saveNoteDb(hadithUid: String, note: String, updatedAt: Long = System.currentTimeMillis()) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    if (note.isBlank()) {
+        db.delete("notes", "hadith_uid = ?", arrayOf(hadithUid))
+    } else {
+        val cv = ContentValues().apply {
+            put("hadith_uid", hadithUid)
+            put("note_text", note.trim())
+            put("updated_at", updatedAt)
+        }
+        db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    setNotesCache(queryNotes(db))
+}
+
+fun UserDataRepository.saveHistoryDb(rec: SavedHadithRecord) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("hadith_uid", rec.id)
+        put("collection_name", rec.collectionName)
+        put("hadith_json", rec.hadithJson)
+        put("viewed_at", rec.savedAt)
+    }
+    db.insertWithOnConflict("reading_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setHistoryCache(queryHistory(db))
+}
+
+fun UserDataRepository.clearHistoryDb() = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.delete("reading_history", null, null)
+    setHistoryCache(emptyList())
+}
+
+fun UserDataRepository.saveProgressDb(rec: ReadingProgressRecord) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("collection_id", rec.collectionId)
+        put("collection_name", rec.collectionName)
+        put("book_key", rec.bookKey)
+        put("book_name", rec.bookName)
+        put("page_index", rec.pageIndex)
+        put("updated_at", rec.updatedAt)
+    }
+    db.insertWithOnConflict("reading_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setProgressCache(queryProgress(db))
+}
+
+fun UserDataRepository.saveScheduleDb(rec: NotificationScheduleRecord) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("id", rec.id)
+        put("time_str", rec.timeStr)
+        put("hour", rec.hour)
+        put("minute", rec.minute)
+        put("mode", rec.mode)
+        put("target_value", rec.targetValue)
+        put("enabled", if (rec.enabled) 1 else 0)
+    }
+    db.insertWithOnConflict("notification_schedules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setSchedulesCache(querySchedules(db))
+}
+
+fun UserDataRepository.removeScheduleDb(id: String) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.delete("notification_schedules", "id = ?", arrayOf(id))
+    setSchedulesCache(querySchedules(db))
+}
+
+fun UserDataRepository.saveAppPreferencesDb(prefs: AppPreferences) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("pref_key", MishkatUserDatabase.PREF_KEY_APP_PREFS_JSON)
+        put("pref_value", gson.toJson(prefs))
+    }
+    db.insertWithOnConflict("app_preferences", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setPrefsCache(prefs)
+}
+
+fun UserDataRepository.saveReadingPlanStatsDb(stats: ReadingPlanStats) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    val cv = ContentValues().apply {
+        put("pref_key", MishkatUserDatabase.PREF_KEY_READING_PLAN_JSON)
+        put("pref_value", gson.toJson(stats))
+    }
+    db.insertWithOnConflict("app_preferences", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    setReadingPlanCache(stats)
+}
+
+/**
+ * Detects user records whose Stable Hadith ID (`uid`) is absent from [knownValidUids].
+ * Never deletes any record automatically!
+ */
+fun UserDataRepository.detectOrphanedUids(knownValidUids: Set<String>): OrphanedUserDataSummary {
+    fun missing(uids: Iterable<String>): List<String> = uids.filter { it !in knownValidUids }.distinct()
+    val allTagUids = hadithTagsMapFlow.value.keys
+    val allColUids = hadithCollectionsMapFlow.value.keys
+    return OrphanedUserDataSummary(
+        orphanedFavoriteUids = missing(favoritesFlow.value.map { it.id }),
+        orphanedBookmarkUids = missing(bookmarksFlow.value.map { it.id }),
+        orphanedNoteUids = missing(notesFlow.value.map { it.hadithId }),
+        orphanedTagLinkUids = missing(allTagUids),
+        orphanedCollectionLinkUids = missing(allColUids),
+        orphanedReadStateUids = missing(readStatesFlow.value.keys),
+        orphanedMemorizationUids = missing(memorizationFlow.value.map { it.hadithUid })
+    )
+}
+
+/**
+ * Explicitly removes a single orphaned UID ONLY when the user manually confirms.
+ */
+fun UserDataRepository.removeOrphanedUidManually(uid: String) = synchronized(dbLock) {
+    val db = dbHelper.writableDatabase
+    db.beginTransaction()
+    try {
+        db.delete("favorites", "hadith_uid = ?", arrayOf(uid))
+        db.delete("bookmarks", "hadith_uid = ?", arrayOf(uid))
+        db.delete("notes", "hadith_uid = ?", arrayOf(uid))
+        db.delete("hadith_tags", "hadith_uid = ?", arrayOf(uid))
+        db.delete("collection_hadiths", "hadith_uid = ?", arrayOf(uid))
+        db.delete("read_states", "hadith_uid = ?", arrayOf(uid))
+        db.delete("memorization_items", "hadith_uid = ?", arrayOf(uid))
+        db.delete("review_logs", "hadith_uid = ?", arrayOf(uid))
+        db.setTransactionSuccessful()
+    } finally {
+        db.endTransaction()
+    }
+    refreshAll()
+}

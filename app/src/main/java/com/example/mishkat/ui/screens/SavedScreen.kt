@@ -1,10 +1,12 @@
 package com.example.mishkat.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +34,11 @@ fun SavedScreen(viewModel: MainViewModel) {
     val historyItems = viewModel.historyFlow.collectAsState().value
     val notes = viewModel.notesFlow.collectAsState().value
     val progressList = viewModel.progressFlow.collectAsState().value
+    val lastPosition = viewModel.lastReadingPositionFlow.collectAsState().value
+    val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
+    val userTags = viewModel.userTagsFlow.collectAsState().value
+    val memorization = viewModel.memorizationFlow.collectAsState().value
+    val backupLogs = viewModel.backupLogsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
@@ -80,12 +87,12 @@ fun SavedScreen(viewModel: MainViewModel) {
             )
         }
 
-        // Last Reading Position Resume Card
+        // Last Reading Position Resume Card (distinct from reading_history)
         val latestProgress = progressList.firstOrNull()
-        if (latestProgress != null) {
+        if (lastPosition != null || latestProgress != null) {
             Spacer(modifier = Modifier.height(10.dp))
             MishkatCard(
-                onClick = { viewModel.resumeReading(latestProgress) },
+                onClick = { viewModel.resumeLastReadingPosition() },
                 reduceMotion = prefs.reduceMotion,
                 cornerRadius = 16.dp,
                 modifier = Modifier.testTag("saved_resume_card")
@@ -113,13 +120,21 @@ fun SavedScreen(viewModel: MainViewModel) {
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "آخر موضع قراءة",
+                            text = "متابعة القراءة",
                             style = MaterialTheme.typography.labelSmall,
                             color = extColors.warmGoldAccent,
                             fontWeight = FontWeight.SemiBold
                         )
+                        val resumeText = if (lastPosition != null) {
+                            listOf(
+                                lastPosition.collectionName,
+                                lastPosition.bookName.takeIf { it.isNotBlank() }
+                            ).filterNotNull().joinToString(" · ")
+                        } else {
+                            "${latestProgress!!.collectionName} · ${latestProgress.bookName} (ص ${latestProgress.pageIndex + 1})"
+                        }
                         Text(
-                            text = "${latestProgress.collectionName} · ${latestProgress.bookName} (ص ${latestProgress.pageIndex + 1})",
+                            text = resumeText,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -133,6 +148,49 @@ fun SavedScreen(viewModel: MainViewModel) {
                         modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+        }
+
+        // Compact 2x2 Quick Access Grid for Local-First User Data Modules
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SavedQuickModuleTile(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "المجموعات الشخصية",
+                    subtitle = "${personalCollections.size} مجموعة",
+                    modifier = Modifier.weight(1f).testTag("saved_open_collections_tile"),
+                    onClick = { viewModel.openPersonalCollectionsScreen() }
+                )
+                SavedQuickModuleTile(
+                    icon = Icons.AutoMirrored.Rounded.Label,
+                    title = "الوسوم",
+                    subtitle = "${userTags.size} وسم",
+                    modifier = Modifier.weight(1f).testTag("saved_open_tags_tile"),
+                    onClick = { viewModel.openTagsScreen() }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SavedQuickModuleTile(
+                    icon = Icons.Rounded.Psychology,
+                    title = "الحفظ والمراجعة",
+                    subtitle = "${memorization.size} حديث",
+                    modifier = Modifier.weight(1f).testTag("saved_open_memorization_tile"),
+                    onClick = { viewModel.openMemorizationScreen() }
+                )
+                SavedQuickModuleTile(
+                    icon = Icons.Rounded.Backup,
+                    title = "النسخ الاحتياطي",
+                    subtitle = if (backupLogs.isNotEmpty()) "${backupLogs.size} عملية" else "محلي آمن",
+                    modifier = Modifier.weight(1f).testTag("saved_open_backup_tile"),
+                    onClick = { viewModel.openBackupRestoreScreen() }
+                )
             }
         }
 
@@ -524,6 +582,60 @@ fun SavedScreen(viewModel: MainViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedQuickModuleTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val ext = LocalMishkatColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = ext.surfaceContainerLow,
+        border = BorderStroke(1.dp, ext.cardBorder),
+        modifier = modifier.heightIn(min = 56.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
         }
     }

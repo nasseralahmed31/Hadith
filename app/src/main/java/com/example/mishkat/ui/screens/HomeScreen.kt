@@ -60,6 +60,7 @@ fun HomeScreen(viewModel: MainViewModel) {
     val gson = remember { Gson() }
 
     val latestProgress = progressList.firstOrNull()
+    val lastPosition = viewModel.lastReadingPositionFlow.collectAsState().value
     val recentViewedPairs = remember(historyItems) {
         historyItems.take(2).mapNotNull { rec ->
             try {
@@ -70,7 +71,7 @@ fun HomeScreen(viewModel: MainViewModel) {
             }
         }
     }
-    val hasContinueData = latestProgress != null || recentViewedPairs.isNotEmpty()
+    val hasContinueData = lastPosition != null || latestProgress != null || recentViewedPairs.isNotEmpty()
 
     val latestSavedPair = remember(savedItems) {
         savedItems.firstOrNull()?.let { rec ->
@@ -292,9 +293,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    if (latestProgress != null) {
+                    if (lastPosition != null || latestProgress != null) {
                         MishkatCard(
-                            onClick = { viewModel.resumeReading(latestProgress) },
+                            onClick = { viewModel.resumeLastReadingPosition() },
                             reduceMotion = prefs.reduceMotion,
                             cornerRadius = 18.dp,
                             modifier = Modifier.testTag("home_resume_book_card")
@@ -322,20 +323,28 @@ fun HomeScreen(viewModel: MainViewModel) {
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "متابعة من آخر موضع",
+                                        text = "متابعة القراءة",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = extColors.warmGoldAccent,
                                         fontWeight = FontWeight.SemiBold
                                     )
+                                    val titleLine = if (lastPosition != null) {
+                                        listOfNotNull(
+                                            lastPosition.collectionName,
+                                            lastPosition.bookName.takeIf { it.isNotBlank() }
+                                        ).joinToString(" · ")
+                                    } else {
+                                        "${latestProgress!!.collectionName} · ${latestProgress.bookName}"
+                                    }
                                     Text(
-                                        text = "${latestProgress.collectionName} · ${latestProgress.bookName}",
+                                        text = titleLine,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "الصفحة ${latestProgress.pageIndex + 1}",
+                                        text = if (lastPosition != null) "استئناف من موضع توقفك الأخير" else "الصفحة ${latestProgress!!.pageIndex + 1}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

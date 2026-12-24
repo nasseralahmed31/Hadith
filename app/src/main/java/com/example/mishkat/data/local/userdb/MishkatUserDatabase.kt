@@ -1,0 +1,539 @@
+package com.example.mishkat.data.local.userdb
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.example.mishkat.data.local.AppPreferences
+import com.example.mishkat.data.local.BookmarkRecord
+import com.example.mishkat.data.local.NoteRecord
+import com.example.mishkat.data.local.NotificationScheduleRecord
+import com.example.mishkat.data.local.ReadingPlanStats
+import com.example.mishkat.data.local.ReadingProgressRecord
+import com.example.mishkat.data.local.SavedHadithRecord
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.io.File
+
+/**
+ * Independent local-first SQLite database for all user-authored and reading-state data.
+ * Strictly separated from the read-only original hadith dataset in `assets/data/`.
+ * Keyed everywhere by Stable Hadith ID (`hadith.uniqueId` / `uid`).
+ */
+class MishkatUserDatabase private constructor(
+    context: Context,
+    dbName: String = DATABASE_NAME
+) : SQLiteOpenHelper(context.applicationContext, dbName, null, DATABASE_VERSION) {
+
+    private val appContext = context.applicationContext
+    private val gson = Gson()
+    internal val dbLock = Any()
+
+    init {
+        migrateLegacyJsonIfNeeded()
+        seedPresetTagsIfNeeded()
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        createSchema(db)
+        setMeta(db, META_SCHEMA_VERSION, DATABASE_VERSION.toString())
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Non-destructive versioned migration hook preserving every existing user record.
+        db.beginTransaction()
+        try {
+            createSchema(db)
+            setMeta(db, META_LAST_UPGRADED_FROM, oldVersion.toString())
+            setMeta(db, META_SCHEMA_VERSION, newVersion.toString())
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun createSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS meta (
+                meta_key TEXT PRIMARY KEY,
+                meta_value TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS favorites (
+                hadith_uid TEXT PRIMARY KEY,
+                collection_name TEXT NOT NULL,
+                hadith_json TEXT NOT NULL,
+                saved_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                hadith_uid TEXT PRIMARY KEY,
+                collection_name TEXT NOT NULL,
+                book_name TEXT NOT NULL,
+                hadith_json TEXT NOT NULL,
+                label TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS tags (
+                tag_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                normalized_name TEXT NOT NULL UNIQUE,
+                color_key TEXT NOT NULL,
+                icon_key TEXT NOT NULL,
+                is_preset INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS hadith_tags (
+                tag_id TEXT NOT NULL,
+                hadith_uid TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (tag_id, hadith_uid),
+                FOREIGN KEY (tag_id) REFERENCES tags(tag_id) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_hadith_tags_uid ON hadith_tags(hadith_uid)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notes (
+                hadith_uid TEXT PRIMARY KEY,
+                note_text TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS personal_collections (
+                collection_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                icon_key TEXT NOT NULL,
+                color_key TEXT NOT NULL,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                usage_count INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS collection_hadiths (
+                collection_id TEXT NOT NULL,
+                hadith_uid TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                added_at INTEGER NOT NULL,
+                PRIMARY KEY (collection_id, hadith_uid),
+                FOREIGN KEY (collection_id) REFERENCES personal_collections(collection_id) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_collection_hadiths_uid ON collection_hadiths(hadith_uid)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS read_states (
+                hadith_uid TEXT PRIMARY KEY,
+                first_read_at INTEGER NOT NULL,
+                last_read_at INTEGER NOT NULL,
+                read_count INTEGER NOT NULL DEFAULT 1,
+                collection_id TEXT,
+                book_key TEXT
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_read_states_col_book ON read_states(collection_id, book_key)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS reading_history (
+                hadith_uid TEXT PRIMARY KEY,
+                collection_name TEXT NOT NULL,
+                hadith_json TEXT NOT NULL,
+                viewed_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS last_reading_position (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                collection_id TEXT NOT NULL,
+                collection_name TEXT NOT NULL,
+                book_key TEXT NOT NULL,
+                book_name TEXT NOT NULL,
+                page_index INTEGER NOT NULL DEFAULT 0,
+                hadith_uid TEXT,
+                scroll_offset INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS reading_progress (
+                collection_id TEXT PRIMARY KEY,
+                collection_name TEXT NOT NULL,
+                book_key TEXT NOT NULL,
+                book_name TEXT NOT NULL,
+                page_index INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS memorization_items (
+                hadith_uid TEXT PRIMARY KEY,
+                collection_name TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL,
+                mastery_level INTEGER NOT NULL DEFAULT 0,
+                review_count INTEGER NOT NULL DEFAULT 0,
+                correct_count INTEGER NOT NULL DEFAULT 0,
+                next_review_at INTEGER NOT NULL,
+                last_reviewed_at INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS review_logs (
+                log_id TEXT PRIMARY KEY,
+                hadith_uid TEXT NOT NULL,
+                result TEXT NOT NULL,
+                mastery_after INTEGER NOT NULL,
+                notes TEXT NOT NULL DEFAULT '',
+                reviewed_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_review_logs_uid ON review_logs(hadith_uid)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS search_history (
+                query_norm TEXT PRIMARY KEY,
+                query_text TEXT NOT NULL,
+                searched_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS app_preferences (
+                pref_key TEXT PRIMARY KEY,
+                pref_value TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notification_schedules (
+                id TEXT PRIMARY KEY,
+                time_str TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                minute INTEGER NOT NULL,
+                mode TEXT NOT NULL,
+                target_value TEXT NOT NULL,
+                enabled INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS backup_history (
+                log_id TEXT PRIMARY KEY,
+                timestamp INTEGER NOT NULL,
+                operation_type TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                file_size_bytes INTEGER NOT NULL,
+                affected_count INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                error_details TEXT NOT NULL DEFAULT '',
+                details_summary TEXT NOT NULL DEFAULT ''
+            )
+            """.trimIndent()
+        )
+    }
+
+    internal fun getMeta(db: SQLiteDatabase, key: String): String? {
+        db.rawQuery("SELECT meta_value FROM meta WHERE meta_key = ?", arrayOf(key)).use { c ->
+            return if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    internal fun setMeta(db: SQLiteDatabase, key: String, value: String) {
+        val cv = ContentValues().apply {
+            put("meta_key", key)
+            put("meta_value", value)
+        }
+        db.insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getCurrentSchemaVersion(): Int = DATABASE_VERSION
+
+    fun getLastUpgradedFromVersion(): Int? = synchronized(dbLock) {
+        getMeta(readableDatabase, META_LAST_UPGRADED_FROM)?.toIntOrNull()
+    }
+
+    private fun seedPresetTagsIfNeeded() {
+        synchronized(dbLock) {
+            val db = writableDatabase
+            if (getMeta(db, META_PRESET_TAGS_SEEDED) == "true") return
+            db.beginTransaction()
+            try {
+                val now = System.currentTimeMillis()
+                PresetTags.defaults.forEach { tag ->
+                    val cv = ContentValues().apply {
+                        put("tag_id", tag.tagId)
+                        put("name", tag.name)
+                        put("normalized_name", tag.normalizedName)
+                        put("color_key", tag.colorKey)
+                        put("icon_key", tag.iconKey)
+                        put("is_preset", 1)
+                        put("created_at", now)
+                        put("updated_at", now)
+                    }
+                    db.insertWithOnConflict("tags", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                }
+                setMeta(db, META_PRESET_TAGS_SEEDED, "true")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
+    /**
+     * One-time, idempotent migration from legacy JSON files in filesDir into SQLite.
+     * Leaves original JSON files intact as an extra safety net.
+     */
+    internal fun migrateLegacyJsonIfNeeded(forceCheck: Boolean = false) {
+        synchronized(dbLock) {
+            val db = writableDatabase
+            if (!forceCheck && getMeta(db, META_LEGACY_JSON_MIGRATED) == "true") return
+
+            val dir = appContext.filesDir
+            db.beginTransaction()
+            try {
+                // 1. Favorites
+                readJsonList<SavedHadithRecord>(File(dir, "saved_hadiths.json")).forEach { rec ->
+                    if (rec.id.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("hadith_uid", rec.id)
+                            put("collection_name", rec.collectionName)
+                            put("hadith_json", rec.hadithJson)
+                            put("saved_at", rec.savedAt)
+                        }
+                        db.insertWithOnConflict("favorites", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 2. Bookmarks
+                readJsonList<BookmarkRecord>(File(dir, "bookmarks.json")).forEach { rec ->
+                    if (rec.id.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("hadith_uid", rec.id)
+                            put("collection_name", rec.collectionName)
+                            put("book_name", rec.bookName)
+                            put("hadith_json", rec.hadithJson)
+                            put("label", rec.label)
+                            put("created_at", rec.createdAt)
+                        }
+                        db.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 3. Notes
+                readJsonList<NoteRecord>(File(dir, "hadith_notes.json")).forEach { rec ->
+                    if (rec.hadithId.isNotBlank() && rec.note.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("hadith_uid", rec.hadithId)
+                            put("note_text", rec.note)
+                            put("updated_at", rec.updatedAt)
+                        }
+                        db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 4. Reading History
+                readJsonList<SavedHadithRecord>(File(dir, "reading_history.json")).forEach { rec ->
+                    if (rec.id.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("hadith_uid", rec.id)
+                            put("collection_name", rec.collectionName)
+                            put("hadith_json", rec.hadithJson)
+                            put("viewed_at", rec.savedAt)
+                        }
+                        db.insertWithOnConflict("reading_history", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 5. Reading Progress
+                readJsonList<ReadingProgressRecord>(File(dir, "reading_progress.json")).forEach { rec ->
+                    if (rec.collectionId.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("collection_id", rec.collectionId)
+                            put("collection_name", rec.collectionName)
+                            put("book_key", rec.bookKey)
+                            put("book_name", rec.bookName)
+                            put("page_index", rec.pageIndex)
+                            put("updated_at", rec.updatedAt)
+                        }
+                        db.insertWithOnConflict("reading_progress", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 6. Notification Schedules
+                readJsonList<NotificationScheduleRecord>(File(dir, "notification_schedules.json")).forEach { rec ->
+                    if (rec.id.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("id", rec.id)
+                            put("time_str", rec.timeStr)
+                            put("hour", rec.hour)
+                            put("minute", rec.minute)
+                            put("mode", rec.mode)
+                            put("target_value", rec.targetValue)
+                            put("enabled", if (rec.enabled) 1 else 0)
+                        }
+                        db.insertWithOnConflict("notification_schedules", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+                // 7. App Preferences
+                val prefsFile = File(dir, "app_preferences_v2.json")
+                if (prefsFile.exists()) {
+                    runCatching {
+                        val prefs = gson.fromJson(prefsFile.readText(), AppPreferences::class.java)
+                        if (prefs != null) {
+                            val cv = ContentValues().apply {
+                                put("pref_key", PREF_KEY_APP_PREFS_JSON)
+                                put("pref_value", gson.toJson(prefs))
+                            }
+                            db.insertWithOnConflict("app_preferences", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                            prefs.recentSearches.forEachIndexed { idx, q ->
+                                val norm = normalizeUserLabel(q)
+                                if (norm.isNotBlank()) {
+                                    val sq = ContentValues().apply {
+                                        put("query_norm", norm)
+                                        put("query_text", q.trim())
+                                        put("searched_at", System.currentTimeMillis() - idx * 1000L)
+                                    }
+                                    db.insertWithOnConflict("search_history", null, sq, SQLiteDatabase.CONFLICT_IGNORE)
+                                }
+                            }
+                        }
+                    }
+                }
+                // 8. Reading Plan Stats -> read_states & app_preferences
+                val planFile = File(dir, "reading_plan_stats.json")
+                if (planFile.exists()) {
+                    runCatching {
+                        val stats = gson.fromJson(planFile.readText(), ReadingPlanStats::class.java)
+                        if (stats != null) {
+                            val cv = ContentValues().apply {
+                                put("pref_key", PREF_KEY_READING_PLAN_JSON)
+                                put("pref_value", gson.toJson(stats))
+                            }
+                            db.insertWithOnConflict("app_preferences", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                            val now = System.currentTimeMillis()
+                            stats.collectionReadUids.forEach { (colId, uids) ->
+                                uids.forEach { uid ->
+                                    if (uid.isNotBlank()) {
+                                        val rs = ContentValues().apply {
+                                            put("hadith_uid", uid)
+                                            put("first_read_at", now)
+                                            put("last_read_at", now)
+                                            put("read_count", 1)
+                                            put("collection_id", colId)
+                                        }
+                                        db.insertWithOnConflict("read_states", null, rs, SQLiteDatabase.CONFLICT_IGNORE)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                setMeta(db, META_LEGACY_JSON_MIGRATED, "true")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
+    private inline fun <reified T> readJsonList(file: File): List<T> {
+        return try {
+            if (!file.exists()) return emptyList()
+            val type = object : TypeToken<List<T>>() {}.type
+            gson.fromJson(file.readText(), type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    companion object {
+        const val DATABASE_NAME = "mishkat_user_data.db"
+        const val DATABASE_VERSION = 1
+
+        const val META_SCHEMA_VERSION = "schema_version"
+        const val META_LAST_UPGRADED_FROM = "last_upgraded_from"
+        const val META_LEGACY_JSON_MIGRATED = "legacy_json_migrated_v1"
+        const val META_PRESET_TAGS_SEEDED = "preset_tags_seeded_v1"
+
+        const val PREF_KEY_APP_PREFS_JSON = "app_preferences_json"
+        const val PREF_KEY_READING_PLAN_JSON = "reading_plan_stats_json"
+        const val PREF_KEY_AUTO_BACKUP_JSON = "auto_backup_config_json"
+
+        @Volatile
+        private var instance: MishkatUserDatabase? = null
+
+        fun getInstance(context: Context): MishkatUserDatabase {
+            val app = context.applicationContext
+            val current = instance
+            if (current != null && current.appContext === app) return current
+            return synchronized(this) {
+                val existing = instance
+                if (existing != null && existing.appContext === app) {
+                    existing
+                } else {
+                    existing?.close()
+                    MishkatUserDatabase(app).also { instance = it }
+                }
+            }
+        }
+
+        /**
+         * Resets the singleton cleanly (used by unit/Robolectric tests for fresh DB restart checks).
+         */
+        fun resetForTests() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
+
+        /**
+         * Opens an isolated database instance for migration/restart tests without colliding with default singleton.
+         */
+        fun createIsolatedForTests(context: Context, dbName: String): MishkatUserDatabase {
+            return MishkatUserDatabase(context.applicationContext, dbName)
+        }
+    }
+}

@@ -33,15 +33,19 @@ data class MishkatExtendedColors(
     val gradeHasanBg: Color,
     val gradeHasanText: Color,
     val gradeWeakBg: Color,
-    val gradeWeakText: Color
+    val gradeWeakText: Color,
+    val readStateBg: Color,
+    val readStateText: Color,
+    val unreadIndicator: Color,
+    val isDark: Boolean
 )
 
 private val LightExtendedColors = MishkatExtendedColors(
     matnSurface = Color(0xFFEFEAE0),
     onMatnSurface = Color(0xFF131816),
     matnHighlightBg = Color(0xFFE3ECE6),
-    queryHighlightBg = Color(0xFFFFEFD7),
-    queryHighlightText = Color(0xFF5D4200),
+    queryHighlightBg = Color(0xFFFFE7B0),
+    queryHighlightText = Color(0xFF4A3200),
     isnadText = Color(0xFF434845),
     cardBorder = Color(0xFFD5CEC0),
     cardElevatedBg = Color(0xFFF3EFE6),
@@ -55,15 +59,19 @@ private val LightExtendedColors = MishkatExtendedColors(
     gradeHasanBg = Color(0xFFFFEFD7),
     gradeHasanText = Color(0xFF5D4200),
     gradeWeakBg = Color(0xFFFFEDEB),
-    gradeWeakText = Color(0xFF51221F)
+    gradeWeakText = Color(0xFF51221F),
+    readStateBg = Color(0xFFE0F1E8),
+    readStateText = Color(0xFF0A4D36),
+    unreadIndicator = Color(0xFFB5A992),
+    isDark = false
 )
 
 private val DarkExtendedColors = MishkatExtendedColors(
     matnSurface = Color(0xFF1F2823),
     onMatnSurface = Color(0xFFF2EFE9),
     matnHighlightBg = Color(0xFF23392F),
-    queryHighlightBg = Color(0xFF3B2B06),
-    queryHighlightText = Color(0xFFFFDEA5),
+    queryHighlightBg = Color(0xFF59400B),
+    queryHighlightText = Color(0xFFFFE9B8),
     isnadText = Color(0xFFBCC4BF),
     cardBorder = Color(0xFF2E3733),
     cardElevatedBg = Color(0xFF161B19),
@@ -77,7 +85,11 @@ private val DarkExtendedColors = MishkatExtendedColors(
     gradeHasanBg = Color(0xFF3B2B06),
     gradeHasanText = Color(0xFFFFDEA5),
     gradeWeakBg = Color(0xFF4A2320),
-    gradeWeakText = Color(0xFFFFDAD7)
+    gradeWeakText = Color(0xFFFFDAD7),
+    readStateBg = Color(0xFF173D2E),
+    readStateText = Color(0xFF9EE4C2),
+    unreadIndicator = Color(0xFF5A655F),
+    isDark = true
 )
 
 val LocalMishkatColors = staticCompositionLocalOf { LightExtendedColors }

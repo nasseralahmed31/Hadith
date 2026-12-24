@@ -978,6 +978,13 @@ class SearchEngine(private val context: Context) {
         }
     }
 
+    suspend fun getAllKnownUids(): Set<String> = withContext(Dispatchers.IO) {
+        ensureCatalogLoaded()
+        val uids = catalogByUid?.keys?.toSet().orEmpty()
+        val ids = catalogById?.keys?.toSet().orEmpty()
+        if (ids.isEmpty()) uids else (uids + ids)
+    }
+
     private fun fallbackHadith() = Hadith(
         uid = "bukhari:1:0001:0",
         id = "Sahih al-Bukhari 1",

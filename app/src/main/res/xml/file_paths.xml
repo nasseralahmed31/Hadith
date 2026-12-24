@@ -3,4 +3,7 @@
     <cache-path
         name="shared_hadith_images"
         path="shared_images/" />
+    <files-path
+        name="shared_backups"
+        path="backup_exports/" />
 </paths>

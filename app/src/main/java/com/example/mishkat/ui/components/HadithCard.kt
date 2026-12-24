@@ -16,6 +16,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.mishkat.data.local.userdb.*
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.model.HadithType
 import com.example.mishkat.data.search.ArabicNormalizer
@@ -57,10 +62,14 @@ fun HadithCard(
 ) {
     val context = LocalContext.current
     val savedList = viewModel.savedHadithsFlow.collectAsState().value
+    val readStates = viewModel.readStatesFlow.collectAsState().value
+    val memorizationList = viewModel.memorizationFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
     val isSaved = savedList.any { it.id == hadith.uniqueId }
+    val isRead = readStates.containsKey(hadith.uniqueId)
+    val isMemorizing = memorizationList.any { it.hadithUid == hadith.uniqueId }
 
     val resolvedIsnad = hadith.resolvedIsnad
     val resolvedMatn = hadith.resolvedMatn
@@ -69,6 +78,10 @@ fun HadithCard(
     val isLongText = displayBodyText.length > 360
     var expanded by remember(hadith.uniqueId) { mutableStateOf(!isLongText) }
     var moreMenuExpanded by remember(hadith.uniqueId) { mutableStateOf(false) }
+    var showCollectionsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
+    var showCreateColDialog by remember(hadith.uniqueId) { mutableStateOf(false) }
+    var createColError by remember(hadith.uniqueId) { mutableStateOf<String?>(null) }
+    var showTagsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
 
     val accentColor = when {
         accentStartBar || hadith.hadithType == HadithType.QUDSI -> MaterialTheme.colorScheme.secondary
@@ -256,6 +269,9 @@ fun HadithCard(
                     ) {
                         MishkatHadithTypeBadge(type = hadith.hadithType)
                         hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        if (isRead) {
+                            HadithReadStateBadge(isRead = true, compact = true)
+                        }
                         if (!matchBadge.isNullOrBlank()) {
                             Surface(
                                 color = extColors.surfaceContainer,
@@ -521,6 +537,57 @@ fun HadithCard(
                                         )
                                     }
                                     DropdownMenuItem(
+                                        text = { Text("إضافة إلى مجموعة") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.CreateNewFolder,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("menu_add_to_collection_btn"),
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            showCollectionsSheet = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("إدارة الوسوم") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.Label,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("menu_manage_tags_btn"),
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            showTagsSheet = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isMemorizing) "إزالة من الحفظ" else "إضافة للحفظ") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Psychology,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("menu_memorize_btn"),
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            if (isMemorizing) {
+                                                viewModel.userDataRepo.removeMemorizationItem(hadith.uniqueId)
+                                                viewModel.showMessage("أُزيل الحديث من الحفظ")
+                                            } else {
+                                                viewModel.userDataRepo.addOrUpdateMemorization(hadith.uniqueId, collectionName)
+                                                viewModel.showMessage("أُضيف الحديث للحفظ والمراجعة")
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("التخريج والمعلومات") },
                                         leadingIcon = {
                                             Icon(
@@ -625,6 +692,76 @@ fun HadithCard(
                 }
             }
         }
+    }
+
+    if (showCollectionsSheet) {
+        val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
+        val assignedCollectionIds = viewModel.hadithCollectionsMapFlow.collectAsState().value[hadith.uniqueId].orEmpty().toSet()
+        QuickCollectionBottomSheet(
+            hadithUid = hadith.uniqueId,
+            collections = personalCollections,
+            assignedCollectionIds = assignedCollectionIds,
+            onToggleCollection = { col, shouldAdd ->
+                if (shouldAdd) {
+                    val res = viewModel.userDataRepo.addHadithToCollection(col.collectionId, hadith.uniqueId)
+                    if (res.added) viewModel.showMessage("أُضيف إلى «${col.name}»")
+                } else {
+                    viewModel.userDataRepo.removeHadithFromCollection(col.collectionId, hadith.uniqueId)
+                    viewModel.showMessage("أُزيل من «${col.name}»")
+                }
+            },
+            onCreateNewClicked = {
+                createColError = null
+                showCreateColDialog = true
+            },
+            onDismiss = { showCollectionsSheet = false }
+        )
+    }
+
+    if (showCreateColDialog) {
+        PersonalCollectionEditorDialog(
+            title = "إنشاء مجموعة شخصية جديدة",
+            confirmLabel = "إنشاء وإضافة الحديث",
+            autoAddNote = "سيُضاف هذا الحديث تلقائياً إلى المجموعة الجديدة فور حفظها.",
+            errorMessage = createColError,
+            onConfirm = { name, desc, iconKey, colorKey ->
+                when (val res = viewModel.userDataRepo.createPersonalCollection(name, desc, iconKey, colorKey, autoAddHadithUid = hadith.uniqueId)) {
+                    is CollectionMutationResult.Success -> {
+                        showCreateColDialog = false
+                        viewModel.showMessage("تم إنشاء «${res.collection.name}» وإضافة الحديث إليها")
+                    }
+                    is CollectionMutationResult.Error -> createColError = res.messageAr
+                }
+            },
+            onDismiss = { showCreateColDialog = false }
+        )
+    }
+
+    if (showTagsSheet) {
+        val userTags = viewModel.userTagsFlow.collectAsState().value
+        val assignedTagIds = viewModel.hadithTagsMapFlow.collectAsState().value[hadith.uniqueId].orEmpty().toSet()
+        HadithTagsBottomSheet(
+            tags = userTags,
+            assignedTagIds = assignedTagIds,
+            onToggleTag = { tag, shouldAttach ->
+                if (shouldAttach) {
+                    viewModel.userDataRepo.attachTagToHadith(hadith.uniqueId, tag.tagId)
+                } else {
+                    viewModel.userDataRepo.detachTagFromHadith(hadith.uniqueId, tag.tagId)
+                }
+            },
+            onCreateTagAndAssign = { name, colorKey, iconKey ->
+                when (val res = viewModel.userDataRepo.createTag(name, colorKey, iconKey)) {
+                    is TagMutationResult.Success -> {
+                        viewModel.userDataRepo.attachTagToHadith(hadith.uniqueId, res.tag.tagId)
+                        viewModel.showMessage("تم إنشاء الوسم «${res.tag.name}» وربطه بالحديث")
+                        null
+                    }
+                    is TagMutationResult.Error -> res.messageAr
+                }
+            },
+            onDismiss = { showTagsSheet = false }
+        )
     }
 }
 

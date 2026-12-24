@@ -1,12 +1,10 @@
 package com.example.mishkat.data.local
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.mishkat.data.local.userdb.UserDataRepository
+import com.example.mishkat.data.local.userdb.removeFavoriteDb
+import com.example.mishkat.data.local.userdb.saveFavoriteDb
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
 
 data class SavedHadithRecord(
     val id: String,
@@ -15,45 +13,27 @@ data class SavedHadithRecord(
     val savedAt: Long
 )
 
-class LocalStorage(context: Context) {
-    private val gson = Gson()
-    private val savedFile = File(context.filesDir, "saved_hadiths.json")
+/**
+ * Compatibility facade over [UserDataRepository] (SQLite `favorites` table).
+ * Preserves existing API while keeping a single source of truth in SQLite.
+ */
+class LocalStorage(
+    private val userRepo: UserDataRepository
+) {
+    constructor(context: Context) : this(UserDataRepository(context))
 
-    private val _savedFlow = MutableStateFlow<List<SavedHadithRecord>>(loadSaved())
-    val savedFlow: StateFlow<List<SavedHadithRecord>> = _savedFlow.asStateFlow()
-
-    private fun loadSaved(): List<SavedHadithRecord> {
-        return try {
-            if (savedFile.exists()) {
-                val json = savedFile.readText()
-                val type = object : TypeToken<List<SavedHadithRecord>>() {}.type
-                gson.fromJson(json, type) ?: emptyList()
-            } else emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
+    val savedFlow: StateFlow<List<SavedHadithRecord>> = userRepo.favoritesFlow
 
     fun saveHadith(id: String, collectionName: String, hadithJson: String) {
-        val list = loadSaved().toMutableList()
-        list.removeAll { it.id == id }
-        list.add(0, SavedHadithRecord(id, collectionName, hadithJson, System.currentTimeMillis()))
-        try {
-            savedFile.writeText(gson.toJson(list))
-            _savedFlow.value = list
-        } catch (e: Exception) {}
+        if (id.isBlank()) return
+        userRepo.saveFavoriteDb(SavedHadithRecord(id, collectionName, hadithJson, System.currentTimeMillis()))
     }
 
     fun removeSaved(id: String) {
-        val list = loadSaved().toMutableList()
-        list.removeAll { it.id == id }
-        try {
-            savedFile.writeText(gson.toJson(list))
-            _savedFlow.value = list
-        } catch (e: Exception) {}
+        userRepo.removeFavoriteDb(id)
     }
 
     fun isSaved(id: String): Boolean {
-        return loadSaved().any { it.id == id }
+        return userRepo.favoritesFlow.value.any { it.id == id }
     }
 }

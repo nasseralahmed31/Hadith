@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -29,6 +30,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.screens.*
+import com.example.mishkat.ui.screens.userdata.*
 import com.example.mishkat.ui.screens.wird.WirdScreen
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.MishkatTheme
@@ -87,6 +89,16 @@ class MainActivity : ComponentActivity() {
             ) {
                 val detailContext = viewModel.detailContext
 
+                val secondaryTabs = remember {
+                    setOf(
+                        "settings", "random", "qudsi", "narrators", "wird",
+                        "personal_collections", "tags", "memorization", "backup", "user_data"
+                    )
+                }
+                val userDataTabs = remember {
+                    setOf("personal_collections", "tags", "memorization", "backup", "user_data")
+                }
+
                 BackHandler(
                     enabled = detailContext != null ||
                         viewModel.selectedNarrator != null ||
@@ -102,21 +114,22 @@ class MainActivity : ComponentActivity() {
                         viewModel.currentTab == "wird" -> {
                             viewModel.currentTab = viewModel.previousTab.takeIf { it != "wird" } ?: "home"
                         }
+                        viewModel.currentTab in userDataTabs -> {
+                            viewModel.currentTab = viewModel.previousTab.takeIf { it !in secondaryTabs } ?: "saved"
+                        }
                         viewModel.selectedNarrator != null -> viewModel.selectNarrator(null)
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
                         viewModel.currentTab in setOf("settings", "random", "qudsi", "narrators") -> {
-                            viewModel.currentTab = viewModel.previousTab.takeIf {
-                                it !in setOf("settings", "random", "qudsi", "narrators", "wird")
-                            } ?: "more"
+                            viewModel.currentTab = viewModel.previousTab.takeIf { it !in secondaryTabs } ?: "more"
                         }
                         viewModel.currentTab == "book" -> viewModel.openEncyclopediaHub(0)
                         else -> viewModel.currentTab = "home"
                     }
                 }
 
-                val showBottomBar = detailContext == null &&
-                    viewModel.currentTab !in setOf("settings", "random", "qudsi", "narrators", "wird")
+                val showBottomBar = detailContext == null && viewModel.currentTab !in secondaryTabs
+                val tabStateHolder = rememberSaveableStateHolder()
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -150,19 +163,26 @@ class MainActivity : ComponentActivity() {
                                 },
                                 label = "TabTransition"
                             ) { tab ->
-                                when (tab) {
-                                    "home" -> HomeScreen(viewModel)
-                                    "search" -> SearchScreen(viewModel)
-                                    "encyclopedia" -> EncyclopediaScreen(viewModel)
-                                    "collections" -> CollectionsScreen(viewModel)
-                                    "book" -> BookScreen(viewModel)
-                                    "qudsi" -> QudsiScreen(viewModel)
-                                    "narrators" -> NarratorsScreen(viewModel)
-                                    "random" -> RandomHadithScreen(viewModel)
-                                    "saved" -> SavedScreen(viewModel)
-                                    "more" -> MoreScreen(viewModel)
-                                    "wird" -> WirdScreen(viewModel)
-                                    "settings" -> SettingsScreen(viewModel)
+                                tabStateHolder.SaveableStateProvider(key = tab) {
+                                    when (tab) {
+                                        "home" -> HomeScreen(viewModel)
+                                        "search" -> SearchScreen(viewModel)
+                                        "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                        "collections" -> CollectionsScreen(viewModel)
+                                        "book" -> BookScreen(viewModel)
+                                        "qudsi" -> QudsiScreen(viewModel)
+                                        "narrators" -> NarratorsScreen(viewModel)
+                                        "random" -> RandomHadithScreen(viewModel)
+                                        "saved" -> SavedScreen(viewModel)
+                                        "personal_collections" -> PersonalCollectionsScreen(viewModel)
+                                        "tags" -> TagsScreen(viewModel)
+                                        "memorization" -> MemorizationScreen(viewModel)
+                                        "backup" -> BackupRestoreScreen(viewModel)
+                                        "user_data" -> UserDataOverviewScreen(viewModel)
+                                        "more" -> MoreScreen(viewModel)
+                                        "wird" -> WirdScreen(viewModel)
+                                        "settings" -> SettingsScreen(viewModel)
+                                    }
                                 }
                             }
                         }
@@ -224,6 +244,7 @@ private fun MishkatBottomBar(
             items.forEach { item ->
                 val selected = currentTab == item.key ||
                     (item.key == "encyclopedia" && currentTab in setOf("collections", "book", "qudsi")) ||
+                    (item.key == "saved" && currentTab in setOf("personal_collections", "tags", "memorization", "backup", "user_data")) ||
                     (item.key == "more" && currentTab in setOf("settings", "random", "narrators"))
                 NavigationBarItem(
                     selected = selected,

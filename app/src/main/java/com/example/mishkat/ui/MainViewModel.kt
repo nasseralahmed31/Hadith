@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mishkat.data.backup.BackupManager
 import com.example.mishkat.data.local.*
+import com.example.mishkat.data.local.userdb.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.SearchEngine
@@ -25,13 +27,17 @@ data class HadithDetailContext(
     val hadith: Hadith,
     val collectionName: String,
     val siblings: List<Pair<Hadith, String>>,
-    val currentIndex: Int
+    val currentIndex: Int,
+    val highlightQueryTerms: List<String> = emptyList(),
+    val sourceLabel: String? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = HadithRepository(application)
+    val userDataRepo = UserDataRepository(application)
+    val backupManager = BackupManager(application, userDataRepo)
+    private val repository = HadithRepository(application, userDataRepo)
     val searchEngine = SearchEngine(application)
-    val extendedStorage = ExtendedStorage(application)
+    val extendedStorage = ExtendedStorage(userDataRepo)
     val wirdStorage = WirdStorage(application)
 
     // Flows
@@ -46,6 +52,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val wirdConfigFlow: StateFlow<WirdConfig> = wirdStorage.configFlow
     val wirdSessionFlow: StateFlow<WirdDailySession> = wirdStorage.sessionFlow
     val wirdHistoryFlow: StateFlow<List<WirdReadEntry>> = wirdStorage.historyFlow
+
+    // Local-First User Data Flows
+    val userTagsFlow: StateFlow<List<HadithTag>> = userDataRepo.tagsFlow
+    val hadithTagsMapFlow: StateFlow<Map<String, List<String>>> = userDataRepo.hadithTagsMapFlow
+    val personalCollectionsFlow: StateFlow<List<PersonalCollection>> = userDataRepo.collectionsFlow
+    val collectionLinksMapFlow: StateFlow<Map<String, List<CollectionHadithLink>>> = userDataRepo.collectionLinksMapFlow
+    val hadithCollectionsMapFlow: StateFlow<Map<String, List<String>>> = userDataRepo.hadithCollectionsMapFlow
+    val readStatesFlow: StateFlow<Map<String, ReadStateRecord>> = userDataRepo.readStatesFlow
+    val lastReadingPositionFlow: StateFlow<LastReadingPosition?> = userDataRepo.lastReadingPositionFlow
+    val memorizationFlow: StateFlow<List<MemorizationItem>> = userDataRepo.memorizationFlow
+    val reviewLogsFlow: StateFlow<List<ReviewLogRecord>> = userDataRepo.reviewLogsFlow
+    val backupLogsFlow: StateFlow<List<BackupOperationLog>> = userDataRepo.backupLogsFlow
+    val autoBackupConfigFlow: StateFlow<AutoBackupConfig> = userDataRepo.autoBackupConfigFlow
+
+    // Selected Personal Collection / Tag navigation targets
+    var activePersonalCollectionId by mutableStateOf<String?>(null)
+    var activeTagFilterId by mutableStateOf<String?>(null)
+    var pendingDetailScrollOffset by mutableStateOf(0)
 
     // Manifest & Library
     var manifest by mutableStateOf<ManifestResponse?>(null)
@@ -572,19 +596,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openHadithDetail(
         hadith: Hadith,
         collectionName: String,
-        siblings: List<Pair<Hadith, String>> = listOf(hadith to collectionName)
+        siblings: List<Pair<Hadith, String>> = listOf(hadith to collectionName),
+        highlightQueryTerms: List<String> = emptyList(),
+        sourceLabel: String? = null,
+        initialScrollOffset: Int = 0
     ) {
         val list = if (siblings.isEmpty()) listOf(hadith to collectionName) else siblings
         val idx = list.indexOfFirst { it.first.uniqueId == hadith.uniqueId }.coerceAtLeast(0)
+        pendingDetailScrollOffset = initialScrollOffset
         detailContext = HadithDetailContext(
             hadith = hadith,
             collectionName = collectionName,
             siblings = list,
-            currentIndex = idx
+            currentIndex = idx,
+            highlightQueryTerms = highlightQueryTerms,
+            sourceLabel = sourceLabel
         )
         repository.recordHistory(hadith, collectionName)
         extendedStorage.recordHadithRead(hadith.uniqueId, hadith.collectionId)
+        userDataRepo.markHadithRead(
+            hadithUid = hadith.uniqueId,
+            collectionId = hadith.collectionId,
+            bookKey = hadith.bookNumber ?: hadith.bookNameAr
+        )
         loadDetailRelations(hadith)
+    }
+
+    fun clearDetailHighlight() {
+        detailContext = detailContext?.copy(highlightQueryTerms = emptyList())
     }
 
     fun openHadithByUid(uid: String) {
@@ -601,9 +640,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val newIdx = ctx.currentIndex + delta
         if (newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
-        detailContext = ctx.copy(hadith = h, collectionName = col, currentIndex = newIdx)
+        pendingDetailScrollOffset = 0
+        detailContext = ctx.copy(
+            hadith = h,
+            collectionName = col,
+            currentIndex = newIdx,
+            highlightQueryTerms = emptyList()
+        )
         repository.recordHistory(h, col)
         extendedStorage.recordHadithRead(h.uniqueId, h.collectionId)
+        userDataRepo.markHadithRead(
+            hadithUid = h.uniqueId,
+            collectionId = h.collectionId,
+            bookKey = h.bookNumber ?: h.bookNameAr
+        )
         loadDetailRelations(h)
     }
 
@@ -611,6 +661,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         detailContext = null
         detailRelatedTopics = emptyList()
         detailRelatedHadiths = emptyList()
+        pendingDetailScrollOffset = 0
+    }
+
+    fun openPersonalCollectionsScreen(collectionId: String? = null) {
+        activePersonalCollectionId = collectionId
+        navigateToTab("personal_collections")
+    }
+
+    fun openTagsScreen(tagId: String? = null) {
+        activeTagFilterId = tagId
+        navigateToTab("tags")
+    }
+
+    fun openMemorizationScreen() {
+        navigateToTab("memorization")
+    }
+
+    fun openBackupRestoreScreen() {
+        navigateToTab("backup")
+    }
+
+    fun openUserDataOverviewScreen() {
+        navigateToTab("user_data")
+    }
+
+    fun resumeLastReadingPosition() {
+        val pos = lastReadingPositionFlow.value
+        if (pos != null && !pos.hadithUid.isNullOrBlank()) {
+            viewModelScope.launch {
+                val found = searchEngine.getHadithByUid(pos.hadithUid)
+                if (found != null) {
+                    openHadithDetail(
+                        hadith = found.first,
+                        collectionName = pos.collectionName.ifBlank { found.second },
+                        sourceLabel = "متابعة القراءة",
+                        initialScrollOffset = pos.scrollOffset
+                    )
+                } else {
+                    val col = manifest?.collections?.find { it.id == pos.collectionId }
+                        ?: CollectionItem(pos.collectionId, pos.collectionName, pos.collectionName)
+                    openCollection(col, initialBookKey = pos.bookKey, initialPage = pos.pageIndex)
+                }
+            }
+            return
+        }
+        progressFlow.value.firstOrNull()?.let { resumeReading(it) }
     }
 
     private fun loadDetailRelations(hadith: Hadith) {

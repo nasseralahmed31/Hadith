@@ -1,12 +1,20 @@
 package com.example.mishkat.data.local
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.mishkat.data.local.userdb.UserDataRepository
+import com.example.mishkat.data.local.userdb.clearHistoryDb
+import com.example.mishkat.data.local.userdb.clearSearchHistoryDb
+import com.example.mishkat.data.local.userdb.recordSearchQuery
+import com.example.mishkat.data.local.userdb.removeBookmarkDb
+import com.example.mishkat.data.local.userdb.removeScheduleDb
+import com.example.mishkat.data.local.userdb.saveAppPreferencesDb
+import com.example.mishkat.data.local.userdb.saveBookmarkDb
+import com.example.mishkat.data.local.userdb.saveHistoryDb
+import com.example.mishkat.data.local.userdb.saveNoteDb
+import com.example.mishkat.data.local.userdb.saveProgressDb
+import com.example.mishkat.data.local.userdb.saveReadingPlanStatsDb
+import com.example.mishkat.data.local.userdb.saveScheduleDb
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -78,146 +86,68 @@ data class AppPreferences(
     val recentSearches: List<String> = emptyList()
 )
 
-class ExtendedStorage(context: Context) {
-    private val gson = Gson()
-    private val progressFile = File(context.filesDir, "reading_progress.json")
-    private val bookmarkFile = File(context.filesDir, "bookmarks.json")
-    private val notesFile = File(context.filesDir, "hadith_notes.json")
-    private val scheduleFile = File(context.filesDir, "notification_schedules.json")
-    private val historyFile = File(context.filesDir, "reading_history.json")
-    private val prefsFile = File(context.filesDir, "app_preferences_v2.json")
-    private val legacyPrefsFile = File(context.filesDir, "app_preferences.json")
-    private val readingPlanFile = File(context.filesDir, "reading_plan_stats.json")
+/**
+ * Compatibility facade backed by the unified local SQLite [UserDataRepository].
+ * Eliminates duplicate JSON writes while preserving 100% of existing APIs.
+ */
+class ExtendedStorage(
+    private val userRepo: UserDataRepository
+) {
+    constructor(context: Context) : this(UserDataRepository(context))
 
-    private val _progressFlow = MutableStateFlow<List<ReadingProgressRecord>>(loadList(progressFile))
-    val progressFlow: StateFlow<List<ReadingProgressRecord>> = _progressFlow.asStateFlow()
-
-    private val _bookmarkFlow = MutableStateFlow<List<BookmarkRecord>>(loadList(bookmarkFile))
-    val bookmarkFlow: StateFlow<List<BookmarkRecord>> = _bookmarkFlow.asStateFlow()
-
-    private val _notesFlow = MutableStateFlow<List<NoteRecord>>(loadList(notesFile))
-    val notesFlow: StateFlow<List<NoteRecord>> = _notesFlow.asStateFlow()
-
-    private val _scheduleFlow = MutableStateFlow<List<NotificationScheduleRecord>>(loadList(scheduleFile))
-    val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = _scheduleFlow.asStateFlow()
-
-    private val _historyFlow = MutableStateFlow<List<SavedHadithRecord>>(loadList(historyFile))
-    val historyFlow: StateFlow<List<SavedHadithRecord>> = _historyFlow.asStateFlow()
-
-    private val _prefsFlow = MutableStateFlow(loadPreferences())
-    val prefsFlow: StateFlow<AppPreferences> = _prefsFlow.asStateFlow()
-
-    private val _readingPlanFlow = MutableStateFlow(loadReadingPlanStats())
-    val readingPlanFlow: StateFlow<ReadingPlanStats> = _readingPlanFlow.asStateFlow()
-
-    private inline fun <reified T> loadList(file: File): List<T> {
-        return try {
-            if (file.exists()) {
-                val json = file.readText()
-                val type = object : TypeToken<List<T>>() {}.type
-                gson.fromJson(json, type) ?: emptyList()
-            } else emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private inline fun <reified T> saveList(file: File, list: List<T>, flow: MutableStateFlow<List<T>>) {
-        try {
-            file.writeText(gson.toJson(list))
-            flow.value = list
-        } catch (_: Exception) {}
-    }
-
-    private fun loadPreferences(): AppPreferences {
-        try {
-            if (prefsFile.exists()) {
-                val parsed = gson.fromJson(prefsFile.readText(), AppPreferences::class.java)
-                if (parsed != null) return parsed
-            }
-            if (legacyPrefsFile.exists()) {
-                val map = gson.fromJson<Map<String, Any>>(
-                    legacyPrefsFile.readText(),
-                    object : TypeToken<Map<String, Any>>() {}.type
-                )
-                return AppPreferences(
-                    themeMode = (map["themeMode"] as? String) ?: "system",
-                    notificationsEnabled = (map["notificationsEnabled"] as? Boolean) ?: true
-                )
-            }
-        } catch (_: Exception) {}
-        return AppPreferences()
-    }
+    val progressFlow: StateFlow<List<ReadingProgressRecord>> = userRepo.progressFlow
+    val bookmarkFlow: StateFlow<List<BookmarkRecord>> = userRepo.bookmarksFlow
+    val notesFlow: StateFlow<List<NoteRecord>> = userRepo.notesFlow
+    val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = userRepo.scheduleFlow
+    val historyFlow: StateFlow<List<SavedHadithRecord>> = userRepo.historyFlow
+    val prefsFlow: StateFlow<AppPreferences> = userRepo.prefsFlow
+    val readingPlanFlow: StateFlow<ReadingPlanStats> = userRepo.readingPlanFlow
 
     private fun updatePrefs(transform: (AppPreferences) -> AppPreferences) {
-        val updated = transform(_prefsFlow.value)
-        _prefsFlow.value = updated
-        try {
-            prefsFile.writeText(gson.toJson(updated))
-        } catch (_: Exception) {}
+        val updated = transform(prefsFlow.value)
+        userRepo.saveAppPreferencesDb(updated)
     }
 
     fun saveProgress(progress: ReadingProgressRecord) {
-        val list = _progressFlow.value.toMutableList()
-        list.removeAll { it.collectionId == progress.collectionId }
-        list.add(0, progress)
-        saveList(progressFile, list.take(20), _progressFlow)
+        userRepo.saveProgressDb(progress)
     }
 
     fun addReadingHistory(record: SavedHadithRecord) {
-        val list = _historyFlow.value.toMutableList()
-        list.removeAll { it.id == record.id }
-        list.add(0, record)
-        saveList(historyFile, list.take(40), _historyFlow)
+        userRepo.saveHistoryDb(record)
     }
 
     fun clearReadingHistory() {
-        saveList(historyFile, emptyList(), _historyFlow)
+        userRepo.clearHistoryDb()
     }
 
     fun addBookmark(bookmark: BookmarkRecord) {
-        val list = _bookmarkFlow.value.toMutableList()
-        list.removeAll { it.id == bookmark.id }
-        list.add(0, bookmark)
-        saveList(bookmarkFile, list, _bookmarkFlow)
+        userRepo.saveBookmarkDb(bookmark)
     }
 
     fun removeBookmark(id: String) {
-        val list = _bookmarkFlow.value.toMutableList()
-        list.removeAll { it.id == id }
-        saveList(bookmarkFile, list, _bookmarkFlow)
+        userRepo.removeBookmarkDb(id)
     }
 
     fun saveNote(hadithId: String, note: String) {
-        val list = _notesFlow.value.toMutableList()
-        list.removeAll { it.hadithId == hadithId }
-        if (note.isNotBlank()) {
-            list.add(0, NoteRecord(hadithId, note.trim(), System.currentTimeMillis()))
-        }
-        saveList(notesFile, list, _notesFlow)
+        userRepo.saveNoteDb(hadithId, note)
     }
 
     fun getNote(hadithId: String): String? {
-        return _notesFlow.value.find { it.hadithId == hadithId }?.note
+        return notesFlow.value.find { it.hadithId == hadithId }?.note
     }
 
     fun saveSchedule(schedule: NotificationScheduleRecord) {
-        val list = _scheduleFlow.value.toMutableList()
-        list.removeAll { it.id == schedule.id }
-        list.add(schedule)
-        saveList(scheduleFile, list, _scheduleFlow)
+        userRepo.saveScheduleDb(schedule)
     }
 
     fun removeSchedule(id: String) {
-        val list = _scheduleFlow.value.toMutableList()
-        list.removeAll { it.id == id }
-        saveList(scheduleFile, list, _scheduleFlow)
+        userRepo.removeScheduleDb(id)
     }
 
-    fun getThemeMode(): String = _prefsFlow.value.themeMode
+    fun getThemeMode(): String = prefsFlow.value.themeMode
     fun setThemeMode(mode: String) = updatePrefs { it.copy(themeMode = mode) }
 
-    fun getNotificationsEnabled(): Boolean = _prefsFlow.value.notificationsEnabled
+    fun getNotificationsEnabled(): Boolean = prefsFlow.value.notificationsEnabled
     fun setNotificationsEnabled(enabled: Boolean) = updatePrefs { it.copy(notificationsEnabled = enabled) }
 
     fun setNotificationTime(hour: Int, minute: Int) = updatePrefs {
@@ -261,6 +191,7 @@ class ExtendedStorage(context: Context) {
     fun addRecentSearch(query: String) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return
+        userRepo.recordSearchQuery(trimmed)
         updatePrefs { prefs ->
             val next = prefs.recentSearches.filterNot { it == trimmed }.toMutableList()
             next.add(0, trimmed)
@@ -268,7 +199,10 @@ class ExtendedStorage(context: Context) {
         }
     }
 
-    fun clearRecentSearches() = updatePrefs { it.copy(recentSearches = emptyList()) }
+    fun clearRecentSearches() {
+        userRepo.clearSearchHistoryDb()
+        updatePrefs { it.copy(recentSearches = emptyList()) }
+    }
 
     fun setReadingFontFamily(fontKey: String) = updatePrefs {
         val safeKey = if (fontKey in setOf("cairo", "almarai", "amiri", "naskh")) fontKey else "cairo"
@@ -293,28 +227,9 @@ class ExtendedStorage(context: Context) {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
     }
 
-    private fun loadReadingPlanStats(): ReadingPlanStats {
-        return try {
-            if (readingPlanFile.exists()) {
-                gson.fromJson(readingPlanFile.readText(), ReadingPlanStats::class.java) ?: ReadingPlanStats()
-            } else {
-                ReadingPlanStats()
-            }
-        } catch (_: Exception) {
-            ReadingPlanStats()
-        }
-    }
-
-    private fun saveReadingPlanStats(stats: ReadingPlanStats) {
-        _readingPlanFlow.value = stats
-        try {
-            readingPlanFile.writeText(gson.toJson(stats))
-        } catch (_: Exception) {}
-    }
-
     fun recordHadithRead(uid: String, collectionId: String?) {
         if (uid.isBlank()) return
-        val current = _readingPlanFlow.value
+        val current = readingPlanFlow.value
         val today = todayDateKey()
         val yesterday = yesterdayDateKey()
 
@@ -351,11 +266,11 @@ class ExtendedStorage(context: Context) {
             totalReadCount = current.totalReadCount + if (isNewOverall) 1 else 0,
             collectionReadUids = nextCollections
         )
-        saveReadingPlanStats(updated)
+        userRepo.saveReadingPlanStatsDb(updated)
     }
 
     fun getEffectiveStreak(): Int {
-        val stats = _readingPlanFlow.value
+        val stats = readingPlanFlow.value
         val today = todayDateKey()
         val yesterday = yesterdayDateKey()
         return if (stats.lastActiveDate == today || stats.lastActiveDate == yesterday) stats.streakDays else 0
