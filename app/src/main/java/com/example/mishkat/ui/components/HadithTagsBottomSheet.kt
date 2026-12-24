@@ -43,8 +43,10 @@ fun HadithTagsBottomSheet(
         if (q.isBlank()) tags else tags.filter { it.normalizedName.contains(q) || it.name.contains(search.trim(), true) }
     }
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = extColors.surfaceBright
     ) {
         Column(

@@ -543,8 +543,10 @@ fun QuickCollectionBottomSheet(
     onDismiss: () -> Unit
 ) {
     val extColors = LocalMishkatColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = extColors.surfaceBright
     ) {
         Column(

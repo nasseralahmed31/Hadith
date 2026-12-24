@@ -1,5 +1,12 @@
 package com.example.mishkat.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.components.MishkatCapsuleButton
 import com.example.mishkat.ui.components.MishkatCard
 import com.example.mishkat.ui.components.MishkatGradeBadge
@@ -26,8 +34,13 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
     if (!viewModel.explanationModalVisible) return
     val hadith = viewModel.explanationHadith
     val hasRemoteExp = !hadith?.resolvedHadeethEncId.isNullOrBlank()
+    val reducedMotion = LocalReducedMotion.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = { viewModel.closeExplanation() }) {
+    ModalBottomSheet(
+        onDismissRequest = { viewModel.closeExplanation() },
+        sheetState = sheetState
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -57,6 +70,7 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                     iconRes = com.example.R.drawable.ic_lucide_x,
                     contentDescription = "إغلاق",
                     circular = true,
+                    reduceMotion = reducedMotion,
                     onClick = { viewModel.closeExplanation() }
                 )
             }
@@ -87,6 +101,7 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                     MishkatCapsuleButton(
                         label = label,
                         selected = viewModel.activeExplanationTab == key,
+                        reduceMotion = reducedMotion,
                         onClick = { viewModel.activeExplanationTab = key }
                     )
                 }
@@ -106,7 +121,15 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                     }
                 } else {
                     val exp = viewModel.currentExplanation
-                    when (viewModel.activeExplanationTab) {
+                    AnimatedContent(
+                        targetState = viewModel.activeExplanationTab,
+                        transitionSpec = {
+                            if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None
+                            else fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                        },
+                        label = "ExplanationTabSwap"
+                    ) { activeTab ->
+                    when (activeTab) {
                         "source" -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 MishkatCard {
@@ -203,6 +226,7 @@ fun ExplanationBottomSheet(viewModel: MainViewModel) {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

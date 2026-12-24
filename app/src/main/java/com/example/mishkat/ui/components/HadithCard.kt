@@ -47,6 +47,8 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 import com.example.mishkat.util.HadithCopyHelper
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,15 +63,38 @@ fun HadithCard(
     onOpenDetail: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val savedList = viewModel.savedHadithsFlow.collectAsState().value
-    val readStates = viewModel.readStatesFlow.collectAsState().value
-    val memorizationList = viewModel.memorizationFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
-    val isSaved = savedList.any { it.id == hadith.uniqueId }
-    val isRead = readStates.containsKey(hadith.uniqueId)
-    val isMemorizing = memorizationList.any { it.hadithUid == hadith.uniqueId }
+    val isSaved by remember(hadith.uniqueId) {
+        viewModel.savedHadithsFlow.map { list -> list.any { it.id == hadith.uniqueId } }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.savedHadithsFlow.value.any { it.id == hadith.uniqueId })
+    val isRead by remember(hadith.uniqueId) {
+        viewModel.readStatesFlow.map { it.containsKey(hadith.uniqueId) }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.readStatesFlow.value.containsKey(hadith.uniqueId))
+    val isMemorizing by remember(hadith.uniqueId) {
+        viewModel.memorizationFlow.map { list -> list.any { it.hadithUid == hadith.uniqueId } }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.memorizationFlow.value.any { it.hadithUid == hadith.uniqueId })
+
+    val debouncedOpenDetail = rememberDebouncedAction(cooldownMs = 300L) {
+        onOpenDetail?.invoke()
+    }
+    val debouncedShare = rememberDebouncedAction(cooldownMs = 350L) {
+        val shareIntent = Intent().apply {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName" +
+                    (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
+            )
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
+    }
+    val debouncedOpenCardDialog = rememberDebouncedAction(cooldownMs = 300L) {
+        viewModel.openCardDialog(hadith, collectionName)
+    }
 
     val resolvedIsnad = hadith.resolvedIsnad
     val resolvedMatn = hadith.resolvedMatn
@@ -134,7 +159,7 @@ fun HadithCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onOpenDetail != null && !prefs.reduceMotion) 0.988f else 1f,
+        targetValue = if (isPressed && onOpenDetail != null && !reducedMotion) 0.988f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
         label = "HadithCardPress"
     )
@@ -144,7 +169,7 @@ fun HadithCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (prefs.reduceMotion) Modifier
+                if (reducedMotion) Modifier
                 else Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
             )
             .graphicsLayer {
@@ -170,7 +195,7 @@ fun HadithCard(
                             interactionSource = interactionSource,
                             indication = ripple(color = accentColor.copy(alpha = 0.14f)),
                             role = Role.Button,
-                            onClick = onOpenDetail
+                            onClick = debouncedOpenDetail
                         )
                     } else {
                         Modifier
@@ -380,6 +405,7 @@ fun HadithCard(
                                 MishkatTextIconButton(
                                     text = if (expanded) "طيّ النص" else "إظهار النص كاملاً",
                                     iconRes = if (expanded) R.drawable.ic_lucide_chevron_up else R.drawable.ic_lucide_chevron_down,
+                                    reduceMotion = reducedMotion,
                                     contentColor = accentColor,
                                     onClick = { expanded = !expanded }
                                 )
@@ -416,7 +442,7 @@ fun HadithCard(
                         ) {
                             InteractiveHadithCopyControl(
                                 contentDescription = "نسخ الحديث",
-                                reduceMotion = prefs.reduceMotion,
+                                reduceMotion = reducedMotion,
                                 modifier = Modifier.testTag("copy_hadith_btn"),
                                 onCopy = { withTashkeel ->
                                     val attribution = buildString {
@@ -440,7 +466,7 @@ fun HadithCard(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                                 val copyScale by animateFloatAsState(
-                                    targetValue = if (isPressed && !prefs.reduceMotion) 0.84f else 1f,
+                                    targetValue = if (isPressed && !reducedMotion) 0.84f else 1f,
                                     animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
                                     label = "CopyGhostScale"
                                 )
@@ -484,19 +510,9 @@ fun HadithCard(
                                 iconRes = R.drawable.ic_lucide_share_2,
                                 contentDescription = "مشاركة الحديث",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                reduceMotion = reducedMotion,
                                 modifier = Modifier.testTag("share_hadith_btn"),
-                                onClick = {
-                                    val shareIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName" +
-                                                (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
-                                        )
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
-                                }
+                                onClick = debouncedShare
                             )
 
                             HadithGhostActionButton(
@@ -504,6 +520,7 @@ fun HadithCard(
                                 contentDescription = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
                                 tint = if (isSaved) extColors.warmGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 activeBg = if (isSaved) extColors.warmGoldAccent.copy(alpha = 0.14f) else Color.Transparent,
+                                reduceMotion = reducedMotion,
                                 modifier = Modifier.testTag("save_hadith_btn"),
                                 onClick = { viewModel.toggleSaveHadith(hadith, collectionName) }
                             )
@@ -513,6 +530,7 @@ fun HadithCard(
                                     iconRes = R.drawable.ic_lucide_ellipsis,
                                     contentDescription = "المزيد",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    reduceMotion = reducedMotion,
                                     modifier = Modifier.testTag("more_hadith_btn"),
                                     onClick = { moreMenuExpanded = true }
                                 )
@@ -532,7 +550,7 @@ fun HadithCard(
                                             },
                                             onClick = {
                                                 moreMenuExpanded = false
-                                                onOpenDetail()
+                                                debouncedOpenDetail()
                                             }
                                         )
                                     }
@@ -613,7 +631,7 @@ fun HadithCard(
                                         modifier = Modifier.testTag("menu_save_hadith_image_btn"),
                                         onClick = {
                                             moreMenuExpanded = false
-                                            viewModel.openCardDialog(hadith, collectionName)
+                                            debouncedOpenCardDialog()
                                         }
                                     )
                                     DropdownMenuItem(
@@ -627,7 +645,7 @@ fun HadithCard(
                                         },
                                         onClick = {
                                             moreMenuExpanded = false
-                                            viewModel.openCardDialog(hadith, collectionName)
+                                            debouncedOpenCardDialog()
                                         }
                                     )
                                 }
@@ -639,7 +657,7 @@ fun HadithCard(
                             val readInteraction = remember { MutableInteractionSource() }
                             val readPressed by readInteraction.collectIsPressedAsState()
                             val readScale by animateFloatAsState(
-                                targetValue = if (readPressed && !prefs.reduceMotion) 0.92f else 1f,
+                                targetValue = if (readPressed && !reducedMotion) 0.92f else 1f,
                                 animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
                                 label = "ReadPillScale"
                             )
@@ -656,7 +674,7 @@ fun HadithCard(
                             Surface(
                                 onClick = {
                                     readView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onOpenDetail()
+                                    debouncedOpenDetail()
                                 },
                                 interactionSource = readInteraction,
                                 shape = CircleShape,
@@ -772,13 +790,15 @@ private fun HadithGhostActionButton(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false,
     activeBg: Color = Color.Transparent
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.84f else 1f,
+        targetValue = if (isPressed && !effectiveReduceMotion) 0.84f else 1f,
         animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
         label = "GhostActionScale"
     )

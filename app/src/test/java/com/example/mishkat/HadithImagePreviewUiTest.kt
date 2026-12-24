@@ -100,4 +100,41 @@ class HadithImagePreviewUiTest {
         assertEquals(Intent.ACTION_SEND, sendIntent!!.action)
         assertEquals("image/png", sendIntent.type)
     }
+
+    @Test
+    fun `opening and closing hadith detail preserves search query results and tab state`() {
+        composeTestRule.waitForIdle()
+        val activity = composeTestRule.activity
+        val vm = ViewModelProvider(activity)[MainViewModel::class.java]
+
+        val sampleHadith = Hadith(
+            id = "101",
+            textAr = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ",
+            hadithNumber = "1",
+            collectionId = "bukhari",
+            bookNameAr = "بدء الوحي",
+            narrator = "عمر بن الخطاب",
+            gradeAr = "صحيح"
+        )
+
+        composeTestRule.runOnUiThread {
+            vm.navigateToTab("search")
+            vm.searchQuery = "الأعمال"
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("search_input").assertIsDisplayed()
+
+        composeTestRule.runOnUiThread {
+            vm.openHadithDetail(sampleHadith, "صحيح البخاري")
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hadith_detail_screen").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("detail_back_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("search", vm.currentTab)
+        assertEquals("الأعمال", vm.searchQuery)
+        composeTestRule.onNodeWithTag("search_input").assertIsDisplayed()
+    }
 }

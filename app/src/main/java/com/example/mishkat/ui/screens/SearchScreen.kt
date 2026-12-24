@@ -1,10 +1,18 @@
 package com.example.mishkat.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +39,9 @@ fun SearchScreen(viewModel: MainViewModel) {
     val liveSuggestions = viewModel.liveSuggestions
     val isSearching = viewModel.isSearching
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val extColors = LocalMishkatColors.current
+    val resultsListState = rememberLazyListState()
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showQuickJump by remember { mutableStateOf(false) }
 
@@ -228,10 +238,14 @@ fun SearchScreen(viewModel: MainViewModel) {
         }
 
         // Advanced Filters Drawer
-        AnimatedVisibility(visible = showAdvancedFilters) {
+        AnimatedVisibility(
+            visible = showAdvancedFilters,
+            enter = if (reducedMotion) EnterTransition.None else expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(160)) + fadeOut(tween(140))
+        ) {
             MishkatCard(
                 modifier = Modifier.padding(top = 10.dp),
-                reduceMotion = prefs.reduceMotion
+                reduceMotion = reducedMotion
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -495,6 +509,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                 else -> {
                     val siblingList = remember(results) { results.map { it.hadith to it.collectionName } }
                     LazyColumn(
+                        state = resultsListState,
                         modifier = Modifier.fillMaxSize().testTag("search_results_list"),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)

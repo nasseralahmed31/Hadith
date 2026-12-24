@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +35,8 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
     val linksMap = viewModel.collectionLinksMapFlow.collectAsState().value
     val readStates = viewModel.readStatesFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
+    val view = LocalView.current
     val ext = LocalMishkatColors.current
 
     val activeColId = viewModel.activePersonalCollectionId
@@ -146,19 +149,21 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                 viewModel.userDataRepo.incrementCollectionUsage(col.collectionId)
                                 viewModel.activePersonalCollectionId = col.collectionId
                             },
-                            reduceMotion = prefs.reduceMotion,
+                            reduceMotion = reducedMotion,
                             cornerRadius = 18.dp,
                             borderColor = if (isDragging) accent.content else if (col.isPinned) MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f) else ext.cardBorder,
                             modifier = Modifier
+                                .then(if (reducedMotion || isDragging) Modifier else Modifier.animateItem())
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {
                                     translationY = if (isDragging) dragDeltaY else 0f
-                                    scaleX = if (isDragging) 1.02f else 1f
-                                    scaleY = if (isDragging) 1.02f else 1f
+                                    scaleX = if (isDragging && !reducedMotion) 1.02f else 1f
+                                    scaleY = if (isDragging && !reducedMotion) 1.02f else 1f
                                 }
                                 .pointerInput(collections) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
+                                            view.performSubtleLongPressHaptic()
                                             draggingIdx = idx
                                             dragDeltaY = 0f
                                         },
@@ -397,15 +402,17 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                     sourceLabel = activeCollection.name
                                 )
                             },
-                            reduceMotion = prefs.reduceMotion,
+                            reduceMotion = reducedMotion,
                             cornerRadius = 18.dp,
                             borderColor = if (isDragging) MaterialTheme.colorScheme.primary else ext.cardBorder,
                             modifier = Modifier
+                                .then(if (reducedMotion || isDragging) Modifier else Modifier.animateItem())
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                                 .pointerInput(resolvedHadiths) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
+                                            view.performSubtleLongPressHaptic()
                                             dragFromIdx = idx
                                             dragOffsetY = 0f
                                         },

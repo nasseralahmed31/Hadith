@@ -57,10 +57,11 @@ fun MishkatCard(
     elevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null && !reduceMotion) 0.978f else 1f,
+        targetValue = if (isPressed && onClick != null && !effectiveReduceMotion) 0.978f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 520f),
         label = "CardPressScale"
     )
@@ -230,10 +231,11 @@ fun MishkatIconBoxButton(
     activeTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.87f else 1f,
+        targetValue = if (isPressed && !effectiveReduceMotion) 0.87f else 1f,
         animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
         label = "IconBtnScale"
     )
@@ -321,10 +323,11 @@ fun MishkatPrimaryButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reduceMotion) 0.945f else 1f,
+        targetValue = if (isPressed && enabled && !effectiveReduceMotion) 0.945f else 1f,
         animationSpec = spring(dampingRatio = 0.54f, stiffness = 500f),
         label = "BtnPressScale"
     )
@@ -407,10 +410,11 @@ fun MishkatSecondaryButton(
     reduceMotion: Boolean = false
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reduceMotion) 0.945f else 1f,
+        targetValue = if (isPressed && enabled && !effectiveReduceMotion) 0.945f else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
         label = "SecBtnScale"
     )
@@ -503,13 +507,15 @@ fun MishkatTextIconButton(
     @DrawableRes iconRes: Int? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    reduceMotion: Boolean = false,
     contentColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.94f else 1f,
+        targetValue = if (isPressed && enabled && !effectiveReduceMotion) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 540f),
         label = "TextBtnScale"
     )
@@ -556,10 +562,11 @@ fun MishkatCapsuleButton(
     reduceMotion: Boolean = false
 ) {
     val view = LocalView.current
+    val effectiveReduceMotion = LocalReducedMotion.current || reduceMotion
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.93f else 1f,
+        targetValue = if (isPressed && !effectiveReduceMotion) 0.93f else 1f,
         animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
         label = "CapsuleScale"
     )
@@ -701,16 +708,22 @@ fun MishkatGradeBadge(grade: String) {
 
 @Composable
 fun MishkatSkeletonCard(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "SkeletonPulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "SkeletonAlpha"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val alpha = if (reducedMotion) {
+        0.55f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "SkeletonPulse")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "SkeletonAlpha"
+        )
+        animatedAlpha
+    }
     val placeholderCol = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
 
     MishkatCard(modifier = modifier) {

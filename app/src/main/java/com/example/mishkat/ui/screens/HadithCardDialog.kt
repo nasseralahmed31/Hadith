@@ -4,6 +4,13 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,6 +46,7 @@ import com.example.R
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
+import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.components.MishkatIconBoxButton
 import com.example.mishkat.ui.components.MishkatPrimaryButton
 import com.example.mishkat.ui.components.MishkatSecondaryButton
@@ -88,6 +96,8 @@ fun HadithCardDialog(
     var isProcessingImage by remember { mutableStateOf(false) }
     var isSavingImage by remember { mutableStateOf(false) }
     var isSharingImage by remember { mutableStateOf(false) }
+    val exportInFlight = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val reducedMotion = LocalReducedMotion.current
     var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
     var pendingSafBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -97,6 +107,7 @@ fun HadithCardDialog(
         val bmp = pendingSafBitmap
         pendingSafBitmap = null
         if (targetUri == null || bmp == null) {
+            exportInFlight.set(false)
             isProcessingImage = false
             isSavingImage = false
             bmp?.recycle()
@@ -105,6 +116,7 @@ fun HadithCardDialog(
         scope.launch {
             val res = HadithImageExporter.writeBitmapToUri(context, bmp, targetUri)
             bmp.recycle()
+            exportInFlight.set(false)
             isProcessingImage = false
             isSavingImage = false
             if (res.isSuccess) {
@@ -629,7 +641,11 @@ fun HadithCardDialog(
             }
 
             // Inline Save / Share Status Banner
-            AnimatedVisibility(visible = statusBanner != null) {
+            AnimatedVisibility(
+                visible = statusBanner != null,
+                enter = if (reducedMotion) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(160)),
+                exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(120))
+            ) {
                 statusBanner?.let { (isError, msg) ->
                     Surface(
                         color = if (isError) MaterialTheme.colorScheme.errorContainer
@@ -682,6 +698,7 @@ fun HadithCardDialog(
                         .weight(1f)
                         .testTag("save_hadith_image_btn"),
                     onClick = {
+                        if (!exportInFlight.compareAndSet(false, true)) return@MishkatPrimaryButton
                         isProcessingImage = true
                         isSavingImage = true
                         statusBanner = null
@@ -700,6 +717,7 @@ fun HadithCardDialog(
                                     is ImageSaveResult.Success -> {
                                         generated.recycle()
                                         bitmap = null
+                                        exportInFlight.set(false)
                                         isProcessingImage = false
                                         isSavingImage = false
                                         val msg = "تم حفظ الصورة في المعرض بنجاح"
@@ -714,6 +732,7 @@ fun HadithCardDialog(
                                     is ImageSaveResult.Error -> {
                                         generated.recycle()
                                         bitmap = null
+                                        exportInFlight.set(false)
                                         isProcessingImage = false
                                         isSavingImage = false
                                         statusBanner = true to res.message
@@ -722,6 +741,7 @@ fun HadithCardDialog(
                                 }
                             } catch (e: Exception) {
                                 bitmap?.recycle()
+                                exportInFlight.set(false)
                                 isProcessingImage = false
                                 isSavingImage = false
                                 val err = "تعذّر إنشاء الصورة: ${e.localizedMessage ?: "خطأ غير متوقع"}"
@@ -742,6 +762,7 @@ fun HadithCardDialog(
                         .weight(1f)
                         .testTag("share_hadith_image_btn"),
                     onClick = {
+                        if (!exportInFlight.compareAndSet(false, true)) return@MishkatSecondaryButton
                         isProcessingImage = true
                         isSharingImage = true
                         statusBanner = null
@@ -759,6 +780,7 @@ fun HadithCardDialog(
                                 val uriRes = HadithImageExporter.exportToShareUri(context, generated, fileName)
                                 generated.recycle()
                                 bitmap = null
+                                exportInFlight.set(false)
                                 isProcessingImage = false
                                 isSharingImage = false
 
@@ -773,6 +795,7 @@ fun HadithCardDialog(
                                 }
                             } catch (e: Exception) {
                                 bitmap?.recycle()
+                                exportInFlight.set(false)
                                 isProcessingImage = false
                                 isSharingImage = false
                                 val err = "تعذّر مشاركة الصورة: ${e.localizedMessage ?: "خطأ غير متوقع"}"

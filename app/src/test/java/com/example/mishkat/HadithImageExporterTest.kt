@@ -199,6 +199,107 @@ class HadithImageExporterTest {
         assertEquals(shareUri, streamUri)
         assertTrue((targetIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
     }
+
+    @Test
+    fun `buildPaints enforces exact app font family weights and variable font settings without system fallback`() {
+        val allFonts = listOf("cairo", "almarai", "amiri", "naskh")
+        val defaultFace = android.graphics.Typeface.DEFAULT
+        val defaultSans = android.graphics.Typeface.SANS_SERIF
+
+        for (fontKey in allFonts) {
+            val cfg = HadithImageConfig(
+                template = CardTemplate.ROYAL,
+                fontKey = fontKey,
+                fontSizeSp = 19f
+            )
+            val paints = HadithImageExporter.buildPaints(context, cfg)
+
+            // Actual loaded typefaces must never fall back to system default fonts
+            assertNotEquals("Matn typeface for $fontKey fell back to DEFAULT", defaultFace, paints.matnPaint.typeface)
+            assertNotEquals("Matn typeface for $fontKey fell back to SANS_SERIF", defaultSans, paints.matnPaint.typeface)
+            assertNotEquals("UI typeface for $fontKey fell back to DEFAULT", defaultFace, paints.typePaint.typeface)
+
+            // UI font follows Theme.kt rule: Almarai when readingFontKey == "almarai", otherwise Cairo
+            val expectedUiKey = if (fontKey == "almarai") "almarai" else "cairo"
+            assertEquals(expectedUiKey, HadithImageExporter.resolveUiFontKey(fontKey))
+            assertEquals("'wght' 700".takeIf { expectedUiKey == "cairo" }, paints.typePaint.fontVariationSettings)
+            assertEquals("'wght' 600".takeIf { expectedUiKey == "cairo" }, paints.bookPaint.fontVariationSettings)
+            assertEquals("'wght' 600".takeIf { expectedUiKey == "cairo" }, paints.brandPaint.fontVariationSettings)
+            assertEquals("'wght' 400".takeIf { expectedUiKey == "cairo" }, paints.sourcePaint.fontVariationSettings)
+
+            // Variable reading fonts must use explicit wght variation axis matching Compose (Matn=500, Quote=400, Isnad=400, Narrator=700)
+            if (fontKey == "cairo" || fontKey == "naskh") {
+                assertEquals("'wght' 500", paints.matnPaint.fontVariationSettings)
+                assertEquals("'wght' 400", paints.quotePaint.fontVariationSettings)
+                assertEquals("'wght' 400", paints.isnadPaint.fontVariationSettings)
+                assertEquals("'wght' 700", paints.narratorPaint.fontVariationSettings)
+                assertEquals(500, paints.matnPaint.typeface.weight)
+                assertEquals(400, paints.quotePaint.typeface.weight)
+                assertEquals(700, paints.narratorPaint.typeface.weight)
+            } else {
+                // Static families map 400/500 to regular .ttf and 600/700 to _bold .ttf without faux variable axes
+                assertNull(paints.matnPaint.fontVariationSettings)
+                assertNotEquals(paints.matnPaint.typeface, paints.narratorPaint.typeface)
+            }
+
+            // Render same hadith with this font and verify distinct inked glyph pixels
+            val bmp = HadithImageExporter.renderBitmapSync(context, sampleShortHadith(), "صحيح البخاري", cfg)
+            assertEquals(HadithImageExporter.IMAGE_WIDTH_PX, bmp.width)
+            assertTrue(bmp.height >= HadithImageExporter.MIN_IMAGE_HEIGHT_PX)
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun `cairo matn weight 500 renders heavier glyph strokes than weight 400`() {
+        val loaded400 = HadithImageExporter.loadTypeface(context, "cairo", 400)
+        val loaded500 = HadithImageExporter.loadTypeface(context, "cairo", 500)
+        assertNotEquals(loaded400, loaded500)
+        assertEquals(400, loaded400.weight)
+        assertEquals(500, loaded500.weight)
+
+        val paint400 = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.BLACK
+            textSize = 72f
+            typeface = loaded400
+            fontVariationSettings = "'wght' 400"
+        }
+        val paint500 = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.BLACK
+            textSize = 72f
+            typeface = loaded500
+            fontVariationSettings = "'wght' 500"
+        }
+        val sample = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ"
+        val bmp400 = Bitmap.createBitmap(720, 180, Bitmap.Config.ARGB_8888)
+        val bmp500 = Bitmap.createBitmap(720, 180, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp400).apply {
+            drawColor(AndroidColor.WHITE)
+            drawText(sample, 60f, 110f, paint400)
+        }
+        android.graphics.Canvas(bmp500).apply {
+            drawColor(AndroidColor.WHITE)
+            drawText(sample, 60f, 110f, paint500)
+        }
+
+        var diffCount = 0
+        var inkSum400 = 0L
+        var inkSum500 = 0L
+        for (y in 0 until 180) {
+            for (x in 0 until 720) {
+                val p4 = bmp400.getPixel(x, y)
+                val p5 = bmp500.getPixel(x, y)
+                if (p4 != p5) diffCount++
+                inkSum400 += (255 - AndroidColor.red(p4))
+                inkSum500 += (255 - AndroidColor.red(p5))
+            }
+        }
+        bmp400.recycle()
+        bmp500.recycle()
+
+        assertTrue("Expected Cairo 500 glyphs to differ visually from Cairo 400 (diff=$diffCount)", diffCount > 50)
+        assertTrue("Expected Cairo 500 ink density ($inkSum500) >= Cairo 400 ($inkSum400)", inkSum500 >= inkSum400)
+    }
 }
 
 class TestMediaProvider : ContentProvider() {

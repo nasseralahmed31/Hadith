@@ -8,12 +8,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -28,7 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.screens.userdata.*
 import com.example.mishkat.ui.screens.wird.WirdScreen
@@ -85,9 +94,15 @@ class MainActivity : ComponentActivity() {
             MishkatTheme(
                 darkTheme = isDark,
                 comfortableReading = prefs.comfortableReadingMode,
-                readingFontKey = prefs.readingFontFamily
+                readingFontKey = prefs.readingFontFamily,
+                reduceMotion = prefs.reduceMotion
             ) {
                 val detailContext = viewModel.detailContext
+                val reducedMotion = LocalReducedMotion.current
+                var cachedDetailContext by remember { mutableStateOf<HadithDetailContext?>(null) }
+                if (detailContext != null) {
+                    cachedDetailContext = detailContext
+                }
 
                 val secondaryTabs = remember {
                     setOf(
@@ -135,7 +150,13 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     bottomBar = {
-                        if (showBottomBar) {
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = if (reducedMotion) EnterTransition.None
+                            else expandVertically(tween(180)) + fadeIn(tween(160)),
+                            exit = if (reducedMotion) ExitTransition.None
+                            else shrinkVertically(tween(150)) + fadeOut(tween(120))
+                        ) {
                             MishkatBottomBar(
                                 currentTab = viewModel.currentTab,
                                 onSelectTab = { viewModel.navigateToTab(it) }
@@ -149,39 +170,71 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        if (detailContext != null) {
-                            HadithDetailScreen(detail = detailContext, viewModel = viewModel)
-                        } else {
-                            AnimatedContent(
-                                targetState = viewModel.currentTab,
-                                transitionSpec = {
-                                    if (prefs.reduceMotion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        fadeIn() togetherWith fadeOut()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
+                            // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
+                            AnimatedVisibility(
+                                visible = detailContext == null,
+                                enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(180)),
+                                exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(150)),
+                                label = "TabHostVisibility"
+                            ) {
+                                AnimatedContent(
+                                    targetState = viewModel.currentTab,
+                                    transitionSpec = {
+                                        if (reducedMotion) {
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        } else {
+                                            fadeIn(tween(170)) togetherWith fadeOut(tween(120))
+                                        }
+                                    },
+                                    label = "TabTransition"
+                                ) { tab ->
+                                    tabStateHolder.SaveableStateProvider(key = tab) {
+                                        when (tab) {
+                                            "home" -> HomeScreen(viewModel)
+                                            "search" -> SearchScreen(viewModel)
+                                            "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                            "collections" -> CollectionsScreen(viewModel)
+                                            "book" -> BookScreen(viewModel)
+                                            "qudsi" -> QudsiScreen(viewModel)
+                                            "narrators" -> NarratorsScreen(viewModel)
+                                            "random" -> RandomHadithScreen(viewModel)
+                                            "saved" -> SavedScreen(viewModel)
+                                            "personal_collections" -> PersonalCollectionsScreen(viewModel)
+                                            "tags" -> TagsScreen(viewModel)
+                                            "memorization" -> MemorizationScreen(viewModel)
+                                            "backup" -> BackupRestoreScreen(viewModel)
+                                            "user_data" -> UserDataOverviewScreen(viewModel)
+                                            "more" -> MoreScreen(viewModel)
+                                            "wird" -> WirdScreen(viewModel)
+                                            "settings" -> SettingsScreen(viewModel)
+                                        }
                                     }
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = detailContext != null,
+                                enter = if (reducedMotion) {
+                                    EnterTransition.None
+                                } else {
+                                    slideInHorizontally(tween(240)) { -it / 5 } + fadeIn(tween(200))
                                 },
-                                label = "TabTransition"
-                            ) { tab ->
-                                tabStateHolder.SaveableStateProvider(key = tab) {
-                                    when (tab) {
-                                        "home" -> HomeScreen(viewModel)
-                                        "search" -> SearchScreen(viewModel)
-                                        "encyclopedia" -> EncyclopediaScreen(viewModel)
-                                        "collections" -> CollectionsScreen(viewModel)
-                                        "book" -> BookScreen(viewModel)
-                                        "qudsi" -> QudsiScreen(viewModel)
-                                        "narrators" -> NarratorsScreen(viewModel)
-                                        "random" -> RandomHadithScreen(viewModel)
-                                        "saved" -> SavedScreen(viewModel)
-                                        "personal_collections" -> PersonalCollectionsScreen(viewModel)
-                                        "tags" -> TagsScreen(viewModel)
-                                        "memorization" -> MemorizationScreen(viewModel)
-                                        "backup" -> BackupRestoreScreen(viewModel)
-                                        "user_data" -> UserDataOverviewScreen(viewModel)
-                                        "more" -> MoreScreen(viewModel)
-                                        "wird" -> WirdScreen(viewModel)
-                                        "settings" -> SettingsScreen(viewModel)
+                                exit = if (reducedMotion) {
+                                    ExitTransition.None
+                                } else {
+                                    slideOutHorizontally(tween(200)) { -it / 5 } + fadeOut(tween(160))
+                                },
+                                label = "DetailOverlayTransition"
+                            ) {
+                                val activeDetail = detailContext ?: cachedDetailContext
+                                if (activeDetail != null) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxSize(),
+                                        color = MaterialTheme.colorScheme.background
+                                    ) {
+                                        HadithDetailScreen(detail = activeDetail, viewModel = viewModel)
                                     }
                                 }
                             }

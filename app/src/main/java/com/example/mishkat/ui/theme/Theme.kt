@@ -7,12 +7,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.mishkat.ui.components.LocalReducedMotion
+import com.example.mishkat.ui.components.animateThemeColor
+import com.example.mishkat.ui.components.rememberEffectiveReduceMotion
 
 data class MishkatExtendedColors(
     val matnSurface: Color,
@@ -178,14 +182,16 @@ fun MishkatTheme(
     darkTheme: Boolean = false,
     comfortableReading: Boolean = false,
     readingFontKey: String = "cairo",
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val effectiveReduceMotion = rememberEffectiveReduceMotion(reduceMotion)
     val selectedReadingFont = readingFontFamilyForKey(readingFontKey)
     val uiFont = if (readingFontKey == "almarai") AlmaraiFontFamily else CairoFontFamily
     val appTypography = androidx.compose.runtime.remember(uiFont) { buildMishkatTypography(uiFont) }
     val baseScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val baseExtended = if (darkTheme) DarkExtendedColors else LightExtendedColors
-    val colorScheme = if (comfortableReading) {
+    val targetScheme = if (comfortableReading) {
         if (darkTheme) {
             baseScheme.copy(
                 background = Color(0xFF131816),
@@ -204,7 +210,7 @@ fun MishkatTheme(
         baseScheme
     }
 
-    val extended = if (comfortableReading) {
+    val targetExtended = if (comfortableReading) {
         if (darkTheme) {
             baseExtended.copy(
                 matnSurface = Color(0xFF232C27),
@@ -222,6 +228,34 @@ fun MishkatTheme(
         baseExtended
     }
 
+    val animBg by animateThemeColor(targetScheme.background, effectiveReduceMotion, "ThemeBg")
+    val animOnBg by animateThemeColor(targetScheme.onBackground, effectiveReduceMotion, "ThemeOnBg")
+    val animSurface by animateThemeColor(targetScheme.surface, effectiveReduceMotion, "ThemeSurface")
+    val animOnSurface by animateThemeColor(targetScheme.onSurface, effectiveReduceMotion, "ThemeOnSurface")
+    val animSurfaceLow by animateThemeColor(targetScheme.surfaceContainerLow, effectiveReduceMotion, "ThemeSurfaceLow")
+    val animSurfaceContainer by animateThemeColor(targetScheme.surfaceContainer, effectiveReduceMotion, "ThemeSurfaceContainer")
+    val animMatnSurface by animateThemeColor(targetExtended.matnSurface, effectiveReduceMotion, "ExtMatnSurface")
+    val animOnMatnSurface by animateThemeColor(targetExtended.onMatnSurface, effectiveReduceMotion, "ExtOnMatnSurface")
+    val animCardBorder by animateThemeColor(targetExtended.cardBorder, effectiveReduceMotion, "ExtCardBorder")
+    val animSurfaceBright by animateThemeColor(targetExtended.surfaceBright, effectiveReduceMotion, "ExtSurfaceBright")
+
+    val colorScheme = targetScheme.copy(
+        background = animBg,
+        onBackground = animOnBg,
+        surface = animSurface,
+        onSurface = animOnSurface,
+        surfaceContainerLow = animSurfaceLow,
+        surfaceContainer = animSurfaceContainer
+    )
+    val extended = targetExtended.copy(
+        matnSurface = animMatnSurface,
+        onMatnSurface = animOnMatnSurface,
+        cardBorder = animCardBorder,
+        surfaceBright = animSurfaceBright,
+        surfaceContainerLow = animSurfaceLow,
+        surfaceContainer = animSurfaceContainer
+    )
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = appTypography,
@@ -230,7 +264,8 @@ fun MishkatTheme(
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalMishkatColors provides extended,
-            LocalReadingFontFamily provides selectedReadingFont
+            LocalReadingFontFamily provides selectedReadingFont,
+            LocalReducedMotion provides effectiveReduceMotion
         ) {
             content()
         }

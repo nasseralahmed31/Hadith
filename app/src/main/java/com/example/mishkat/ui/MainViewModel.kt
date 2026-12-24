@@ -160,6 +160,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var searchSort by mutableStateOf("relevance") // relevance, number, collection
     var searchOpenAdvancedRequested by mutableStateOf(false)
     private var searchJob: Job? = null
+    private var lastSearchSignature: String? = null
+    private var openingHadithUidInFlight: String? = null
 
     // Encyclopedia State (0 = المصنفات, 1 = الموضوعات)
     var encyclopediaHubTab by mutableStateOf(0)
@@ -627,10 +629,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openHadithByUid(uid: String) {
+        if (detailContext?.hadith?.uniqueId == uid || openingHadithUidInFlight == uid) return
+        openingHadithUidInFlight = uid
         viewModelScope.launch {
-            val found = searchEngine.getHadithByUid(uid)
-            if (found != null) {
-                openHadithDetail(found.first, found.second)
+            try {
+                val found = searchEngine.getHadithByUid(uid)
+                if (found != null) {
+                    openHadithDetail(found.first, found.second)
+                }
+            } finally {
+                if (openingHadithUidInFlight == uid) {
+                    openingHadithUidInFlight = null
+                }
             }
         }
     }
@@ -658,6 +668,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeHadithDetail() {
+        if (detailContext == null) return
         detailContext = null
         detailRelatedTopics = emptyList()
         detailRelatedHadiths = emptyList()
@@ -789,9 +800,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun currentSearchSignature(q: String): String =
+        listOf(
+            q.trim(),
+            searchFilterCollection.orEmpty(),
+            searchFilterQudsi.toString(),
+            searchFilterGrade.orEmpty(),
+            searchFilterTopicId.orEmpty(),
+            searchFilterNarrator.trim(),
+            withinResultsQuery.trim(),
+            searchLimit.toString(),
+            searchScope,
+            searchSort
+        ).joinToString("|")
+
     private fun runSearch(q: String, saveHistory: Boolean) {
-        searchJob?.cancel()
         if (q.isBlank()) {
+            searchJob?.cancel()
+            lastSearchSignature = null
             searchResults = emptyList()
             totalSearchMatches = 0
             spellingSuggestion = null
@@ -800,10 +826,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isSearching = false
             return
         }
+        val signature = currentSearchSignature(q)
+        if (!saveHistory && signature == lastSearchSignature && searchJob?.isActive != true) {
+            return
+        }
+        searchJob?.cancel()
         searchJob = viewModelScope.launch {
             liveSuggestions = searchEngine.getLiveSuggestions(q)
-            delay(260)
-            isSearching = true
+            delay(220)
+            val skeletonJob = launch {
+                delay(140)
+                isSearching = true
+            }
             try {
                 if (saveHistory) extendedStorage.addRecentSearch(q)
                 val resp = searchEngine.search(
@@ -818,6 +852,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     searchScope = searchScope,
                     sortMode = searchSort
                 )
+                lastSearchSignature = signature
                 searchResults = resp.results
                 totalSearchMatches = resp.totalMatches
                 spellingSuggestion = resp.spellingSuggestion
@@ -827,6 +862,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     extendedStorage.addRecentSearch(q)
                 }
             } finally {
+                skeletonJob.cancel()
                 isSearching = false
             }
         }
@@ -959,10 +995,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openCardDialog(hadith: Hadith, collectionName: String) {
+        if (cardDialogHadith?.first?.uniqueId == hadith.uniqueId) return
         cardDialogHadith = hadith to collectionName
     }
 
     fun openExplanation(hadith: Hadith, collectionName: String = "") {
+        if (explanationModalVisible && explanationHadith?.uniqueId == hadith.uniqueId) return
         explanationModalVisible = true
         explanationHadith = hadith
         explanationCollectionName = collectionName
@@ -990,6 +1028,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeExplanation() {
+        if (!explanationModalVisible) return
         explanationModalVisible = false
     }
 

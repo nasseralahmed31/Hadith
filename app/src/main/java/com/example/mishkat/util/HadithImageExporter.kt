@@ -177,41 +177,140 @@ object HadithImageExporter {
         return "mishkat_${col}_${num}_$stamp.png"
     }
 
+    private val typefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
+
+    internal fun resolveUiFontKey(readingFontKey: String): String =
+        if (readingFontKey == "almarai") "almarai" else "cairo"
+
+    private fun isVariableFontKey(fontKey: String): Boolean =
+        fontKey == "cairo" || fontKey == "naskh"
+
     @FontRes
-    private fun regularFontRes(fontKey: String): Int = when (fontKey) {
-        "almarai" -> R.font.almarai
-        "amiri" -> R.font.amiri
+    private fun fontResForKeyAndWeight(fontKey: String, weight: Int): Int = when (fontKey) {
+        "almarai" -> if (weight >= 600) R.font.almarai_bold else R.font.almarai
+        "amiri" -> if (weight >= 600) R.font.amiri_bold else R.font.amiri
         "naskh" -> R.font.noto_naskh_arabic
         else -> R.font.cairo
     }
 
-    @FontRes
-    private fun boldFontRes(fontKey: String): Int = when (fontKey) {
-        "almarai" -> R.font.almarai_bold
-        "amiri" -> R.font.amiri_bold
-        "naskh" -> R.font.noto_naskh_arabic
-        else -> R.font.cairo
-    }
+    /**
+     * Loads the exact Typeface matching Compose's FontFamily + FontWeight mapping synchronously
+     * before any StaticLayout measurement or Canvas drawing occurs. Never falls back to Typeface.DEFAULT.
+     */
+    internal fun loadTypeface(context: Context, fontKey: String, weight: Int): Typeface {
+        val clampedWeight = when (fontKey) {
+            "almarai", "amiri" -> if (weight >= 600) 700 else 400
+            else -> weight.coerceIn(400, 700)
+        }
+        val cacheKey = "$fontKey:$clampedWeight"
+        typefaceCache[cacheKey]?.let { return it }
 
-    private fun loadTypefaces(context: Context, fontKey: String): Pair<Typeface, Typeface> {
-        val regular = try {
-            ResourcesCompat.getFont(context, regularFontRes(fontKey))
-        } catch (_: Exception) {
-            null
-        } ?: Typeface.DEFAULT
-        val bold = try {
-            val loaded = ResourcesCompat.getFont(context, boldFontRes(fontKey))
-            if (loaded != null && (fontKey == "almarai" || fontKey == "amiri")) {
-                loaded
-            } else if (loaded != null) {
-                Typeface.create(loaded, Typeface.BOLD)
+        val resId = fontResForKeyAndWeight(fontKey, clampedWeight)
+        val appContext = context.applicationContext ?: context
+        val isVar = isVariableFontKey(fontKey)
+
+        val resolved: Typeface = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isVar) {
+                val platformFont = android.graphics.fonts.Font.Builder(appContext.resources, resId)
+                    .setWeight(clampedWeight)
+                    .setSlant(android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT)
+                    .setFontVariationSettings("'wght' $clampedWeight")
+                    .build()
+                val family = android.graphics.fonts.FontFamily.Builder(platformFont).build()
+                Typeface.CustomFallbackBuilder(family)
+                    .setStyle(
+                        android.graphics.fonts.FontStyle(
+                            clampedWeight,
+                            android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT
+                        )
+                    )
+                    .build()
             } else {
-                null
+                val base = checkNotNull(ResourcesCompat.getFont(appContext, resId)) {
+                    "Failed to load required font resource for key=$fontKey"
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isVar) {
+                    Typeface.create(base, clampedWeight, false)
+                } else {
+                    base
+                }
             }
-        } catch (_: Exception) {
-            null
-        } ?: Typeface.create(regular, Typeface.BOLD)
-        return regular to bold
+        } catch (_: Throwable) {
+            val base = checkNotNull(ResourcesCompat.getFont(appContext, resId)) {
+                "Failed to load required font resource for key=$fontKey"
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isVar) {
+                Typeface.create(base, clampedWeight, false)
+            } else {
+                base
+            }
+        }
+
+        typefaceCache.putIfAbsent(cacheKey, resolved)
+        return resolved
+    }
+
+    internal data class ResolvedPaints(
+        val typePaint: TextPaint,
+        val isnadPaint: TextPaint,
+        val matnPaint: TextPaint,
+        val quotePaint: TextPaint,
+        val narratorPaint: TextPaint,
+        val sourcePaint: TextPaint,
+        val bookPaint: TextPaint,
+        val gradePaint: TextPaint,
+        val brandPaint: TextPaint
+    )
+
+    private fun createHadithTextPaint(
+        context: Context,
+        fontKey: String,
+        weight: Int,
+        colorArgb: Int,
+        textSizePx: Float
+    ): TextPaint {
+        val loadedTypeface = loadTypeface(context, fontKey, weight)
+        val isVar = isVariableFontKey(fontKey)
+        return TextPaint(
+            Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        ).apply {
+            color = colorArgb
+            textSize = textSizePx
+            typeface = loadedTypeface
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isVar) {
+                fontVariationSettings = "'wght' ${weight.coerceIn(400, 700)}"
+            }
+        }
+    }
+
+    internal fun buildPaints(
+        context: Context,
+        config: HadithImageConfig,
+        dp: Float = SCALE
+    ): ResolvedPaints {
+        val template = config.template
+        val textArgb = config.resolvedTextColor.toArgb()
+        val accentArgb = template.accentCol.toArgb()
+        val readingKey = config.fontKey
+        val uiKey = resolveUiFontKey(readingKey)
+
+        return ResolvedPaints(
+            typePaint = createHadithTextPaint(context, uiKey, 700, accentArgb, 12.5f * dp),
+            isnadPaint = createHadithTextPaint(
+                context, readingKey, 400, textArgb.withAlpha(0.78f),
+                (config.fontSizeSp - 3f).coerceAtLeast(13f) * dp
+            ),
+            matnPaint = createHadithTextPaint(
+                context, readingKey, 500, textArgb,
+                config.fontSizeSp.coerceIn(14f, 32f) * dp
+            ),
+            quotePaint = createHadithTextPaint(context, readingKey, 400, accentArgb.withAlpha(0.55f), 24f * dp),
+            narratorPaint = createHadithTextPaint(context, readingKey, 700, accentArgb, 14f * dp),
+            sourcePaint = createHadithTextPaint(context, uiKey, 400, textArgb.withAlpha(0.86f), 12.5f * dp),
+            bookPaint = createHadithTextPaint(context, uiKey, 600, textArgb.withAlpha(0.70f), 11.5f * dp),
+            gradePaint = createHadithTextPaint(context, uiKey, 700, accentArgb, 11.5f * dp),
+            brandPaint = createHadithTextPaint(context, uiKey, 600, textArgb.withAlpha(0.54f), 11f * dp)
+        )
     }
 
     private fun buildRtlLayout(
@@ -257,14 +356,6 @@ object HadithImageExporter {
         collectionName: String,
         config: HadithImageConfig
     ): Bitmap {
-        val (readingRegular, readingBold) = loadTypefaces(context, config.fontKey)
-        val uiRegular = try {
-            ResourcesCompat.getFont(context, R.font.cairo) ?: readingRegular
-        } catch (_: Exception) {
-            readingRegular
-        }
-        val uiBold = Typeface.create(uiRegular, Typeface.BOLD)
-
         val dp = SCALE
         val widthPx = IMAGE_WIDTH_PX
         val outerPad = 12f * dp
@@ -274,7 +365,6 @@ object HadithImageExporter {
         val contentWidth = (widthPx - (outerPad + innerPadX) * 2f).toInt()
 
         val template = config.template
-        val textArgb = config.resolvedTextColor.toArgb()
         val accentArgb = template.accentCol.toArgb()
         val borderArgb = template.borderCol.toArgb()
 
@@ -291,52 +381,17 @@ object HadithImageExporter {
             ImageTextAlign.RIGHT -> Layout.Alignment.ALIGN_NORMAL
         }
 
-        // Paints
-        val typePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb
-            textSize = 12.5f * dp
-            typeface = uiBold
-        }
-        val isnadPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textArgb.withAlpha(0.76f)
-            textSize = (config.fontSizeSp - 3f).coerceAtLeast(13f) * dp
-            typeface = readingRegular
-        }
-        val matnPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textArgb
-            textSize = config.fontSizeSp.coerceIn(14f, 32f) * dp
-            typeface = readingRegular
-        }
-        val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb.withAlpha(0.55f)
-            textSize = 26f * dp
-            typeface = readingBold
-        }
-        val narratorPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb
-            textSize = 14.5f * dp
-            typeface = readingBold
-        }
-        val sourcePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textArgb.withAlpha(0.86f)
-            textSize = 13f * dp
-            typeface = uiRegular
-        }
-        val bookPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textArgb.withAlpha(0.70f)
-            textSize = 12f * dp
-            typeface = uiRegular
-        }
-        val gradePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb
-            textSize = 12f * dp
-            typeface = uiBold
-        }
-        val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textArgb.withAlpha(0.54f)
-            textSize = 11.5f * dp
-            typeface = uiBold
-        }
+        // Paints with exact FontFamily + FontWeight matching Compose card typography
+        val paints = buildPaints(context, config, dp)
+        val typePaint = paints.typePaint
+        val isnadPaint = paints.isnadPaint
+        val matnPaint = paints.matnPaint
+        val quotePaint = paints.quotePaint
+        val narratorPaint = paints.narratorPaint
+        val sourcePaint = paints.sourcePaint
+        val bookPaint = paints.bookPaint
+        val gradePaint = paints.gradePaint
+        val brandPaint = paints.brandPaint
 
         // Layouts
         val typeLayout = buildRtlLayout(

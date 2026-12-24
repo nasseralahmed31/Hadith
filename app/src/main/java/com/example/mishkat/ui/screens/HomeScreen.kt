@@ -770,13 +770,15 @@ fun HomeScreen(viewModel: MainViewModel) {
                         }
                     }
                     if (randomPair != null) {
+                        val effectiveReduce = LocalReducedMotion.current || prefs.reduceMotion
                         AnimatedContent(
                             targetState = randomPair,
                             transitionSpec = {
-                                if (prefs.reduceMotion) {
+                                if (effectiveReduce) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    fadeIn() togetherWith fadeOut()
+                                    fadeIn(androidx.compose.animation.core.tween(180)) togetherWith
+                                        fadeOut(androidx.compose.animation.core.tween(140))
                                 }
                             },
                             label = "RandomHadithMiniSwap"
