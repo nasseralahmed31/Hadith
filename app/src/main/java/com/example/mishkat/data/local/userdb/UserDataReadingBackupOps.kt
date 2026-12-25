@@ -1,11 +1,15 @@
 package com.example.mishkat.data.local.userdb
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.example.mishkat.data.local.*
 import java.util.UUID
 
 // ==================== QUERY HELPERS ====================
+
+private fun Cursor.safeString(index: Int): String =
+    if (isNull(index)) "" else (getString(index) ?: "")
 
 internal fun UserDataRepository.queryTags(db: SQLiteDatabase): List<HadithTag> {
     val sql = """
@@ -19,13 +23,15 @@ internal fun UserDataRepository.queryTags(db: SQLiteDatabase): List<HadithTag> {
     val out = mutableListOf<HadithTag>()
     db.rawQuery(sql, null).use { c ->
         while (c.moveToNext()) {
+            val tagId = c.safeString(0)
+            if (tagId.isBlank()) continue
             out.add(
                 HadithTag(
-                    tagId = c.getString(0),
-                    name = c.getString(1),
-                    normalizedName = c.getString(2),
-                    colorKey = c.getString(3),
-                    iconKey = c.getString(4),
+                    tagId = tagId,
+                    name = c.safeString(1),
+                    normalizedName = c.safeString(2),
+                    colorKey = c.safeString(3).ifBlank { "emerald" },
+                    iconKey = c.safeString(4).ifBlank { "tag" },
                     isPreset = c.getInt(5) == 1,
                     createdAt = c.getLong(6),
                     updatedAt = c.getLong(7),
@@ -41,7 +47,11 @@ internal fun UserDataRepository.queryHadithTagsMap(db: SQLiteDatabase): Map<Stri
     val map = mutableMapOf<String, MutableList<String>>()
     db.rawQuery("SELECT hadith_uid, tag_id FROM hadith_tags ORDER BY created_at ASC", null).use { c ->
         while (c.moveToNext()) {
-            map.getOrPut(c.getString(0)) { mutableListOf() }.add(c.getString(1))
+            val uid = c.safeString(0)
+            val tagId = c.safeString(1)
+            if (uid.isNotBlank() && tagId.isNotBlank()) {
+                map.getOrPut(uid) { mutableListOf() }.add(tagId)
+            }
         }
     }
     return map
@@ -60,13 +70,15 @@ internal fun UserDataRepository.queryCollections(db: SQLiteDatabase): List<Perso
     val out = mutableListOf<PersonalCollection>()
     db.rawQuery(sql, null).use { c ->
         while (c.moveToNext()) {
+            val colId = c.safeString(0)
+            if (colId.isBlank()) continue
             out.add(
                 PersonalCollection(
-                    collectionId = c.getString(0),
-                    name = c.getString(1),
-                    description = c.getString(2),
-                    iconKey = c.getString(3),
-                    colorKey = c.getString(4),
+                    collectionId = colId,
+                    name = c.safeString(1),
+                    description = c.safeString(2),
+                    iconKey = c.safeString(3).ifBlank { "folder" },
+                    colorKey = c.safeString(4).ifBlank { "emerald" },
                     isPinned = c.getInt(5) == 1,
                     sortOrder = c.getInt(6),
                     usageCount = c.getInt(7),
@@ -87,15 +99,18 @@ internal fun UserDataRepository.queryCollectionLinksMap(db: SQLiteDatabase): Map
         null
     ).use { c ->
         while (c.moveToNext()) {
-            val colId = c.getString(0)
-            map.getOrPut(colId) { mutableListOf() }.add(
-                CollectionHadithLink(
-                    collectionId = colId,
-                    hadithUid = c.getString(1),
-                    sortOrder = c.getInt(2),
-                    addedAt = c.getLong(3)
+            val colId = c.safeString(0)
+            val uid = c.safeString(1)
+            if (colId.isNotBlank() && uid.isNotBlank()) {
+                map.getOrPut(colId) { mutableListOf() }.add(
+                    CollectionHadithLink(
+                        collectionId = colId,
+                        hadithUid = uid,
+                        sortOrder = c.getInt(2),
+                        addedAt = c.getLong(3)
+                    )
                 )
-            )
+            }
         }
     }
     return map
@@ -108,7 +123,8 @@ internal fun UserDataRepository.queryReadStates(db: SQLiteDatabase): Map<String,
         null
     ).use { c ->
         while (c.moveToNext()) {
-            val uid = c.getString(0)
+            val uid = c.safeString(0)
+            if (uid.isBlank()) continue
             map[uid] = ReadStateRecord(
                 hadithUid = uid,
                 firstReadAt = c.getLong(1),
@@ -128,11 +144,13 @@ internal fun UserDataRepository.queryLastReadingPosition(db: SQLiteDatabase): La
         null
     ).use { c ->
         if (!c.moveToFirst()) return null
+        val colId = c.safeString(0)
+        if (colId.isBlank()) return null
         return LastReadingPosition(
-            collectionId = c.getString(0),
-            collectionName = c.getString(1),
-            bookKey = c.getString(2),
-            bookName = c.getString(3),
+            collectionId = colId,
+            collectionName = c.safeString(1),
+            bookKey = c.safeString(2),
+            bookName = c.safeString(3),
             pageIndex = c.getInt(4),
             hadithUid = if (c.isNull(5)) null else c.getString(5),
             scrollOffset = c.getInt(6),
@@ -148,11 +166,13 @@ internal fun UserDataRepository.queryMemorizationItems(db: SQLiteDatabase): List
         null
     ).use { c ->
         while (c.moveToNext()) {
+            val uid = c.safeString(0)
+            if (uid.isBlank()) continue
             out.add(
                 MemorizationItem(
-                    hadithUid = c.getString(0),
-                    collectionName = c.getString(1),
-                    status = MemorizationStatus.fromKey(c.getString(2)),
+                    hadithUid = uid,
+                    collectionName = c.safeString(1),
+                    status = MemorizationStatus.fromKey(c.safeString(2)),
                     masteryLevel = c.getInt(3),
                     reviewCount = c.getInt(4),
                     correctCount = c.getInt(5),
@@ -174,13 +194,16 @@ internal fun UserDataRepository.queryReviewLogs(db: SQLiteDatabase): List<Review
         null
     ).use { c ->
         while (c.moveToNext()) {
+            val logId = c.safeString(0)
+            val uid = c.safeString(1)
+            if (logId.isBlank() || uid.isBlank()) continue
             out.add(
                 ReviewLogRecord(
-                    logId = c.getString(0),
-                    hadithUid = c.getString(1),
-                    result = ReviewResult.fromKey(c.getString(2)),
+                    logId = logId,
+                    hadithUid = uid,
+                    result = ReviewResult.fromKey(c.safeString(2)),
                     masteryAfter = c.getInt(3),
-                    notes = c.getString(4),
+                    notes = c.safeString(4),
                     reviewedAt = c.getLong(5)
                 )
             )
@@ -196,7 +219,11 @@ internal fun UserDataRepository.querySearchHistory(db: SQLiteDatabase): List<Sea
         null
     ).use { c ->
         while (c.moveToNext()) {
-            out.add(SearchHistoryRecord(c.getString(0), c.getString(1), c.getLong(2)))
+            val norm = c.safeString(0)
+            val text = c.safeString(1)
+            if (norm.isNotBlank() && text.isNotBlank()) {
+                out.add(SearchHistoryRecord(norm, text, c.getLong(2)))
+            }
         }
     }
     return out
@@ -209,17 +236,19 @@ internal fun UserDataRepository.queryBackupLogs(db: SQLiteDatabase): List<Backup
         null
     ).use { c ->
         while (c.moveToNext()) {
+            val logId = c.safeString(0)
+            if (logId.isBlank()) continue
             out.add(
                 BackupOperationLog(
-                    logId = c.getString(0),
+                    logId = logId,
                     timestamp = c.getLong(1),
-                    operationType = c.getString(2),
-                    fileName = c.getString(3),
+                    operationType = c.safeString(2),
+                    fileName = c.safeString(3),
                     fileSizeBytes = c.getLong(4),
                     affectedCount = c.getInt(5),
-                    status = c.getString(6),
-                    errorDetails = c.getString(7),
-                    detailsSummary = c.getString(8)
+                    status = c.safeString(6),
+                    errorDetails = c.safeString(7),
+                    detailsSummary = c.safeString(8)
                 )
             )
         }
@@ -281,7 +310,7 @@ internal fun UserDataRepository.queryAutoBackupConfig(db: SQLiteDatabase): AutoB
         arrayOf(MishkatUserDatabase.PREF_KEY_AUTO_BACKUP_JSON)
     ).use { c ->
         if (!c.moveToFirst()) return AutoBackupConfig()
-        return runCatching { gson.fromJson(c.getString(0), AutoBackupConfig::class.java) }
+        return runCatching { gson.fromJson(c.safeString(0), AutoBackupConfig::class.java) }
             .getOrNull()
             ?.let(::sanitizeAutoBackupConfig)
             ?: AutoBackupConfig()
@@ -291,7 +320,10 @@ internal fun UserDataRepository.queryAutoBackupConfig(db: SQLiteDatabase): AutoB
 internal fun UserDataRepository.queryFavorites(db: SQLiteDatabase): List<SavedHadithRecord> {
     val out = mutableListOf<SavedHadithRecord>()
     db.rawQuery("SELECT hadith_uid, collection_name, hadith_json, saved_at FROM favorites ORDER BY saved_at DESC", null).use { c ->
-        while (c.moveToNext()) out.add(SavedHadithRecord(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+        while (c.moveToNext()) {
+            val uid = c.safeString(0)
+            if (uid.isNotBlank()) out.add(SavedHadithRecord(uid, c.safeString(1), c.safeString(2), c.getLong(3)))
+        }
     }
     return out
 }
@@ -299,7 +331,10 @@ internal fun UserDataRepository.queryFavorites(db: SQLiteDatabase): List<SavedHa
 internal fun UserDataRepository.queryBookmarks(db: SQLiteDatabase): List<BookmarkRecord> {
     val out = mutableListOf<BookmarkRecord>()
     db.rawQuery("SELECT hadith_uid, collection_name, book_name, hadith_json, label, created_at FROM bookmarks ORDER BY created_at DESC", null).use { c ->
-        while (c.moveToNext()) out.add(BookmarkRecord(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5)))
+        while (c.moveToNext()) {
+            val uid = c.safeString(0)
+            if (uid.isNotBlank()) out.add(BookmarkRecord(uid, c.safeString(1), c.safeString(2), c.safeString(3), c.safeString(4), c.getLong(5)))
+        }
     }
     return out
 }
@@ -307,7 +342,11 @@ internal fun UserDataRepository.queryBookmarks(db: SQLiteDatabase): List<Bookmar
 internal fun UserDataRepository.queryNotes(db: SQLiteDatabase): List<NoteRecord> {
     val out = mutableListOf<NoteRecord>()
     db.rawQuery("SELECT hadith_uid, note_text, updated_at FROM notes ORDER BY updated_at DESC", null).use { c ->
-        while (c.moveToNext()) out.add(NoteRecord(c.getString(0), c.getString(1), c.getLong(2)))
+        while (c.moveToNext()) {
+            val uid = c.safeString(0)
+            val note = c.safeString(1)
+            if (uid.isNotBlank() && note.isNotBlank()) out.add(NoteRecord(uid, note, c.getLong(2)))
+        }
     }
     return out
 }
@@ -315,7 +354,10 @@ internal fun UserDataRepository.queryNotes(db: SQLiteDatabase): List<NoteRecord>
 internal fun UserDataRepository.queryHistory(db: SQLiteDatabase): List<SavedHadithRecord> {
     val out = mutableListOf<SavedHadithRecord>()
     db.rawQuery("SELECT hadith_uid, collection_name, hadith_json, viewed_at FROM reading_history ORDER BY viewed_at DESC LIMIT 80", null).use { c ->
-        while (c.moveToNext()) out.add(SavedHadithRecord(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+        while (c.moveToNext()) {
+            val uid = c.safeString(0)
+            if (uid.isNotBlank()) out.add(SavedHadithRecord(uid, c.safeString(1), c.safeString(2), c.getLong(3)))
+        }
     }
     return out
 }
@@ -323,7 +365,10 @@ internal fun UserDataRepository.queryHistory(db: SQLiteDatabase): List<SavedHadi
 internal fun UserDataRepository.queryProgress(db: SQLiteDatabase): List<ReadingProgressRecord> {
     val out = mutableListOf<ReadingProgressRecord>()
     db.rawQuery("SELECT collection_id, collection_name, book_key, book_name, page_index, updated_at FROM reading_progress ORDER BY updated_at DESC", null).use { c ->
-        while (c.moveToNext()) out.add(ReadingProgressRecord(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getLong(5)))
+        while (c.moveToNext()) {
+            val colId = c.safeString(0)
+            if (colId.isNotBlank()) out.add(ReadingProgressRecord(colId, c.safeString(1), c.safeString(2), c.safeString(3), c.getInt(4), c.getLong(5)))
+        }
     }
     return out
 }
@@ -331,7 +376,16 @@ internal fun UserDataRepository.queryProgress(db: SQLiteDatabase): List<ReadingP
 internal fun UserDataRepository.querySchedules(db: SQLiteDatabase): List<NotificationScheduleRecord> {
     val out = mutableListOf<NotificationScheduleRecord>()
     db.rawQuery("SELECT id, time_str, hour, minute, mode, target_value, enabled FROM notification_schedules", null).use { c ->
-        while (c.moveToNext()) out.add(NotificationScheduleRecord(c.getString(0), c.getString(1), c.getInt(2), c.getInt(3), c.getString(4), c.getString(5), c.getInt(6) == 1))
+        while (c.moveToNext()) {
+            val id = c.safeString(0)
+            if (id.isNotBlank()) {
+                val safeHour = c.getInt(2).coerceIn(0, 23)
+                val safeMinute = c.getInt(3).coerceIn(0, 59)
+                val safeTime = c.safeString(1).ifBlank { String.format(java.util.Locale.US, "%02d:%02d", safeHour, safeMinute) }
+                val safeMode = c.safeString(4).ifBlank { "random" }
+                out.add(NotificationScheduleRecord(id, safeTime, safeHour, safeMinute, safeMode, c.safeString(5), c.getInt(6) == 1))
+            }
+        }
     }
     return out
 }
@@ -342,7 +396,7 @@ internal fun UserDataRepository.queryAppPreferences(db: SQLiteDatabase): AppPref
         arrayOf(MishkatUserDatabase.PREF_KEY_APP_PREFS_JSON)
     ).use { c ->
         if (!c.moveToFirst()) return AppPreferences()
-        return runCatching { gson.fromJson(c.getString(0), AppPreferences::class.java) }
+        return runCatching { gson.fromJson(c.safeString(0), AppPreferences::class.java) }
             .getOrNull()
             ?.let(::sanitizeAppPreferences)
             ?: AppPreferences()

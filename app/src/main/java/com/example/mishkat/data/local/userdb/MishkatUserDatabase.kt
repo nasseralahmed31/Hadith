@@ -12,7 +12,7 @@ import com.example.mishkat.data.local.ReadingPlanStats
 import com.example.mishkat.data.local.ReadingProgressRecord
 import com.example.mishkat.data.local.SavedHadithRecord
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonParser
 import java.io.File
 
 /**
@@ -509,9 +509,20 @@ class MishkatUserDatabase private constructor(
     private inline fun <reified T> readJsonList(file: File): List<T> {
         return try {
             if (!file.exists()) return emptyList()
-            val type = object : TypeToken<List<T?>>() {}.type
-            val parsed: List<T?>? = gson.fromJson(file.readText(), type)
-            parsed?.filterNotNull() ?: emptyList()
+            val raw = file.readText()
+            if (raw.isBlank()) return emptyList()
+            val root = JsonParser.parseString(raw)
+            if (!root.isJsonArray) return emptyList()
+            val array = root.asJsonArray
+            val result = ArrayList<T>(array.size())
+            for (elem in array) {
+                if (elem == null || elem.isJsonNull || !elem.isJsonObject) continue
+                val parsed = runCatching { gson.fromJson(elem, T::class.java) }.getOrNull()
+                if (parsed != null) {
+                    result.add(parsed)
+                }
+            }
+            result
         } catch (_: Exception) {
             emptyList()
         }

@@ -291,11 +291,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadManifest() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingManifest = true
             manifestError = null
             try {
                 manifest = repository.getManifest()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 manifestError = "تعذّر تحميل فهرس المصنفات: ${e.localizedMessage ?: "خطأ غير معروف"}"
             } finally {
@@ -338,7 +340,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pickNextRandomHadith(saveToRecent: Boolean = true) {
         if (isLoadingRandomHadith) return
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingRandomHadith = true
             try {
                 val exclude = recentRandomUids.toSet()
@@ -352,6 +354,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else if (prefsFlow.value.lastRandomHadithUid == null) {
                     extendedStorage.setLastRandomHadithUid(uid)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to pick random hadith", e)
             } finally {
                 isLoadingRandomHadith = false
             }
@@ -414,10 +420,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadNarratorsIndex() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingNarrators = true
             try {
                 narratorsList = searchEngine.getNarratorsIndex()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load narrators index", e)
             } finally {
                 isLoadingNarrators = false
             }
@@ -441,13 +451,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadNarratorHadiths() {
         val target = selectedNarrator ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingNarratorHadiths = true
             try {
                 narratorHadiths = searchEngine.getHadithsByNarrator(
                     normalizedName = target.normalizedName,
                     collectionFilter = narratorCollectionFilter
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load narrator hadiths", e)
             } finally {
                 isLoadingNarratorHadiths = false
             }
@@ -460,7 +474,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showMessage("أدخل رقم الحديث بشكل صحيح")
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isQuickJumping = true
             try {
                 val hits = searchEngine.findHadithsByNumber(digits, collectionId)
@@ -471,6 +485,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     showMessage("لم يُعثر على حديث برقم $digits")
                     onNotFound()
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed quick jump to $digits", e)
+                showMessage("تعذّر الانتقال إلى الحديث حالياً")
             } finally {
                 isQuickJumping = false
             }
@@ -498,13 +517,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadQudsiHadiths() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingQudsi = true
             try {
                 qudsiHadiths = searchEngine.getQudsiHadiths(
                     collectionFilter = qudsiCollectionFilter,
                     queryFilter = qudsiQuery
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load qudsi hadiths", e)
             } finally {
                 isLoadingQudsi = false
             }
@@ -592,7 +615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testReminder(record: NotificationScheduleRecord) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             val (h, src) = searchEngine.getFilteredRandomHadith(
                 mode = record.mode,
                 targetValue = record.targetValue,
@@ -655,12 +678,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openHadithByUid(uid: String) {
         if (detailContext?.hadith?.uniqueId == uid || openingHadithUidInFlight == uid) return
         openingHadithUidInFlight = uid
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             try {
                 val found = searchEngine.getHadithByUid(uid, repository)
                 if (found != null) {
                     openHadithDetail(found.first, found.second)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to open hadith $uid", e)
             } finally {
                 if (openingHadithUidInFlight == uid) {
                     openingHadithUidInFlight = null
@@ -726,8 +753,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resumeLastReadingPosition() {
         val pos = lastReadingPositionFlow.value
         if (pos != null && !pos.hadithUid.isNullOrBlank()) {
-            viewModelScope.launch {
-                val found = searchEngine.getHadithByUid(pos.hadithUid, repository)
+            viewModelScope.launch(backgroundErrorHandler) {
+                val found = runCatching { searchEngine.getHadithByUid(pos.hadithUid, repository) }.getOrNull()
                 if (found != null) {
                     openHadithDetail(
                         hadith = found.first,
@@ -752,7 +779,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         relationsJob?.cancel()
         val targetUid = hadith.uniqueId
         isLoadingRelatedHadiths = true
-        relationsJob = viewModelScope.launch {
+        relationsJob = viewModelScope.launch(backgroundErrorHandler) {
             try {
                 val topics = searchEngine.getTopicsForHadith(hadith)
                 val enhanced = searchEngine.getRelatedHadithsEnhanced(hadith, limit = 12)
@@ -763,6 +790,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         TopicHadithItem(it.hadith, it.collectionId, it.collectionName, it.bookName)
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load detail relations", e)
             } finally {
                 if (detailContext?.hadith?.uniqueId == targetUid) {
                     isLoadingRelatedHadiths = false
@@ -883,7 +914,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadCurrentTopicHadiths() {
         val topic = selectedTopic ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingTopicHadiths = true
             try {
                 topicHadiths = searchEngine.getTopicHadiths(
@@ -891,6 +922,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     collectionFilter = topicCollectionFilter,
                     queryFilter = topicSearchQuery
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load topic hadiths", e)
             } finally {
                 isLoadingTopicHadiths = false
             }
@@ -959,7 +994,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
+        searchJob = viewModelScope.launch(backgroundErrorHandler) {
             if (appendOffset == 0) {
                 liveSuggestions = searchEngine.getLiveSuggestions(q)
                 delay(180)
@@ -1000,6 +1035,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (appendOffset == 0 && resp.results.isNotEmpty() && q.trim().length >= 3) {
                     extendedStorage.addRecentSearch(q)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Search failed", e)
             } finally {
                 skeletonJob.cancel()
                 isSearching = false
@@ -1175,13 +1214,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cur.dateKey != todayKey ||
             cur.sourceSignature != cfg.sourceSignature
         ) {
-            viewModelScope.launch { ensureTodayWirdLoaded() }
+            viewModelScope.launch(backgroundErrorHandler) { ensureTodayWirdLoaded() }
         }
     }
 
     fun openWirdReader() {
         wirdSubScreen = "reader"
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             ensureTodayWirdLoaded()
             val todayKey = wirdStorage.todayDateKey()
             val session = wirdSessionFlow.value
@@ -1371,10 +1410,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wirdAvailableBooks = emptyList()
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             isLoadingWirdBooks = true
             try {
                 wirdAvailableBooks = searchEngine.getBooksForCollection(collectionId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Failed to load books for wird collection", e)
             } finally {
                 isLoadingWirdBooks = false
             }
@@ -1403,7 +1446,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val sourceChanged = prev.sourceSignature != safeCfg.sourceSignature
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             ensureTodayWirdLoaded(forceRefreshSource = sourceChanged)
         }
         showMessage("تم حفظ إعدادات الورد اليومي")

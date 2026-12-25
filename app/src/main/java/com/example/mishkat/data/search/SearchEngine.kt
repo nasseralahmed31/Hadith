@@ -345,31 +345,37 @@ class SearchEngine(private val context: Context) {
                     if (value.isEmpty()) "" else pool.getOrPut(value) { value }
                 }
 
-                openCatalogAssetStream().use { stream ->
+                val items = openCatalogAssetStream().use { stream ->
                     BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 65536).use { reader ->
                         JsonReader(reader).use { jr ->
-                            val items = ArrayList<CatalogItem>(47_500)
+                            val list = ArrayList<CatalogItem>(47_500)
                             jr.beginArray()
                             while (jr.hasNext()) {
-                                items.add(readCatalogItemStreaming(jr, intern))
+                                list.add(readCatalogItemStreaming(jr, intern))
                             }
                             jr.endArray()
-                            items
+                            list
                         }
                     }
                 }
+                if (items.isNotEmpty()) {
+                    val byUid = items.associateBy { it.safeUid }
+                    val byId = items.associateBy { it.id }
+                    catalog = items
+                    catalogByUid = byUid
+                    catalogById = byId
+                }
+                items
             } catch (oom: OutOfMemoryError) {
-                Log.e("SearchEngine", "Out of memory while loading full catalog", oom)
+                catalog = null
+                catalogByUid = null
+                catalogById = null
+                Log.e("SearchEngine", "Out of memory while loading/indexing full catalog", oom)
                 System.gc()
                 emptyList()
             } catch (e: Exception) {
                 Log.e("SearchEngine", "Failed to load catalog", e)
                 emptyList()
-            }
-            if (loaded.isNotEmpty()) {
-                catalog = loaded
-                catalogByUid = loaded.associateBy { it.safeUid }
-                catalogById = loaded.associateBy { it.id }
             }
             loaded
         }

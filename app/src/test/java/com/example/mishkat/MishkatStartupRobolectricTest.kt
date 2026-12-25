@@ -179,4 +179,87 @@ class MishkatStartupRobolectricTest {
             app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
         }
     }
+
+    @Test
+    fun `type-mismatched or corrupt records are skipped without discarding valid records in same file`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        MishkatUserDatabase.resetForTests()
+        app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+
+        val files = listOf(
+            // One invalid object with wrong primitive type ("savedAt": "not_a_number") + a primitive 123 + one valid record
+            "saved_hadiths.json" to """[{"id":"bad:1","savedAt":"not_a_number"},123,{"id":"bukhari:1:0001:0","collectionName":"صحيح البخاري","savedAt":1700000000}]""",
+            // Truncated/invalid JSON should not crash or break other files
+            "bookmarks.json" to """[{"id":"broken""",
+            // Empty file
+            "hadith_notes.json" to "",
+            // Wrong type in one record alongside valid record
+            "reading_progress.json" to """[{"collectionId":"bad","pageIndex":"nan"},{"collectionId":"muslim","collectionName":"صحيح مسلم","bookKey":"1","bookName":"الإيمان","pageIndex":3,"updatedAt":500}]""",
+            // Invalid schedule alongside valid schedule with out-of-range hour
+            "notification_schedules.json" to """[{"id":"bad","hour":"eight"},{"id":"ok_1","hour":99,"minute":15,"enabled":true}]"""
+        )
+        files.forEach { (name, content) -> File(app.filesDir, name).writeText(content) }
+
+        try {
+            val userRepo = UserDataRepository(app)
+            assertEquals(1, userRepo.favoritesFlow.value.size)
+            assertEquals("bukhari:1:0001:0", userRepo.favoritesFlow.value.first().id)
+            assertEquals(0, userRepo.bookmarksFlow.value.size)
+            assertEquals(0, userRepo.notesFlow.value.size)
+            assertEquals(1, userRepo.progressFlow.value.size)
+            assertEquals("muslim", userRepo.progressFlow.value.first().collectionId)
+            assertEquals(1, userRepo.scheduleFlow.value.size)
+            assertEquals(23, userRepo.scheduleFlow.value.first().hour)
+            assertEquals("23:15", userRepo.scheduleFlow.value.first().timeStr)
+        } finally {
+            files.forEach { (name, _) -> File(app.filesDir, name).delete() }
+            MishkatUserDatabase.resetForTests()
+            app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun `user data survives database reinitialization and startup recovers from invalid saved random UID`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        MishkatUserDatabase.resetForTests()
+        app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+
+        File(app.filesDir, "app_preferences_v2.json").writeText(
+            """{"lastRandomHadithUid":"corrupt:999:9999:99"}"""
+        )
+
+        try {
+            val firstRepo = UserDataRepository(app)
+            val ext = ExtendedStorage(firstRepo)
+            ext.saveNote("bukhari:1:0001:0", "فائدة مهمة")
+            val tagRes = firstRepo.createTag("وسم اختباري")
+            assertTrue(tagRes is com.example.mishkat.data.local.userdb.TagMutationResult.Success)
+            val tagId = (tagRes as com.example.mishkat.data.local.userdb.TagMutationResult.Success).tag.tagId
+            assertTrue(firstRepo.attachTagToHadith("bukhari:1:0001:0", tagId))
+
+            // Simulate app restart
+            MishkatUserDatabase.resetForTests()
+            val reopenedRepo = UserDataRepository(app)
+            assertEquals("فائدة مهمة", reopenedRepo.notesFlow.value.firstOrNull { it.hadithId == "bukhari:1:0001:0" }?.note)
+            assertTrue(reopenedRepo.hadithTagsMapFlow.value["bukhari:1:0001:0"]?.contains(tagId) == true)
+
+            // Simulate startup recovery with bogus lastRandomHadithUid
+            SearchEngine.resetAllCachesForTests()
+            val vm = MainViewModel(app)
+            val deadline = System.currentTimeMillis() + 5_000L
+            while ((vm.dailyHadith == null || vm.randomHadith == null || vm.manifest == null) &&
+                System.currentTimeMillis() < deadline
+            ) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                Thread.sleep(25)
+            }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertNotNull("Startup must recover with a random hadith", vm.randomHadith)
+            assertTrue(vm.randomHadith!!.first.fullText.isNotBlank())
+        } finally {
+            File(app.filesDir, "app_preferences_v2.json").delete()
+            MishkatUserDatabase.resetForTests()
+            app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+        }
+    }
 }

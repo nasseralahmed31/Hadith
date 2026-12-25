@@ -29,8 +29,16 @@
 -dontwarn retrofit2.**
 -dontwarn javax.annotation.**
 
-# Keep WorkManager Workers and Widget Receiver instantiated via reflection
+# Keep WorkManager Workers, WorkDatabase_Impl, Room databases, and Widget Receiver instantiated via reflection
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-dontwarn androidx.sqlite.db.**
+-dontwarn androidx.work.impl.**
 -keep class com.example.mishkat.widget.DailyHadithWidgetProvider { *; }
+
