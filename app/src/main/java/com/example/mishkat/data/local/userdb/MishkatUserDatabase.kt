@@ -330,6 +330,7 @@ class MishkatUserDatabase private constructor(
      * One-time, idempotent migration from legacy JSON files in filesDir into SQLite.
      * Leaves original JSON files intact as an extra safety net.
      */
+    @Suppress("USELESS_ELVIS")
     internal fun migrateLegacyJsonIfNeeded(forceCheck: Boolean = false) {
         synchronized(dbLock) {
             val db = writableDatabase
@@ -339,81 +340,106 @@ class MishkatUserDatabase private constructor(
             db.beginTransaction()
             try {
                 // 1. Favorites
-                readJsonList<SavedHadithRecord>(File(dir, "saved_hadiths.json")).forEach { rec ->
-                    if (rec.id.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("hadith_uid", rec.id)
-                            put("collection_name", rec.collectionName)
-                            put("hadith_json", rec.hadithJson)
-                            put("saved_at", rec.savedAt)
+                runCatching {
+                    readJsonList<SavedHadithRecord>(File(dir, "saved_hadiths.json")).forEach { rec ->
+                        val id = (rec.id as String?).orEmpty()
+                        if (id.isNotBlank()) {
+                            val cv = ContentValues().apply {
+                                put("hadith_uid", id)
+                                put("collection_name", (rec.collectionName as String?).orEmpty())
+                                put("hadith_json", (rec.hadithJson as String?).orEmpty())
+                                put("saved_at", rec.savedAt)
+                            }
+                            db.insertWithOnConflict("favorites", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("favorites", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 2. Bookmarks
-                readJsonList<BookmarkRecord>(File(dir, "bookmarks.json")).forEach { rec ->
-                    if (rec.id.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("hadith_uid", rec.id)
-                            put("collection_name", rec.collectionName)
-                            put("book_name", rec.bookName)
-                            put("hadith_json", rec.hadithJson)
-                            put("label", rec.label)
-                            put("created_at", rec.createdAt)
+                runCatching {
+                    readJsonList<BookmarkRecord>(File(dir, "bookmarks.json")).forEach { rec ->
+                        val id = (rec.id as String?).orEmpty()
+                        if (id.isNotBlank()) {
+                            val cv = ContentValues().apply {
+                                put("hadith_uid", id)
+                                put("collection_name", (rec.collectionName as String?).orEmpty())
+                                put("book_name", (rec.bookName as String?).orEmpty())
+                                put("hadith_json", (rec.hadithJson as String?).orEmpty())
+                                put("label", (rec.label as String?).orEmpty())
+                                put("created_at", rec.createdAt)
+                            }
+                            db.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 3. Notes
-                readJsonList<NoteRecord>(File(dir, "hadith_notes.json")).forEach { rec ->
-                    if (rec.hadithId.isNotBlank() && rec.note.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("hadith_uid", rec.hadithId)
-                            put("note_text", rec.note)
-                            put("updated_at", rec.updatedAt)
+                runCatching {
+                    readJsonList<NoteRecord>(File(dir, "hadith_notes.json")).forEach { rec ->
+                        val hadithId = (rec.hadithId as String?).orEmpty()
+                        val note = (rec.note as String?).orEmpty()
+                        if (hadithId.isNotBlank() && note.isNotBlank()) {
+                            val cv = ContentValues().apply {
+                                put("hadith_uid", hadithId)
+                                put("note_text", note)
+                                put("updated_at", rec.updatedAt)
+                            }
+                            db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 4. Reading History
-                readJsonList<SavedHadithRecord>(File(dir, "reading_history.json")).forEach { rec ->
-                    if (rec.id.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("hadith_uid", rec.id)
-                            put("collection_name", rec.collectionName)
-                            put("hadith_json", rec.hadithJson)
-                            put("viewed_at", rec.savedAt)
+                runCatching {
+                    readJsonList<SavedHadithRecord>(File(dir, "reading_history.json")).forEach { rec ->
+                        val id = (rec.id as String?).orEmpty()
+                        if (id.isNotBlank()) {
+                            val cv = ContentValues().apply {
+                                put("hadith_uid", id)
+                                put("collection_name", (rec.collectionName as String?).orEmpty())
+                                put("hadith_json", (rec.hadithJson as String?).orEmpty())
+                                put("viewed_at", rec.savedAt)
+                            }
+                            db.insertWithOnConflict("reading_history", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("reading_history", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 5. Reading Progress
-                readJsonList<ReadingProgressRecord>(File(dir, "reading_progress.json")).forEach { rec ->
-                    if (rec.collectionId.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("collection_id", rec.collectionId)
-                            put("collection_name", rec.collectionName)
-                            put("book_key", rec.bookKey)
-                            put("book_name", rec.bookName)
-                            put("page_index", rec.pageIndex)
-                            put("updated_at", rec.updatedAt)
+                runCatching {
+                    readJsonList<ReadingProgressRecord>(File(dir, "reading_progress.json")).forEach { rec ->
+                        val colId = (rec.collectionId as String?).orEmpty()
+                        if (colId.isNotBlank()) {
+                            val cv = ContentValues().apply {
+                                put("collection_id", colId)
+                                put("collection_name", (rec.collectionName as String?).orEmpty())
+                                put("book_key", (rec.bookKey as String?).orEmpty())
+                                put("book_name", (rec.bookName as String?).orEmpty())
+                                put("page_index", rec.pageIndex)
+                                put("updated_at", rec.updatedAt)
+                            }
+                            db.insertWithOnConflict("reading_progress", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("reading_progress", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 6. Notification Schedules
-                readJsonList<NotificationScheduleRecord>(File(dir, "notification_schedules.json")).forEach { rec ->
-                    if (rec.id.isNotBlank()) {
-                        val cv = ContentValues().apply {
-                            put("id", rec.id)
-                            put("time_str", rec.timeStr)
-                            put("hour", rec.hour)
-                            put("minute", rec.minute)
-                            put("mode", rec.mode)
-                            put("target_value", rec.targetValue)
-                            put("enabled", if (rec.enabled) 1 else 0)
+                runCatching {
+                    readJsonList<NotificationScheduleRecord>(File(dir, "notification_schedules.json")).forEach { rec ->
+                        val id = (rec.id as String?).orEmpty()
+                        if (id.isNotBlank()) {
+                            val safeHour = rec.hour.coerceIn(0, 23)
+                            val safeMinute = rec.minute.coerceIn(0, 59)
+                            val safeTimeStr = (rec.timeStr as String?)?.takeIf { it.isNotBlank() }
+                                ?: String.format(java.util.Locale.US, "%02d:%02d", safeHour, safeMinute)
+                            val safeMode = (rec.mode as String?)?.takeIf { it.isNotBlank() } ?: "random"
+                            val safeTarget = (rec.targetValue as String?).orEmpty()
+                            val cv = ContentValues().apply {
+                                put("id", id)
+                                put("time_str", safeTimeStr)
+                                put("hour", safeHour)
+                                put("minute", safeMinute)
+                                put("mode", safeMode)
+                                put("target_value", safeTarget)
+                                put("enabled", if (rec.enabled) 1 else 0)
+                            }
+                            db.insertWithOnConflict("notification_schedules", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
-                        db.insertWithOnConflict("notification_schedules", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                     }
                 }
                 // 7. App Preferences
@@ -483,8 +509,9 @@ class MishkatUserDatabase private constructor(
     private inline fun <reified T> readJsonList(file: File): List<T> {
         return try {
             if (!file.exists()) return emptyList()
-            val type = object : TypeToken<List<T>>() {}.type
-            gson.fromJson(file.readText(), type) ?: emptyList()
+            val type = object : TypeToken<List<T?>>() {}.type
+            val parsed: List<T?>? = gson.fromJson(file.readText(), type)
+            parsed?.filterNotNull() ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }

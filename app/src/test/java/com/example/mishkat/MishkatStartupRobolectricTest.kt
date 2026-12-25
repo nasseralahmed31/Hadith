@@ -144,4 +144,39 @@ class MishkatStartupRobolectricTest {
         File(app.filesDir, "wird_history.json").delete()
         MishkatUserDatabase.resetForTests()
     }
+
+    @Test
+    fun `legacy list JSON files with null elements or missing fields migrate safely without crash`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        MishkatUserDatabase.resetForTests()
+        app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+
+        val files = listOf(
+            "saved_hadiths.json" to """[null,{"id":"bukhari:1:0001:0"},{}]""",
+            "bookmarks.json" to """[null,{"id":"bukhari:1:0001:0","label":null},{"collectionName":"test"}]""",
+            "hadith_notes.json" to """[null,{"hadithId":"bukhari:1:0001:0","note":"ملاحظة"},{"hadithId":"bukhari:1:0002:0","note":null}]""",
+            "reading_history.json" to """[null,{"id":"bukhari:1:0001:0"}]""",
+            "reading_progress.json" to """[null,{"collectionId":"bukhari","pageIndex":2}]""",
+            "notification_schedules.json" to """[null,{"id":"sched_1","hour":8,"minute":30,"enabled":true},{}]"""
+        )
+        files.forEach { (name, content) -> File(app.filesDir, name).writeText(content) }
+
+        try {
+            val userRepo = UserDataRepository(app)
+            assertEquals(1, userRepo.favoritesFlow.value.size)
+            assertEquals("bukhari:1:0001:0", userRepo.favoritesFlow.value.first().id)
+            assertEquals(1, userRepo.bookmarksFlow.value.size)
+            assertEquals("", userRepo.bookmarksFlow.value.first().label)
+            assertEquals(1, userRepo.notesFlow.value.size)
+            assertEquals(1, userRepo.historyFlow.value.size)
+            assertEquals(1, userRepo.progressFlow.value.size)
+            assertEquals(1, userRepo.scheduleFlow.value.size)
+            assertEquals("08:30", userRepo.scheduleFlow.value.first().timeStr)
+            assertEquals("random", userRepo.scheduleFlow.value.first().mode)
+        } finally {
+            files.forEach { (name, _) -> File(app.filesDir, name).delete() }
+            MishkatUserDatabase.resetForTests()
+            app.deleteDatabase(MishkatUserDatabase.DATABASE_NAME)
+        }
+    }
 }
