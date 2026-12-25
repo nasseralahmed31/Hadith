@@ -616,7 +616,7 @@ fun HadithCard(
                                         },
                                         onClick = {
                                             moreMenuExpanded = false
-                                            viewModel.openExplanation(hadith, collectionName)
+                                            viewModel.openHadithReference(hadith, collectionName)
                                         }
                                     )
                                     DropdownMenuItem(

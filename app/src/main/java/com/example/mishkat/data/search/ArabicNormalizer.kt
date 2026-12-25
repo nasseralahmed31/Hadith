@@ -12,7 +12,11 @@ object ArabicNormalizer {
         '\u0640', // Tatweel
         '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652',
         '\u0653', '\u0654', '\u0655', '\u0656', '\u0657', '\u0658', '\u0659', '\u065A',
-        '\u065B', '\u065C', '\u065D', '\u065E', '\u065F', '\u0670'
+        '\u065B', '\u065C', '\u065D', '\u065E', '\u065F', '\u0670',
+        // Invisible / zero-width / directional / soft-hyphen control marks
+        '\u00AD', '\u034F', '\u061C', '\u200B', '\u200C', '\u200D', '\u200E', '\u200F',
+        '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2060', '\u2066', '\u2067',
+        '\u2068', '\u2069', '\uFEFF'
     )
 
     private val DIACRITICS_ONLY = setOf(
@@ -39,9 +43,72 @@ object ArabicNormalizer {
             'ؤ' -> 'و'
             'ئ' -> 'ي'
             '\u06A9' -> 'ك'
-            'ﷺ' -> ' '
+            '\uFDFA' -> ' ' // Sallallahu alayhi wa sallam ligature (ﷺ)
+            '\uFDFB' -> ' ' // Jalla jalaluhu ligature
             else -> c
         }
+    }
+
+    /**
+     * Stricter normalization for duplicate/parallel-narration checks:
+     * removes diacritics, tatweel, invisible marks, and punctuation,
+     * unifies alif/ya/ta-marbuta/hamza variants, and preserves exact word boundaries
+     * without collapsing distinct letters like 'أ' vs 'و' or aggressive stemming.
+     */
+    fun normalizeForComparison(text: String?): String {
+        if (text.isNullOrBlank()) return ""
+        val sb = StringBuilder(text.length)
+        var lastSpace = true
+        for (raw in text) {
+            if (raw in TASHKEEL_OR_TATWEEL) continue
+            val mapped = when (raw) {
+                'أ', 'إ', 'آ', 'ٱ' -> 'ا'
+                'ى', '\u06CC', '\u06D2' -> 'ي'
+                '\u06A9' -> 'ك'
+                'ة', '\u06BE', '\u06C1', '\u06C3' -> 'ه'
+                '\uFDFA', '\uFDFB' -> ' '
+                else -> if (isTokenChar(raw)) raw.lowercaseChar() else ' '
+            }
+            if (mapped == ' ') {
+                if (!lastSpace) {
+                    sb.append(' ')
+                    lastSpace = true
+                }
+            } else {
+                sb.append(mapped)
+                lastSpace = false
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    /**
+     * Explicit 4-layer representation keeping original display text strictly separate
+     * from normalized, extracted-matn, and search variants.
+     */
+    data class HadithTextLayers(
+        val originalText: String,
+        val normalizedText: String,
+        val extractedMatn: String,
+        val searchText: String
+    )
+
+    fun buildTextLayers(originalText: String, rawMatn: String?, rawIsnad: String? = null): HadithTextLayers {
+        val norm = normalize(originalText)
+        val cleanMatn = rawMatn?.trim().orEmpty().ifBlank { originalText.trim() }
+        val searchCombined = buildString {
+            append(norm)
+            if (!rawIsnad.isNullOrBlank()) {
+                append(' ')
+                append(normalize(rawIsnad))
+            }
+        }.trim()
+        return HadithTextLayers(
+            originalText = originalText,
+            normalizedText = norm,
+            extractedMatn = cleanMatn,
+            searchText = searchCombined
+        )
     }
 
     private fun isTokenChar(c: Char): Boolean {

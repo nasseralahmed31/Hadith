@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
@@ -32,6 +33,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val prefs = viewModel.prefsFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
+    var adminTapCount by remember { mutableIntStateOf(0) }
+    var lastAdminTapMs by remember { mutableLongStateOf(0L) }
 
     Column(
         modifier = Modifier
@@ -556,13 +559,26 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         }
                         HorizontalDivider(color = extColors.cardBorder)
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_version_row")
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    adminTapCount = if (now - lastAdminTapMs < 2500L) adminTapCount + 1 else 1
+                                    lastAdminTapMs = now
+                                    if (adminTapCount >= 7) {
+                                        adminTapCount = 0
+                                        viewModel.openAuditCenterScreen()
+                                    }
+                                }
+                                .padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("الإصدار", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "1.0.0",
+                                text = BuildConfig.VERSION_NAME,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

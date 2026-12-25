@@ -6,11 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mishkat.data.audit.*
 import com.example.mishkat.data.backup.BackupManager
 import com.example.mishkat.data.local.*
 import com.example.mishkat.data.local.userdb.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
+import com.example.mishkat.data.search.RelatedHadithResult
 import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
@@ -88,6 +90,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var detailRelatedHadiths by mutableStateOf<List<TopicHadithItem>>(emptyList())
         private set
+    var detailRelatedHadithsEnhanced by mutableStateOf<List<RelatedHadithResult>>(emptyList())
+        private set
+    var isLoadingRelatedHadiths by mutableStateOf(false)
+        private set
+
+    // Admin Hadith Database Audit Center (hidden from normal browsing flow)
+    val auditStorage by lazy { AuditStorage.getInstance(getApplication()) }
+    val auditEngine by lazy { DatabaseAuditEngine(getApplication(), searchEngine, auditStorage) }
+    var auditSnapshot by mutableStateOf<AuditReportSnapshot?>(null)
+        private set
+    var auditDiff by mutableStateOf<AuditDiffSummary?>(null)
+        private set
+    var auditHistoryLog by mutableStateOf<List<AuditHistoryEntry>>(emptyList())
+        private set
+    private var auditJob: Job? = null
 
     // Book Reader state
     var selectedCollection by mutableStateOf<CollectionItem?>(null)
@@ -114,20 +131,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var dailyHadith by mutableStateOf<Pair<Hadith, String>?>(null)
         private set
 
-    // Explanation Modal
-    var explanationModalVisible by mutableStateOf(false)
+    // Local-only Hadith Reference / Takhrij Sheet (no commentary / no remote API)
+    var referenceModalVisible by mutableStateOf(false)
         private set
-    var explanationLoading by mutableStateOf(false)
+    var referenceHadith by mutableStateOf<Hadith?>(null)
         private set
-    var explanationHadith by mutableStateOf<Hadith?>(null)
+    var referenceCollectionName by mutableStateOf("")
         private set
-    var explanationCollectionName by mutableStateOf("")
-        private set
-    var currentExplanation by mutableStateOf<ExplanationResponse?>(null)
-        private set
-    var explanationError by mutableStateOf<String?>(null)
-        private set
-    var activeExplanationTab by mutableStateOf("explanation")
+    var activeReferenceTab by mutableStateOf("source")
 
     // Card Dialog State
     var cardDialogHadith by mutableStateOf<Pair<Hadith, String>?>(null)
@@ -140,6 +151,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var totalSearchMatches by mutableStateOf(0)
         private set
     var searchDurationMs by mutableStateOf(0L)
+        private set
+    var searchFetchMs by mutableStateOf(0L)
+        private set
+    var searchRankMs by mutableStateOf(0L)
         private set
     var highlightTokens by mutableStateOf<List<String>>(emptyList())
         private set
@@ -672,6 +687,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         detailContext = null
         detailRelatedTopics = emptyList()
         detailRelatedHadiths = emptyList()
+        detailRelatedHadithsEnhanced = emptyList()
+        isLoadingRelatedHadiths = false
         pendingDetailScrollOffset = 0
     }
 
@@ -720,10 +737,109 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         progressFlow.value.firstOrNull()?.let { resumeReading(it) }
     }
 
+    private var relationsJob: Job? = null
+
     private fun loadDetailRelations(hadith: Hadith) {
+        relationsJob?.cancel()
+        val targetUid = hadith.uniqueId
+        isLoadingRelatedHadiths = true
+        relationsJob = viewModelScope.launch {
+            try {
+                val topics = searchEngine.getTopicsForHadith(hadith)
+                val enhanced = searchEngine.getRelatedHadithsEnhanced(hadith, limit = 12)
+                if (detailContext?.hadith?.uniqueId == targetUid) {
+                    detailRelatedTopics = topics
+                    detailRelatedHadithsEnhanced = enhanced
+                    detailRelatedHadiths = enhanced.map {
+                        TopicHadithItem(it.hadith, it.collectionId, it.collectionName, it.bookName)
+                    }
+                }
+            } finally {
+                if (detailContext?.hadith?.uniqueId == targetUid) {
+                    isLoadingRelatedHadiths = false
+                }
+            }
+        }
+    }
+
+    // Admin Hadith Database Audit Center Actions
+    fun openAuditCenterScreen() {
+        if (auditSnapshot == null) {
+            auditSnapshot = auditStorage.getLatestSnapshots(1).firstOrNull()
+        }
+        auditHistoryLog = auditStorage.getHistoryLog(50)
+        navigateToTab("audit_center")
+    }
+
+    fun startDatabaseAudit(sections: List<AuditSection> = AuditSection.entries.toList()) {
+        if (auditJob?.isActive == true) return
+        auditJob = viewModelScope.launch {
+            try {
+                val snap = auditEngine.runAudit(sections = sections, verifyPageFilesAgainstCatalog = true)
+                auditSnapshot = snap
+                auditDiff = auditStorage.compareWithPrevious(snap)
+                auditHistoryLog = auditStorage.getHistoryLog(50)
+                showMessage("اكتمل التدقيق الشامل (${String.format(java.util.Locale.US, "%,d", snap.inventory.totalRecords)} سجلاً)")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                showMessage("تم إيقاف التدقيق")
+            } catch (e: Exception) {
+                showMessage("تعذّر إكمال التدقيق: ${e.localizedMessage ?: "خطأ غير متوقع"}")
+            }
+        }
+    }
+
+    fun pauseDatabaseAudit() = auditEngine.pause()
+    fun resumeDatabaseAudit() = auditEngine.resume()
+    fun cancelDatabaseAudit() {
+        auditEngine.cancel()
+        auditJob?.cancel()
+    }
+
+    fun recordNarratorDecision(candidate: NarratorIdentityCandidate, status: String) {
+        auditStorage.saveNarratorDecision(candidate.candidateId, candidate.nameA, candidate.nameB, status)
+        auditSnapshot = auditSnapshot?.let { snap ->
+            snap.copy(
+                narrators = snap.narrators.copy(
+                    candidates = snap.narrators.candidates.map {
+                        if (it.candidateId == candidate.candidateId) it.copy(status = status) else it
+                    }
+                )
+            )
+        }
+        auditHistoryLog = auditStorage.getHistoryLog(50)
+        val label = when (status) {
+            "approved" -> "اعتماد المراجعة"
+            "rejected" -> "رفض الربط"
+            else -> "تأجيل المراجعة"
+        }
+        showMessage("تم حفظ قرار «$label» في سجل التدقيق")
+    }
+
+    fun updateRepairProposalStatus(proposalId: String, newStatus: String) {
+        if (auditStorage.updateProposalStatusWithBackup(proposalId, newStatus)) {
+            val updated = auditStorage.getProposals()
+            auditSnapshot = auditSnapshot?.copy(proposals = updated)
+            auditHistoryLog = auditStorage.getHistoryLog(50)
+            val msg = when (newStatus) {
+                "approved" -> "تم إنشاء نسخة احتياطية واعتماد الاقتراح دون المساس بالبيانات الأصلية"
+                "rejected" -> "تم رفض اقتراح الإصلاح"
+                "reverted" -> "تم التراجع عن الاقتراح بنجاح"
+                else -> "تم تحديث الحالة"
+            }
+            showMessage(msg)
+        }
+    }
+
+    fun exportAuditReport(format: String) {
+        val snap = auditSnapshot ?: return showMessage("شغّل التدقيق أولاً قبل التصدير")
         viewModelScope.launch {
-            detailRelatedTopics = searchEngine.getTopicsForHadith(hadith)
-            detailRelatedHadiths = searchEngine.getRelatedHadiths(hadith, limit = 4)
+            runCatching {
+                auditEngine.writeExportFile(snap, format)
+            }.onSuccess { file ->
+                showMessage("تم تصدير التقرير: ${file.name}")
+            }.onFailure { err ->
+                showMessage("تعذّر تصدير التقرير: ${err.localizedMessage ?: "خطأ"}")
+            }
         }
     }
 
@@ -779,24 +895,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Search Actions
     fun onSearchQueryChanged(q: String, saveHistory: Boolean = false) {
         searchQuery = q
-        searchLimit = 60
-        runSearch(q, saveHistory)
+        searchLimit = 40
+        runSearch(q, saveHistory, appendOffset = 0)
     }
 
     fun onWithinQueryChanged(q: String) {
         withinResultsQuery = q
-        runSearch(searchQuery, saveHistory = false)
+        searchLimit = 40
+        runSearch(searchQuery, saveHistory = false, appendOffset = 0)
     }
 
     fun loadMoreSearchResults() {
-        searchLimit += 60
-        runSearch(searchQuery, saveHistory = false)
+        val nextOffset = searchResults.size
+        if (nextOffset >= totalSearchMatches || searchQuery.isBlank()) return
+        runSearch(searchQuery, saveHistory = false, appendOffset = nextOffset)
     }
 
     fun refreshSearchFilters() {
-        searchLimit = 60
+        searchLimit = 40
         if (searchQuery.isNotBlank()) {
-            runSearch(searchQuery, saveHistory = false)
+            runSearch(searchQuery, saveHistory = false, appendOffset = 0)
         }
     }
 
@@ -809,12 +927,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             searchFilterTopicId.orEmpty(),
             searchFilterNarrator.trim(),
             withinResultsQuery.trim(),
-            searchLimit.toString(),
             searchScope,
             searchSort
         ).joinToString("|")
 
-    private fun runSearch(q: String, saveHistory: Boolean) {
+    private fun runSearch(q: String, saveHistory: Boolean, appendOffset: Int = 0) {
         if (q.isBlank()) {
             searchJob?.cancel()
             lastSearchSignature = null
@@ -823,20 +940,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             spellingSuggestion = null
             liveSuggestions = emptyList()
             highlightTokens = emptyList()
+            searchFetchMs = 0L
+            searchRankMs = 0L
             isSearching = false
             return
         }
         val signature = currentSearchSignature(q)
-        if (!saveHistory && signature == lastSearchSignature && searchJob?.isActive != true) {
+        if (!saveHistory && appendOffset == 0 && signature == lastSearchSignature && searchJob?.isActive != true) {
             return
         }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            liveSuggestions = searchEngine.getLiveSuggestions(q)
-            delay(220)
+            if (appendOffset == 0) {
+                liveSuggestions = searchEngine.getLiveSuggestions(q)
+                delay(180)
+            }
             val skeletonJob = launch {
-                delay(140)
-                isSearching = true
+                if (appendOffset == 0) {
+                    delay(140)
+                    isSearching = true
+                }
             }
             try {
                 if (saveHistory) extendedStorage.addRecentSearch(q)
@@ -848,17 +971,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     topicFilter = searchFilterTopicId,
                     narratorFilter = searchFilterNarrator,
                     withinQuery = withinResultsQuery,
-                    limit = searchLimit,
+                    limit = 40,
+                    offset = appendOffset,
                     searchScope = searchScope,
                     sortMode = searchSort
                 )
                 lastSearchSignature = signature
-                searchResults = resp.results
+                searchResults = if (appendOffset == 0) {
+                    resp.results
+                } else {
+                    (searchResults + resp.results).distinctBy { it.hadith.uniqueId }
+                }
                 totalSearchMatches = resp.totalMatches
                 spellingSuggestion = resp.spellingSuggestion
                 highlightTokens = resp.queryTokensForHighlight
                 searchDurationMs = resp.searchDurationMs
-                if (resp.results.isNotEmpty() && q.trim().length >= 3) {
+                searchFetchMs = resp.fetchDurationMs
+                searchRankMs = resp.rankDurationMs
+                if (appendOffset == 0 && resp.results.isNotEmpty() && q.trim().length >= 3) {
                     extendedStorage.addRecentSearch(q)
                 }
             } finally {
@@ -999,37 +1129,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cardDialogHadith = hadith to collectionName
     }
 
-    fun openExplanation(hadith: Hadith, collectionName: String = "") {
-        if (explanationModalVisible && explanationHadith?.uniqueId == hadith.uniqueId) return
-        explanationModalVisible = true
-        explanationHadith = hadith
-        explanationCollectionName = collectionName
-        currentExplanation = null
-        explanationError = null
-        activeExplanationTab = "explanation"
-
-        val encId = hadith.resolvedHadeethEncId
-        if (encId.isNullOrBlank()) {
-            // Do NOT show a dead-end error; display rich offline information tab cleanly
-            activeExplanationTab = "source"
-            return
-        }
-
-        viewModelScope.launch {
-            explanationLoading = true
-            try {
-                currentExplanation = repository.getExplanation(encId)
-            } catch (_: Exception) {
-                explanationError = "تعذّر الاتصال بموسوعة الشروح. يمكنك تصفح التخريج والمعلومات المحلية."
-            } finally {
-                explanationLoading = false
-            }
-        }
+    fun openHadithReference(hadith: Hadith, collectionName: String = "") {
+        if (referenceModalVisible && referenceHadith?.uniqueId == hadith.uniqueId) return
+        referenceModalVisible = true
+        referenceHadith = hadith
+        referenceCollectionName = collectionName
+        activeReferenceTab = "source"
     }
 
-    fun closeExplanation() {
-        if (!explanationModalVisible) return
-        explanationModalVisible = false
+    fun closeHadithReference() {
+        if (!referenceModalVisible) return
+        referenceModalVisible = false
     }
 
     // ==================== Wirdi Hadithi Actions ====================

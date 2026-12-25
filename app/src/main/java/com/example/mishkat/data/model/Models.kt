@@ -149,11 +149,6 @@ data class Hadith(
     val displayNumber: String?
         get() = hadithNumber?.toString()?.trim()?.takeIf { it.isNotBlank() && it != "null" }
 
-    val resolvedHadeethEncId: String?
-        get() = hadeethencId1?.takeIf { it.isNotBlank() }
-            ?: explanationId?.takeIf { it.isNotBlank() }
-            ?: hadeethencId2?.takeIf { it.isNotBlank() }
-
     val hadithType: HadithType
         get() {
             if (isChapterHeadingOnly) return HadithType.CHAPTER_HEADING
@@ -215,19 +210,3 @@ data class Hadith(
     val isAthar: Boolean
         get() = hadithType == HadithType.ATHAR
 }
-
-data class ExplanationResponse(
-    @SerializedName("id") val id: String?,
-    @SerializedName("title") val title: String?,
-    @SerializedName("explanation") val explanation: String?,
-    @SerializedName("words_meanings") val wordsMeanings: List<WordMeaning>? = null,
-    @SerializedName("hints") val hints: List<String>? = null,
-    @SerializedName("reference") val reference: String?,
-    @SerializedName("grade") val grade: String?,
-    @SerializedName("attribution") val attribution: String?
-)
-
-data class WordMeaning(
-    @SerializedName("word") val word: String?,
-    @SerializedName("meaning") val meaning: String?
-)

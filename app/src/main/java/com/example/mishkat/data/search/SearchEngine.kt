@@ -25,11 +25,130 @@ class SearchEngine(private val context: Context) {
 
     companion object {
         private val loadMutex = Mutex()
+        private val indexMutex = Mutex()
         @Volatile private var catalog: List<CatalogItem>? = null
         @Volatile private var catalogByUid: Map<String, CatalogItem>? = null
         @Volatile private var catalogById: Map<String, CatalogItem>? = null
         @Volatile private var topics: List<TopicItem>? = null
         @Volatile private var narratorsIndex: List<NarratorIndexItem>? = null
+        @Volatile private var searchIndex: FastSearchIndex? = null
+        @Volatile private var lastRankedCache: CachedRankedSearch? = null
+
+        internal fun clearSearchCacheForBenchmark() {
+            searchIndex = null
+            lastRankedCache = null
+        }
+    }
+
+    private class FastSearchIndex(
+        val items: List<CatalogItem>,
+        val tokenPostings: Map<String, IntArray>,
+        val itemNormTxt: Array<String>,
+        val itemNormMatn: Array<String>,
+        val itemNormIsnad: Array<String>,
+        val itemNormNar: Array<String>,
+        val byNumber: Map<String, IntArray>,
+        val buildMs: Long
+    )
+
+    private data class ScoredEntry(
+        val itemIdx: Int,
+        val score: Int,
+        val matchType: String,
+        val matchedTerms: List<String>
+    )
+
+    private class CachedRankedSearch(
+        val itemsRef: List<CatalogItem>,
+        val signature: String,
+        val ranked: List<ScoredEntry>,
+        val highlightTokens: List<String>,
+        val suggestion: String?
+    )
+
+    private suspend fun ensureSearchIndex(allItems: List<CatalogItem>): FastSearchIndex = withContext(Dispatchers.Default) {
+        searchIndex?.takeIf { it.items === allItems }?.let { return@withContext it }
+        indexMutex.withLock {
+            searchIndex?.takeIf { it.items === allItems }?.let { return@withContext it }
+            val t0 = System.currentTimeMillis()
+            val n = allItems.size
+            val normTxt = Array(n) { "" }
+            val normMatn = Array(n) { "" }
+            val normIsnad = Array(n) { "" }
+            val normNar = Array(n) { "" }
+            val postingsTemp = HashMap<String, MutableList<Int>>(16_384)
+            val numTemp = HashMap<String, MutableList<Int>>(8_192)
+
+            for (i in 0 until n) {
+                val it = allItems[i]
+                val nTxt = ArabicNormalizer.normalize(it.txt)
+                normTxt[i] = nTxt
+                val nMatn = if (it.matn.isBlank() || it.matn == it.txt) nTxt else ArabicNormalizer.normalize(it.matn)
+                normMatn[i] = nMatn
+                normIsnad[i] = if (it.isnad.isBlank()) "" else ArabicNormalizer.normalize(it.isnad)
+                normNar[i] = if (it.nar.isBlank()) "" else ArabicNormalizer.normalize(it.nar)
+
+                val numKey = it.num.trim()
+                if (numKey.isNotEmpty() && numKey.all { c -> c.isDigit() }) {
+                    numTemp.getOrPut(numKey) { ArrayList(2) }.add(i)
+                }
+
+                // Index content tokens across matn/txt/narrator/isnad for sub-20ms candidate lookup
+                val seen = HashSet<String>(32)
+                fun indexText(s: String) {
+                    var start = 0
+                    val len = s.length
+                    while (start < len) {
+                        while (start < len && s[start] == ' ') start++
+                        var end = start
+                        while (end < len && s[end] != ' ') end++
+                        val wLen = end - start
+                        if (wLen >= 2) {
+                            val tok = s.substring(start, end)
+                            if (seen.add(tok)) {
+                                postingsTemp.getOrPut(tok) { ArrayList(4) }.add(i)
+                                if (tok.length > 4 && tok.startsWith("ال")) {
+                                    val stripped = tok.substring(2)
+                                    if (stripped.length >= 2 && seen.add(stripped)) {
+                                        postingsTemp.getOrPut(stripped) { ArrayList(4) }.add(i)
+                                    }
+                                }
+                            }
+                        }
+                        start = end + 1
+                    }
+                }
+                indexText(nTxt)
+                if (normNar[i].isNotEmpty()) indexText(normNar[i])
+                if (normIsnad[i].isNotEmpty()) indexText(normIsnad[i])
+            }
+
+            val tokenPostings = HashMap<String, IntArray>(postingsTemp.size)
+            for ((k, list) in postingsTemp) {
+                tokenPostings[k] = list.toIntArray()
+            }
+            val byNumber = HashMap<String, IntArray>(numTemp.size)
+            for ((k, list) in numTemp) {
+                byNumber[k] = list.toIntArray()
+            }
+            val built = FastSearchIndex(
+                items = allItems,
+                tokenPostings = tokenPostings,
+                itemNormTxt = normTxt,
+                itemNormMatn = normMatn,
+                itemNormIsnad = normIsnad,
+                itemNormNar = normNar,
+                byNumber = byNumber,
+                buildMs = System.currentTimeMillis() - t0
+            )
+            searchIndex = built
+            built
+        }
+    }
+
+    suspend fun prewarmSearchIndex(): Long {
+        val all = ensureCatalogLoaded()
+        return ensureSearchIndex(all).buildMs
     }
 
     val dictionary = listOf(
@@ -162,16 +281,63 @@ class SearchEngine(private val context: Context) {
         topicFilter: String? = null,
         narratorFilter: String? = null,
         withinQuery: String? = null,
-        limit: Int = 60,
+        limit: Int = 40,
+        offset: Int = 0,
         searchScope: String = "all",
         sortMode: String = "relevance"
     ): SearchResponse = withContext(Dispatchers.Default) {
-        val startMs = System.currentTimeMillis()
+        val totalStart = System.currentTimeMillis()
         val allItems = ensureCatalogLoaded()
         val queryNorm = ArabicNormalizer.normalize(rawQuery)
         if (queryNorm.isBlank()) {
-            return@withContext SearchResponse(emptyList(), 0, null, emptyList(), 0L)
+            return@withContext SearchResponse(emptyList(), 0, null, emptyList(), 0L, 0L, 0L, offset)
         }
+
+        val safeLimit = limit.coerceIn(1, 200)
+        val safeOffset = offset.coerceAtLeast(0)
+        val signature = listOf(
+            queryNorm,
+            collectionFilter.orEmpty(),
+            qudsiOnly.toString(),
+            gradeFilter.orEmpty(),
+            topicFilter.orEmpty(),
+            narratorFilter.orEmpty().trim(),
+            withinQuery.orEmpty().trim(),
+            searchScope,
+            sortMode
+        ).joinToString("|")
+
+        // Fast pagination hit: reuse cached ranked UIDs/scores ONLY when catalog reference matches
+        val cached = lastRankedCache
+        if (cached != null && cached.itemsRef === allItems && cached.signature == signature) {
+            val rankStart = System.currentTimeMillis()
+            val pageSlice = cached.ranked.drop(safeOffset).take(safeLimit).map { entry ->
+                val item = allItems[entry.itemIdx]
+                SearchResult(
+                    hadith = item.toHadith(),
+                    collectionId = item.cid,
+                    collectionName = item.cname,
+                    bookName = item.bname,
+                    matchType = entry.matchType,
+                    relevanceScore = entry.score,
+                    matchedTerms = entry.matchedTerms
+                )
+            }
+            val rankMs = System.currentTimeMillis() - rankStart
+            return@withContext SearchResponse(
+                results = pageSlice,
+                totalMatches = cached.ranked.size,
+                spellingSuggestion = cached.suggestion,
+                queryTokensForHighlight = cached.highlightTokens,
+                searchDurationMs = System.currentTimeMillis() - totalStart,
+                fetchDurationMs = 0L,
+                rankDurationMs = rankMs,
+                offset = safeOffset
+            )
+        }
+
+        val idxData = ensureSearchIndex(allItems)
+        val fetchStart = System.currentTimeMillis()
 
         val withinNorm = ArabicNormalizer.normalize(withinQuery)
         val withinTokens = if (withinNorm.isNotBlank()) ArabicNormalizer.extractContentTokens(withinNorm) else emptyList()
@@ -188,9 +354,70 @@ class SearchEngine(private val context: Context) {
         val trimmedRaw = rawQuery.trim()
         val isNumericQuery = trimmedRaw.all { it.isDigit() }
         val prefilterTokens = (coreWords + coreStems + semanticConcepts).distinct().filter { it.length >= 2 }
-        val scoredResults = ArrayList<SearchResult>(minOf(limit * 3, 400))
 
-        for (item in allItems) {
+        // Indexed candidate retrieval (avoids scanning all 47,159 items on every query)
+        val candidateIndices: IntArray = when {
+            isNumericQuery -> {
+                idxData.byNumber[trimmedRaw] ?: IntArray(0)
+            }
+            searchScope == "narrator" || searchScope == "isnad" -> {
+                val queryToks = queryNorm.split(' ').filter { it.length >= 2 }
+                val smallestPosting = queryToks
+                    .mapNotNull { t -> idxData.tokenPostings[t] ?: idxData.tokenPostings[t.removePrefix("ال")] }
+                    .minByOrNull { it.size }
+                smallestPosting ?: IntArray(allItems.size) { it }
+            }
+            else -> {
+                // Union postings for core words (intersecting when multi-word all-exact helps, else unioning)
+                val corePostings = coreWords.mapNotNull { w ->
+                    idxData.tokenPostings[w] ?: idxData.tokenPostings[w.removePrefix("ال")]
+                }
+                if (corePostings.isNotEmpty() && coreWords.size >= 2) {
+                    val ordered = corePostings.sortedBy { it.size }
+                    val candidateSet = HashSet<Int>(minOf(ordered.first().size, 8192))
+                    // First seed smallest posting; fall back to union with concepts if few matches
+                    for (i in ordered.first()) candidateSet.add(i)
+                    if (candidateSet.size < 40) {
+                        for (p in ordered.drop(1)) {
+                            for (i in p) {
+                                candidateSet.add(i)
+                                if (candidateSet.size >= 8192) break
+                            }
+                            if (candidateSet.size >= 8192) break
+                        }
+                    }
+                    candidateSet.toIntArray()
+                } else {
+                    val seen = HashSet<Int>(512)
+                    val allQueryToks = (queryNorm.split(' ') + coreWords + semanticConcepts)
+                        .filter { it.length >= 2 }
+                        .distinct()
+                    for (t in allQueryToks) {
+                        val posting = idxData.tokenPostings[t] ?: idxData.tokenPostings[t.removePrefix("ال")] ?: continue
+                        for (i in posting) seen.add(i)
+                    }
+                    seen.toIntArray()
+                }
+            }
+        }
+
+        val fetchMs = System.currentTimeMillis() - fetchStart
+        val rankStart = System.currentTimeMillis()
+
+        val scoredEntries = ArrayList<ScoredEntry>(minOf(candidateIndices.size, 1024))
+        val canonicalFilterNorm = if (narratorFilterNorm.isNotBlank()) {
+            NarratorNormalizer.canonicalizeArabicNarrator(narratorFilter.orEmpty())
+                ?.let { ArabicNormalizer.normalize(it) }
+                ?: narratorFilterNorm
+        } else ""
+        val canonicalQueryNorm = if (searchScope == "narrator") {
+            NarratorNormalizer.cleanDisplayNarrator(trimmedRaw)
+                ?.let { ArabicNormalizer.normalize(it) }
+                ?: queryNorm
+        } else ""
+
+        for (itemIdx in candidateIndices) {
+            val item = allItems[itemIdx]
             if (!collectionFilter.isNullOrBlank() && item.cid != collectionFilter) continue
             if (qudsiOnly && item.cid != "qudsi40" &&
                 !item.txt.contains("قال الله") &&
@@ -203,9 +430,6 @@ class SearchEngine(private val context: Context) {
             val normContent = item.norm
             if (narratorFilterNorm.isNotBlank()) {
                 val canonicalNar = resolveCanonicalArabicNarrator(item)?.let { ArabicNormalizer.normalize(it) }.orEmpty()
-                val canonicalFilterNorm = NarratorNormalizer.canonicalizeArabicNarrator(narratorFilter.orEmpty())
-                    ?.let { ArabicNormalizer.normalize(it) }
-                    ?: narratorFilterNorm
                 if (!normContent.contains(narratorFilterNorm) &&
                     !canonicalNar.contains(narratorFilterNorm) &&
                     !canonicalNar.contains(canonicalFilterNorm)
@@ -223,11 +447,8 @@ class SearchEngine(private val context: Context) {
 
             if (searchScope == "narrator") {
                 val canonicalNar = resolveCanonicalArabicNarrator(item)?.let { ArabicNormalizer.normalize(it) }.orEmpty()
-                val canonicalQueryNorm = NarratorNormalizer.cleanDisplayNarrator(trimmedRaw)
-                    ?.let { ArabicNormalizer.normalize(it) }
-                    ?: queryNorm
-                val rawNarNorm = ArabicNormalizer.normalize(item.nar)
-                val isnadNorm = ArabicNormalizer.normalize(item.isnad)
+                val rawNarNorm = idxData.itemNormNar[itemIdx]
+                val isnadNorm = idxData.itemNormIsnad[itemIdx]
                 when {
                     canonicalNar.contains(canonicalQueryNorm) || canonicalNar.contains(queryNorm) || rawNarNorm.contains(queryNorm) -> {
                         score = 1100
@@ -246,7 +467,7 @@ class SearchEngine(private val context: Context) {
                     }
                 }
             } else if (searchScope == "isnad") {
-                val isnadNorm = ArabicNormalizer.normalize(item.isnad.ifBlank { item.txt.take(180) })
+                val isnadNorm = idxData.itemNormIsnad[itemIdx].ifBlank { idxData.itemNormTxt[itemIdx].take(180) }
                 when {
                     isnadNorm.contains(queryNorm) -> {
                         score = 1080
@@ -260,7 +481,7 @@ class SearchEngine(private val context: Context) {
                     }
                 }
             } else {
-                // "all" or "matn"
+                // "all" or "matn" using pre-normalized strings (zero repeat normalization in loop)
                 if (!numericHit && !normContent.contains(queryNorm)) {
                     var anyToken = false
                     for (tok in prefilterTokens) {
@@ -272,18 +493,9 @@ class SearchEngine(private val context: Context) {
                     if (!anyToken) continue
                 }
 
-                val normTxtOnly = if (searchScope == "matn") {
-                    ArabicNormalizer.normalize(item.matn.ifBlank { item.txt })
-                } else {
-                    ArabicNormalizer.normalize(item.txt)
-                }
-                val normMeta = if (searchScope == "matn") {
-                    ""
-                } else {
-                    ArabicNormalizer.normalize("${item.nar} ${item.bname} ${item.cname} ${item.ref} ${item.num}")
-                }
+                val normTxtOnly = if (searchScope == "matn") idxData.itemNormMatn[itemIdx] else idxData.itemNormTxt[itemIdx]
+                val normNar = idxData.itemNormNar[itemIdx]
 
-                // Tier 1: Exact hadith number or direct phrase match in text or metadata
                 if (numericHit) {
                     score = 1200
                     matchLabel = "تطابق رقم الحديث"
@@ -292,7 +504,7 @@ class SearchEngine(private val context: Context) {
                     score = 1050
                     matchLabel = if (searchScope == "matn") "تطابق في المتن" else "تطابق نصي مباشر"
                     matchedForHighlight.addAll(coreWords)
-                } else if (normMeta.isNotEmpty() && normMeta.contains(queryNorm)) {
+                } else if (searchScope != "matn" && (normNar.contains(queryNorm) || item.bname.contains(trimmedRaw) || item.cname.contains(trimmedRaw) || item.ref.contains(trimmedRaw))) {
                     score = 980
                     matchLabel = "تطابق في المصدر أو الراوي"
                     matchedForHighlight.addAll(coreWords)
@@ -329,38 +541,31 @@ class SearchEngine(private val context: Context) {
 
             if (score > 0) {
                 if (item.cid == "bukhari" || item.cid == "muslim") score += 12
-                scoredResults.add(
-                    SearchResult(
-                        hadith = item.toHadith(),
-                        collectionId = item.cid,
-                        collectionName = item.cname,
-                        bookName = item.bname,
-                        matchType = matchLabel,
-                        relevanceScore = score,
-                        matchedTerms = matchedForHighlight.distinct()
-                    )
-                )
+                scoredEntries.add(ScoredEntry(itemIdx, score, matchLabel, matchedForHighlight.distinct()))
             }
         }
 
         val sorted = when (sortMode) {
-            "number" -> scoredResults.sortedBy {
-                it.hadith.displayNumber?.filter { c -> c.isDigit() }?.toIntOrNull() ?: Int.MAX_VALUE
-            }
-            "collection" -> scoredResults.sortedWith(
-                compareBy<SearchResult> { it.collectionName }.thenByDescending { it.relevanceScore }
+            "number" -> scoredEntries.sortedWith(
+                compareBy<ScoredEntry> {
+                    allItems[it.itemIdx].num.filter { c -> c.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE
+                }.thenBy { allItems[it.itemIdx].safeUid }
             )
-            else -> scoredResults.sortedByDescending { it.relevanceScore }
+            "collection" -> scoredEntries.sortedWith(
+                compareBy<ScoredEntry> { allItems[it.itemIdx].cname }
+                    .thenByDescending { it.score }
+                    .thenBy { allItems[it.itemIdx].safeUid }
+            )
+            else -> scoredEntries.sortedWith(
+                compareByDescending<ScoredEntry> { it.score }
+                    .thenBy { allItems[it.itemIdx].safeUid }
+            )
         }
 
-        val deduplicated = sorted.distinctBy { it.hadith.uniqueId }
+        val deduplicated = sorted.distinctBy { allItems[it.itemIdx].safeUid }
 
-        val totalMatches = deduplicated.size
-        val limited = deduplicated.take(limit)
-
-        // Typo suggestion when no strong direct/all-word match was found
         var suggestion: String? = null
-        if (deduplicated.none { it.relevanceScore >= 750 }) {
+        if (deduplicated.none { it.score >= 750 }) {
             for (w in coreWords) {
                 val candidate = dictionary.firstOrNull { dictWord ->
                     val normDict = ArabicNormalizer.normalize(dictWord)
@@ -373,12 +578,33 @@ class SearchEngine(private val context: Context) {
             }
         }
 
+        val highlightToks = (coreWords + semanticConcepts.take(5)).distinct()
+        lastRankedCache = CachedRankedSearch(allItems, signature, deduplicated, highlightToks, suggestion)
+
+        // Materialize Hadith objects ONLY for the requested page slice
+        val pageSlice = deduplicated.drop(safeOffset).take(safeLimit).map { entry ->
+            val item = allItems[entry.itemIdx]
+            SearchResult(
+                hadith = item.toHadith(),
+                collectionId = item.cid,
+                collectionName = item.cname,
+                bookName = item.bname,
+                matchType = entry.matchType,
+                relevanceScore = entry.score,
+                matchedTerms = entry.matchedTerms
+            )
+        }
+        val rankMs = System.currentTimeMillis() - rankStart
+
         SearchResponse(
-            results = limited,
-            totalMatches = totalMatches,
+            results = pageSlice,
+            totalMatches = deduplicated.size,
             spellingSuggestion = suggestion,
-            queryTokensForHighlight = (coreWords + semanticConcepts.take(5)).distinct(),
-            searchDurationMs = System.currentTimeMillis() - startMs
+            queryTokensForHighlight = highlightToks,
+            searchDurationMs = System.currentTimeMillis() - totalStart,
+            fetchDurationMs = fetchMs,
+            rankDurationMs = rankMs,
+            offset = safeOffset
         )
     }
 
@@ -447,6 +673,12 @@ class SearchEngine(private val context: Context) {
             )
         }
         result
+    }
+
+    internal suspend fun getAllCatalogItemsForAudit(): List<CatalogItem> = ensureCatalogLoaded()
+
+    suspend fun getRelatedHadithsEnhanced(hadith: Hadith, limit: Int = 12): List<RelatedHadithResult> {
+        return RelatedHadithsEngine(this).findRelated(hadith, limit = limit)
     }
 
     suspend fun getRelatedHadiths(hadith: Hadith, limit: Int = 4): List<TopicHadithItem> = withContext(Dispatchers.Default) {

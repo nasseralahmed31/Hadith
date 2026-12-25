@@ -5,7 +5,6 @@ import com.example.mishkat.data.local.*
 import com.example.mishkat.data.local.userdb.UserDataRepository
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.remote.HadithClient
-import com.example.mishkat.data.remote.HadeethEncRemoteApi
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +16,6 @@ class HadithRepository(
     userDataRepo: UserDataRepository = UserDataRepository(context)
 ) {
     private val hadithApi = HadithClient.api
-    private val encApi = HadeethEncRemoteApi.create()
     private val gson = Gson()
     private val localStorage = LocalStorage(userDataRepo)
     private val extendedStorage = ExtendedStorage(userDataRepo)
@@ -66,10 +64,6 @@ class HadithRepository(
             val url = "$baseUrl$pagePath"
             hadithApi.getHadiths(url)
         }
-    }
-
-    suspend fun getExplanation(hadeethEncId: String): ExplanationResponse {
-        return encApi.getExplanation(id = hadeethEncId)
     }
 
     val savedHadiths: StateFlow<List<SavedHadithRecord>> = localStorage.savedFlow

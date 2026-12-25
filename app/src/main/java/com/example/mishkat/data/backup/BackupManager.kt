@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.example.BuildConfig
 import com.example.mishkat.data.local.userdb.*
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -91,7 +92,7 @@ class BackupManager(
             format = BackupEnvelope.BACKUP_FORMAT_ID,
             schemaVersion = BackupEnvelope.CURRENT_SCHEMA_VERSION,
             scope = scope.key,
-            appVersion = "1.0",
+            appVersion = BuildConfig.VERSION_NAME,
             createdAt = System.currentTimeMillis(),
             checksum = sha256Hex(payloadJson),
             payload = payload

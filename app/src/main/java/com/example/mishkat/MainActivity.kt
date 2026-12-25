@@ -39,6 +39,7 @@ import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.screens.*
+import com.example.mishkat.ui.screens.audit.AuditCenterScreen
 import com.example.mishkat.ui.screens.userdata.*
 import com.example.mishkat.ui.screens.wird.WirdScreen
 import com.example.mishkat.ui.theme.LocalMishkatColors
@@ -107,7 +108,8 @@ class MainActivity : ComponentActivity() {
                 val secondaryTabs = remember {
                     setOf(
                         "settings", "random", "qudsi", "narrators", "wird",
-                        "personal_collections", "tags", "memorization", "backup", "user_data"
+                        "personal_collections", "tags", "memorization", "backup", "user_data",
+                        "audit_center"
                     )
                 }
                 val userDataTabs = remember {
@@ -135,6 +137,9 @@ class MainActivity : ComponentActivity() {
                         viewModel.selectedNarrator != null -> viewModel.selectNarrator(null)
                         viewModel.selectedTopic != null -> viewModel.selectTopic(null)
                         viewModel.selectedCategory != null -> viewModel.selectCategory(null)
+                        viewModel.currentTab == "audit_center" -> {
+                            viewModel.currentTab = viewModel.previousTab.takeIf { it != "audit_center" } ?: "settings"
+                        }
                         viewModel.currentTab in setOf("settings", "random", "qudsi", "narrators") -> {
                             viewModel.currentTab = viewModel.previousTab.takeIf { it !in secondaryTabs } ?: "more"
                         }
@@ -209,6 +214,7 @@ class MainActivity : ComponentActivity() {
                                             "more" -> MoreScreen(viewModel)
                                             "wird" -> WirdScreen(viewModel)
                                             "settings" -> SettingsScreen(viewModel)
+                                            "audit_center" -> AuditCenterScreen(viewModel)
                                         }
                                     }
                                 }
@@ -240,7 +246,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        ExplanationBottomSheet(viewModel)
+                        HadithReferenceBottomSheet(viewModel)
 
                         viewModel.cardDialogHadith?.let { (hadith, colName) ->
                             HadithCardDialog(

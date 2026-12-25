@@ -65,7 +65,10 @@ data class SearchResponse(
     val totalMatches: Int,
     val spellingSuggestion: String?,
     val queryTokensForHighlight: List<String>,
-    val searchDurationMs: Long
+    val searchDurationMs: Long,
+    val fetchDurationMs: Long = 0L,
+    val rankDurationMs: Long = 0L,
+    val offset: Int = 0
 )
 
 data class TopicItem(
