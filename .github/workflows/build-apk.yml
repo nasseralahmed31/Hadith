@@ -96,7 +96,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Decode permanent Release keystore from GitHub Secrets
+      - name: Decode and validate permanent Release keystore from GitHub Secrets
         id: decode_keystore
         shell: bash
         env:
@@ -110,10 +110,30 @@ jobs:
             echo "::error::Missing required GitHub Secrets for Release signing. Configure all four: MISHKAT_RELEASE_KEYSTORE_BASE64, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD."
             exit 1
           fi
+
+          # Check for accidental Arabic/RTL/non-ASCII or whitespace characters pasted into secrets
+          check_ascii() {
+            local name="$1"
+            local val="$2"
+            if printf '%s' "${val}" | LC_ALL=C grep -q '[^[:graph:]]'; then
+              echo "::error::Secret ${name} contains whitespace or non-ASCII characters (for example a newline, space, or Arabic/invisible character copied during paste). Re-paste ONLY the exact plain English/numeric value with no extra spaces or lines."
+              exit 1
+            fi
+          }
+          check_ascii "MISHKAT_KEY_ALIAS" "${KEY_ALIAS}"
+          check_ascii "MISHKAT_STORE_PASSWORD" "${STORE_PASS}"
+          check_ascii "MISHKAT_KEY_PASSWORD" "${KEY_PASS}"
+
           KS_FILE="${RUNNER_TEMP}/mishkat-release.jks"
           printf '%s' "${KEYSTORE_B64}" | tr -d '[:space:]' | base64 --decode > "${KS_FILE}"
           if [ ! -s "${KS_FILE}" ]; then
             echo "::error::Decoded release keystore file is empty."
+            exit 1
+          fi
+
+          # Fail in <1 second instead of waiting 3 minutes if any secret does not match the keystore
+          if ! keytool -list -keystore "${KS_FILE}" -alias "${KEY_ALIAS}" -storepass "${STORE_PASS}" >/dev/null 2>&1; then
+            echo "::error::keytool could not open the keystore with MISHKAT_KEY_ALIAS / MISHKAT_STORE_PASSWORD. Re-check the pasted secrets."
             exit 1
           fi
           echo "keystore_path=${KS_FILE}" >> "${GITHUB_OUTPUT}"
