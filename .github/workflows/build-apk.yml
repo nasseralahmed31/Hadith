@@ -89,10 +89,15 @@ jobs:
           echo "=== apksigner verify: Debug APK ==="
           "${APKSIGNER}" verify --verbose --print-certs "${DEBUG_APK}" | tee /tmp/debug_verify.txt
 
-          RELEASE_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/release_verify.txt | awk '{print $NF}')"
-          DEBUG_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/debug_verify.txt | awk '{print $NF}')"
+          EXPECTED_CERT_SHA256="fe656d0f76d5ad39dcc56f8bd626251e26d779a1fd513a7e042238c421e23b39"
+          RELEASE_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/release_verify.txt | awk '{print tolower($NF)}')"
+          DEBUG_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/debug_verify.txt | awk '{print tolower($NF)}')"
           if [ -z "${RELEASE_CERT_SHA}" ] || [ "${RELEASE_CERT_SHA}" = "${DEBUG_CERT_SHA}" ]; then
             echo "::error::Release APK must be signed with its dedicated release certificate, NOT the debug certificate!"
+            exit 1
+          fi
+          if [ "${RELEASE_CERT_SHA}" != "${EXPECTED_CERT_SHA256}" ]; then
+            echo "::error::Release certificate SHA-256 mismatch! Got ${RELEASE_CERT_SHA}, expected ${EXPECTED_CERT_SHA256}."
             exit 1
           fi
 
