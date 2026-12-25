@@ -8,7 +8,77 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-debug:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/debug.log
+
+      - name: Show Debug failure summary
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Debug Build Failure Tail"
+            echo '```text'
+            tail -n 60 /tmp/debug.log 2>/dev/null || echo "No debug.log found"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Verify Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "${DEBUG_APK}" ]; then
+            echo "::error::Missing or empty Debug APK: ${DEBUG_APK}"
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "${APKSIGNER}" ]; then
+            echo "::error::apksigner not found in Android SDK build-tools."
+            exit 1
+          fi
+          "${APKSIGNER}" verify --verbose --print-certs "${DEBUG_APK}" | tee /tmp/debug_verify.txt
+          DEBUG_SIZE="$(stat -c%s "${DEBUG_APK}")"
+          DEBUG_SHA="$(sha256sum "${DEBUG_APK}" | awk '{print $1}')"
+          DEBUG_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/debug_verify.txt | awk '{print tolower($NF)}')"
+          {
+            echo "## Mishkat-Debug Verified"
+            echo "| File | Size (bytes) | File SHA-256 | Cert SHA-256 |"
+            echo "| --- | ---: | --- | --- |"
+            echo "| \`app-debug.apk\` | \`${DEBUG_SIZE}\` | \`${DEBUG_SHA}\` | \`${DEBUG_CERT_SHA}\` |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mishkat-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-release:
+    name: Build Signed Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -37,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_B64}" ] || [ -z "${STORE_PASS}" ] || [ -z "${KEY_ALIAS}" ] || [ -z "${KEY_PASS}" ]; then
-            echo "::error::Missing required GitHub Secrets for Release signing. Configure all four repository secrets: MISHKAT_RELEASE_KEYSTORE_BASE64, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD. Refusing to ship an un-installable unsigned Release APK."
+            echo "::error::Missing required GitHub Secrets for Release signing. Configure all four: MISHKAT_RELEASE_KEYSTORE_BASE64, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD."
             exit 1
           fi
           KS_FILE="${RUNNER_TEMP}/mishkat-release.jks"
@@ -48,67 +118,53 @@ jobs:
           fi
           echo "keystore_path=${KS_FILE}" >> "${GITHUB_OUTPUT}"
 
-      - name: Build Debug and Signed Release APKs
+      - name: Build Signed Release APK
+        shell: bash
         env:
           MISHKAT_KEYSTORE_PATH: ${{ steps.decode_keystore.outputs.keystore_path }}
           MISHKAT_STORE_PASSWORD: ${{ secrets.MISHKAT_STORE_PASSWORD }}
           MISHKAT_KEY_ALIAS: ${{ secrets.MISHKAT_KEY_ALIAS }}
           MISHKAT_KEY_PASSWORD: ${{ secrets.MISHKAT_KEY_PASSWORD }}
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --console=plain --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/release.log
 
-      - name: Verify Debug and Release APKs (existence, size, SHA-256, apksigner, package)
-        id: verify
+      - name: Show Release failure summary
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Release Build Failure Tail"
+            echo '```text'
+            tail -n 80 /tmp/release.log 2>/dev/null || echo "No release.log found"
+            echo '```'
+            echo "## Runner Resources"
+            echo '```text'
+            free -h || true
+            df -h / || true
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Verify Signed Release APK (existence, size, SHA-256, apksigner, cert, package)
         shell: bash
         run: |
           set -euo pipefail
-
-          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
           RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
-
-          echo "=== Output directory listing ==="
-          ls -lh app/build/outputs/apk/debug/ || true
-          ls -lh app/build/outputs/apk/release/ || true
-
-          if [ ! -s "${DEBUG_APK}" ]; then
-            echo "::error::Missing or empty Debug APK: ${DEBUG_APK}"
-            exit 1
-          fi
           if [ ! -s "${RELEASE_APK}" ]; then
-            echo "::error::Missing or empty signed Release APK: ${RELEASE_APK} (unsigned APK is NOT accepted)."
+            echo "::error::Missing or empty signed Release APK: ${RELEASE_APK}"
             exit 1
           fi
-
           APKSIGNER="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -z "${APKSIGNER}" ]; then
             echo "::error::apksigner not found in Android SDK build-tools."
             exit 1
           fi
-
-          echo "=== apksigner verify: Release APK ==="
           "${APKSIGNER}" verify --verbose --print-certs "${RELEASE_APK}" | tee /tmp/release_verify.txt
-
-          echo "=== apksigner verify: Debug APK ==="
-          "${APKSIGNER}" verify --verbose --print-certs "${DEBUG_APK}" | tee /tmp/debug_verify.txt
 
           EXPECTED_CERT_SHA256="fe656d0f76d5ad39dcc56f8bd626251e26d779a1fd513a7e042238c421e23b39"
           RELEASE_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/release_verify.txt | awk '{print tolower($NF)}')"
-          DEBUG_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/debug_verify.txt | awk '{print tolower($NF)}')"
-          if [ -z "${RELEASE_CERT_SHA}" ] || [ "${RELEASE_CERT_SHA}" = "${DEBUG_CERT_SHA}" ]; then
-            echo "::error::Release APK must be signed with its dedicated release certificate, NOT the debug certificate!"
-            exit 1
-          fi
           if [ "${RELEASE_CERT_SHA}" != "${EXPECTED_CERT_SHA256}" ]; then
             echo "::error::Release certificate SHA-256 mismatch! Got ${RELEASE_CERT_SHA}, expected ${EXPECTED_CERT_SHA256}."
-            exit 1
-          fi
-
-          DEBUG_SIZE="$(stat -c%s "${DEBUG_APK}")"
-          RELEASE_SIZE="$(stat -c%s "${RELEASE_APK}")"
-          DEBUG_SHA="$(sha256sum "${DEBUG_APK}" | awk '{print $1}')"
-          RELEASE_SHA="$(sha256sum "${RELEASE_APK}" | awk '{print $1}')"
-
-          if [ "${DEBUG_SHA}" = "${RELEASE_SHA}" ]; then
-            echo "::error::Debug and Release APKs have identical SHA-256!"
             exit 1
           fi
 
@@ -118,44 +174,23 @@ jobs:
             exit 1
           fi
 
-          # Ensure zero keystore/credential files ever slip into APK output directories
           if find app/build/outputs/apk -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.base64' -o -name '*password*' -o -name '*secret*' \) | grep -q .; then
-            echo "::error::Sensitive signing file detected inside app/build/outputs/apk! Aborting upload."
+            echo "::error::Sensitive signing file detected inside app/build/outputs/apk!"
             exit 1
           fi
 
-          echo "DEBUG_APK=${DEBUG_APK}"
-          echo "DEBUG_SIZE_BYTES=${DEBUG_SIZE}"
-          echo "DEBUG_SHA256=${DEBUG_SHA}"
-          echo "RELEASE_APK=${RELEASE_APK}"
-          echo "RELEASE_SIZE_BYTES=${RELEASE_SIZE}"
-          echo "RELEASE_SHA256=${RELEASE_SHA}"
-          echo "RELEASE_CERT_SHA256=${RELEASE_CERT_SHA}"
-          echo "APPLICATION_ID=${RELEASE_PKG}"
-
+          RELEASE_SIZE="$(stat -c%s "${RELEASE_APK}")"
+          RELEASE_SHA="$(sha256sum "${RELEASE_APK}" | awk '{print $1}')"
           {
-            echo "## APK Build & Signature Verification"
-            echo ""
-            echo "| Artifact | File | Size (bytes) | File SHA-256 | Cert SHA-256 |"
-            echo "| --- | --- | ---: | --- | --- |"
-            echo "| \`Mishkat-Debug\` | \`${DEBUG_APK}\` | \`${DEBUG_SIZE}\` | \`${DEBUG_SHA}\` | \`${DEBUG_CERT_SHA}\` |"
-            echo "| \`Mishkat-Release\` | \`${RELEASE_APK}\` | \`${RELEASE_SIZE}\` | \`${RELEASE_SHA}\` | \`${RELEASE_CERT_SHA}\` |"
-            echo ""
-            echo "- \`applicationId\`: \`${RELEASE_PKG}\`"
-            echo "- \`apksigner verify --verbose --print-certs\`: **PASSED** (dedicated release key, distinct from debug key)."
+            echo "## Mishkat-Release Verified"
+            echo "| File | Size (bytes) | File SHA-256 | Cert SHA-256 | applicationId |"
+            echo "| --- | ---: | --- | --- | --- |"
+            echo "| \`app-release.apk\` | \`${RELEASE_SIZE}\` | \`${RELEASE_SHA}\` | \`${RELEASE_CERT_SHA}\` | \`${RELEASE_PKG}\` |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Clean up temporary keystore
         if: always()
-        run: rm -f "${RUNNER_TEMP}/mishkat-release.jks" /tmp/release_verify.txt /tmp/debug_verify.txt
-
-      - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mishkat-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+        run: rm -f "${RUNNER_TEMP}/mishkat-release.jks" /tmp/release_verify.txt /tmp/release.log
 
       - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
