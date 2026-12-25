@@ -17,10 +17,46 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseKeystorePath = System.getenv("MISHKAT_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    val releaseStorePassword = System.getenv("MISHKAT_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = System.getenv("MISHKAT_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    val releaseKeyPassword = System.getenv("MISHKAT_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    val signingVars = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    val hasAnySigningVar = signingVars.any { it != null }
+    val hasAllSigningVars = signingVars.all { it != null }
+
+    if (hasAnySigningVar && !hasAllSigningVars) {
+        throw GradleException(
+            "Incomplete release signing environment variables. Set all four: " +
+                "MISHKAT_KEYSTORE_PATH, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD."
+        )
+    }
+
+    if (hasAllSigningVars) {
+        val ksFile = file(releaseKeystorePath!!)
+        if (!ksFile.isFile) {
+            throw GradleException("Release keystore file not found at MISHKAT_KEYSTORE_PATH=${ksFile.absolutePath}")
+        }
+        signingConfigs {
+            create("release") {
+                storeFile = ksFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasAllSigningVars) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
