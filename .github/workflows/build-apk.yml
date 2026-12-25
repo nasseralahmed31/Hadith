@@ -111,18 +111,19 @@ jobs:
             exit 1
           fi
 
-          # Check for accidental Arabic/RTL/non-ASCII or whitespace characters pasted into secrets
           check_ascii() {
             local name="$1"
             local val="$2"
             if printf '%s' "${val}" | LC_ALL=C grep -q '[^[:graph:]]'; then
-              echo "::error::Secret ${name} contains whitespace or non-ASCII characters (for example a newline, space, or Arabic/invisible character copied during paste). Re-paste ONLY the exact plain English/numeric value with no extra spaces or lines."
+              echo "::error::Secret ${name} contains whitespace or non-ASCII characters (len=${#val}). Re-paste ONLY the exact plain English/numeric value."
               exit 1
             fi
           }
           check_ascii "MISHKAT_KEY_ALIAS" "${KEY_ALIAS}"
           check_ascii "MISHKAT_STORE_PASSWORD" "${STORE_PASS}"
           check_ascii "MISHKAT_KEY_PASSWORD" "${KEY_PASS}"
+
+          echo "Secret length checks (no values logged): alias_len=${#KEY_ALIAS}, store_pass_len=${#STORE_PASS}, key_pass_len=${#KEY_PASS}"
 
           KS_FILE="${RUNNER_TEMP}/mishkat-release.jks"
           printf '%s' "${KEYSTORE_B64}" | tr -d '[:space:]' | base64 --decode > "${KS_FILE}"
@@ -131,11 +132,29 @@ jobs:
             exit 1
           fi
 
-          # Fail in <1 second instead of waiting 3 minutes if any secret does not match the keystore
-          if ! keytool -list -keystore "${KS_FILE}" -alias "${KEY_ALIAS}" -storepass "${STORE_PASS}" >/dev/null 2>&1; then
-            echo "::error::keytool could not open the keystore with MISHKAT_KEY_ALIAS / MISHKAT_STORE_PASSWORD. Re-check the pasted secrets."
+          ACTUAL_KS_BYTES="$(stat -c%s "${KS_FILE}")"
+          ACTUAL_KS_SHA256="$(sha256sum "${KS_FILE}" | awk '{print $1}')"
+          EXPECTED_KS_BYTES="4378"
+          EXPECTED_KS_SHA256="b68077ac7cda47f9a843a76fd6a3ede7b47c1ddd147cbbb56d4a9336f57eef9a"
+          echo "Decoded JKS bytes=${ACTUAL_KS_BYTES} (expected ${EXPECTED_KS_BYTES})"
+          echo "Decoded JKS sha256=${ACTUAL_KS_SHA256} (expected ${EXPECTED_KS_SHA256})"
+
+          if [ "${ACTUAL_KS_BYTES}" != "${EXPECTED_KS_BYTES}" ] || [ "${ACTUAL_KS_SHA256}" != "${EXPECTED_KS_SHA256}" ]; then
+            echo "::error::MISHKAT_RELEASE_KEYSTORE_BASE64 does NOT decode to the exact original signing/mishkat-release.jks file! (got ${ACTUAL_KS_BYTES} bytes / ${ACTUAL_KS_SHA256}). Re-paste the FULL 5,840-character Base64 string."
             exit 1
           fi
+
+          if [ "${KEY_ALIAS}" != "mishkat_release" ]; then
+            echo "::error::MISHKAT_KEY_ALIAS does not match expected alias (got len=${#KEY_ALIAS}, expected len=15: mishkat_release)."
+            exit 1
+          fi
+
+          if ! KEYTOOL_ERR="$(keytool -list -keystore "${KS_FILE}" -storetype PKCS12 -alias "${KEY_ALIAS}" -storepass "${STORE_PASS}" 2>&1)"; then
+            echo "::error::keytool failed to open the verified JKS file (check MISHKAT_STORE_PASSWORD; expected len=32, got len=${#STORE_PASS}):"
+            printf '%s\n' "${KEYTOOL_ERR}"
+            exit 1
+          fi
+          echo "Keystore pre-flight verification PASSED (exact original JKS + alias + password)."
           echo "keystore_path=${KS_FILE}" >> "${GITHUB_OUTPUT}"
 
       - name: Build Signed Release APK
