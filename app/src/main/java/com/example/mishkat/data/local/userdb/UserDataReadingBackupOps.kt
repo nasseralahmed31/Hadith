@@ -227,13 +227,64 @@ internal fun UserDataRepository.queryBackupLogs(db: SQLiteDatabase): List<Backup
     return out
 }
 
+@Suppress("USELESS_ELVIS", "UNCHECKED_CAST")
+internal fun sanitizeAppPreferences(raw: AppPreferences): AppPreferences {
+    val safeTheme = (raw.themeMode as String?)?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
+    val safeFont = (raw.readingFontFamily as String?)?.takeIf { it in setOf("cairo", "almarai", "amiri", "naskh") } ?: "cairo"
+    val safeFontSize = if (raw.readingFontSize <= 0f || raw.readingFontSize.isNaN()) 18f else raw.readingFontSize.coerceIn(14f, 26f)
+    val safeLineSpacing = if (raw.readingLineSpacing <= 0f || raw.readingLineSpacing.isNaN()) 1.75f else raw.readingLineSpacing.coerceIn(1.45f, 2.25f)
+    val safeGoal = if (raw.dailyGoalTarget <= 0) 5 else raw.dailyGoalTarget.coerceIn(1, 50)
+    val safeFavTopics = (raw.favoriteTopicIds as List<String?>?).orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
+    val safeRecentSearches = (raw.recentSearches as List<String?>?).orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
+    return raw.copy(
+        themeMode = safeTheme,
+        notificationHour = raw.notificationHour.coerceIn(0, 23),
+        notificationMinute = raw.notificationMinute.coerceIn(0, 59),
+        readingFontSize = safeFontSize,
+        readingFontFamily = safeFont,
+        readingLineSpacing = safeLineSpacing,
+        dailyGoalTarget = safeGoal,
+        favoriteTopicIds = safeFavTopics,
+        recentSearches = safeRecentSearches
+    )
+}
+
+@Suppress("USELESS_ELVIS", "UNCHECKED_CAST")
+internal fun sanitizeReadingPlanStats(raw: ReadingPlanStats): ReadingPlanStats {
+    val safeTodayUids = (raw.todayReadUids as List<String?>?).orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
+    val rawMap = (raw.collectionReadUids as Map<String?, List<String?>?>?).orEmpty()
+    val safeMap = LinkedHashMap<String, List<String>>(rawMap.size)
+    rawMap.forEach { (k, v) ->
+        val key = k?.takeIf { it.isNotBlank() } ?: return@forEach
+        safeMap[key] = v.orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
+    }
+    return raw.copy(
+        streakDays = raw.streakDays.coerceAtLeast(0),
+        lastActiveDate = (raw.lastActiveDate as String?).orEmpty(),
+        todayDate = (raw.todayDate as String?).orEmpty(),
+        todayReadUids = safeTodayUids,
+        totalReadCount = raw.totalReadCount.coerceAtLeast(0),
+        collectionReadUids = safeMap
+    )
+}
+
+internal fun sanitizeAutoBackupConfig(raw: AutoBackupConfig): AutoBackupConfig {
+    return raw.copy(
+        intervalDays = if (raw.intervalDays <= 0) 7 else raw.intervalDays.coerceIn(1, 90),
+        maxBackupsToKeep = if (raw.maxBackupsToKeep <= 0) 5 else raw.maxBackupsToKeep.coerceIn(1, 30)
+    )
+}
+
 internal fun UserDataRepository.queryAutoBackupConfig(db: SQLiteDatabase): AutoBackupConfig {
     db.rawQuery(
         "SELECT pref_value FROM app_preferences WHERE pref_key = ?",
         arrayOf(MishkatUserDatabase.PREF_KEY_AUTO_BACKUP_JSON)
     ).use { c ->
         if (!c.moveToFirst()) return AutoBackupConfig()
-        return runCatching { gson.fromJson(c.getString(0), AutoBackupConfig::class.java) }.getOrNull() ?: AutoBackupConfig()
+        return runCatching { gson.fromJson(c.getString(0), AutoBackupConfig::class.java) }
+            .getOrNull()
+            ?.let(::sanitizeAutoBackupConfig)
+            ?: AutoBackupConfig()
     }
 }
 
@@ -291,7 +342,10 @@ internal fun UserDataRepository.queryAppPreferences(db: SQLiteDatabase): AppPref
         arrayOf(MishkatUserDatabase.PREF_KEY_APP_PREFS_JSON)
     ).use { c ->
         if (!c.moveToFirst()) return AppPreferences()
-        return runCatching { gson.fromJson(c.getString(0), AppPreferences::class.java) }.getOrNull() ?: AppPreferences()
+        return runCatching { gson.fromJson(c.getString(0), AppPreferences::class.java) }
+            .getOrNull()
+            ?.let(::sanitizeAppPreferences)
+            ?: AppPreferences()
     }
 }
 
@@ -301,7 +355,10 @@ internal fun UserDataRepository.queryReadingPlanStats(db: SQLiteDatabase): Readi
         arrayOf(MishkatUserDatabase.PREF_KEY_READING_PLAN_JSON)
     ).use { c ->
         if (!c.moveToFirst()) return ReadingPlanStats()
-        return runCatching { gson.fromJson(c.getString(0), ReadingPlanStats::class.java) }.getOrNull() ?: ReadingPlanStats()
+        return runCatching { gson.fromJson(c.getString(0), ReadingPlanStats::class.java) }
+            .getOrNull()
+            ?.let(::sanitizeReadingPlanStats)
+            ?: ReadingPlanStats()
     }
 }
 

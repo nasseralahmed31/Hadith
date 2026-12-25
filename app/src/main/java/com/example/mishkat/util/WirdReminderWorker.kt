@@ -76,17 +76,25 @@ object WirdReminderScheduler {
 
     fun schedule(context: Context, hour: Int, minute: Int) {
         val workManager = getWorkManagerOrNull(context) ?: return
-        val request = PeriodicWorkRequestBuilder<WirdReminderWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(computeInitialDelayMillis(hour, minute), TimeUnit.MILLISECONDS)
-            .build()
-        workManager.enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
+        try {
+            val request = PeriodicWorkRequestBuilder<WirdReminderWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(computeInitialDelayMillis(hour, minute), TimeUnit.MILLISECONDS)
+                .build()
+            workManager.enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("WirdReminderScheduler", "Failed to schedule wird reminder", e)
+        }
     }
 
     fun cancel(context: Context) {
-        getWorkManagerOrNull(context)?.cancelUniqueWork(WORK_NAME)
+        try {
+            getWorkManagerOrNull(context)?.cancelUniqueWork(WORK_NAME)
+        } catch (e: Exception) {
+            android.util.Log.e("WirdReminderScheduler", "Failed to cancel wird reminder", e)
+        }
     }
 }

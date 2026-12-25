@@ -8,6 +8,7 @@ import com.example.mishkat.data.repository.HadithRepository
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,7 +39,20 @@ class SearchEngine(private val context: Context) {
             searchIndex = null
             lastRankedCache = null
         }
+
+        internal fun resetAllCachesForTests() {
+            catalog = null
+            catalogByUid = null
+            catalogById = null
+            topics = null
+            narratorsIndex = null
+            searchIndex = null
+            lastRankedCache = null
+        }
     }
+
+    internal val isCatalogLoaded: Boolean
+        get() = catalog != null
 
     private class FastSearchIndex(
         val items: List<CatalogItem>,
@@ -212,41 +226,142 @@ class SearchEngine(private val context: Context) {
         }
     }
 
+    private fun readStringOrNull(jr: JsonReader): String {
+        return if (jr.peek() == JsonToken.NULL) {
+            jr.nextNull()
+            ""
+        } else {
+            jr.nextString()
+        }
+    }
+
+    private fun readCatalogItemStreaming(
+        jr: JsonReader,
+        intern: (String) -> String
+    ): CatalogItem {
+        var uid = ""
+        var id = ""
+        var cid = ""
+        var cname = ""
+        var bkey = ""
+        var bname = ""
+        var ref = ""
+        var num = ""
+        var nar = ""
+        var txt = ""
+        var isnad = ""
+        var matn = ""
+        var close = ""
+        var norm = ""
+        var grd = ""
+        var enc = ""
+        var page = ""
+        var idx = 0
+        var tids: List<String> = emptyList()
+
+        jr.beginObject()
+        while (jr.hasNext()) {
+            when (jr.nextName()) {
+                "uid" -> uid = readStringOrNull(jr)
+                "id" -> id = readStringOrNull(jr)
+                "cid" -> cid = intern(readStringOrNull(jr))
+                "cname" -> cname = intern(readStringOrNull(jr))
+                "bkey" -> bkey = intern(readStringOrNull(jr))
+                "bname" -> bname = intern(readStringOrNull(jr))
+                "ref" -> ref = readStringOrNull(jr)
+                "num" -> num = readStringOrNull(jr)
+                "nar" -> nar = intern(readStringOrNull(jr))
+                "txt" -> txt = readStringOrNull(jr)
+                "isnad" -> isnad = readStringOrNull(jr)
+                "matn" -> matn = readStringOrNull(jr)
+                "close" -> close = readStringOrNull(jr)
+                "norm" -> norm = readStringOrNull(jr)
+                "grd" -> grd = intern(readStringOrNull(jr))
+                "enc" -> enc = readStringOrNull(jr)
+                "page" -> page = intern(readStringOrNull(jr))
+                "idx" -> {
+                    idx = if (jr.peek() == JsonToken.NULL) {
+                        jr.nextNull()
+                        0
+                    } else {
+                        jr.nextInt()
+                    }
+                }
+                "tids" -> {
+                    if (jr.peek() == JsonToken.NULL) {
+                        jr.nextNull()
+                    } else {
+                        val list = ArrayList<String>(4)
+                        jr.beginArray()
+                        while (jr.hasNext()) {
+                            if (jr.peek() == JsonToken.NULL) {
+                                jr.nextNull()
+                            } else {
+                                val t = jr.nextString()
+                                if (t.isNotEmpty()) list.add(intern(t))
+                            }
+                        }
+                        jr.endArray()
+                        if (list.isNotEmpty()) tids = list
+                    }
+                }
+                else -> jr.skipValue()
+            }
+        }
+        jr.endObject()
+
+        val sharedMatn = if (matn == txt) txt else matn
+        val sharedRef = if (ref == id) id else ref
+        return CatalogItem(
+            uid = uid,
+            id = id,
+            cid = cid,
+            cname = cname,
+            bkey = bkey,
+            bname = bname,
+            ref = sharedRef,
+            num = num,
+            nar = nar,
+            txt = txt,
+            isnad = isnad,
+            matn = sharedMatn,
+            close = close,
+            norm = norm,
+            grd = grd,
+            enc = enc,
+            page = page,
+            idx = idx,
+            tids = tids
+        )
+    }
+
     private suspend fun ensureCatalogLoaded(): List<CatalogItem> = withContext(Dispatchers.IO) {
         catalog?.let { return@withContext it }
         loadMutex.withLock {
             catalog?.let { return@withContext it }
             val loaded: List<CatalogItem> = try {
-                val pool = HashMap<String, String>(2048)
-                fun intern(value: String): String =
+                val pool = HashMap<String, String>(4096)
+                val intern: (String) -> String = { value ->
                     if (value.isEmpty()) "" else pool.getOrPut(value) { value }
+                }
 
                 openCatalogAssetStream().use { stream ->
                     BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 65536).use { reader ->
                         JsonReader(reader).use { jr ->
-                            val items = ArrayList<CatalogItem>(48_000)
+                            val items = ArrayList<CatalogItem>(47_500)
                             jr.beginArray()
                             while (jr.hasNext()) {
-                                val raw = gson.fromJson<CatalogItem>(jr, CatalogItem::class.java)
-                                val pooledTids = if (raw.tids.isEmpty()) emptyList() else raw.tids.map { intern(it) }
-                                val sharedMatn = if (raw.matn == raw.txt) raw.txt else raw.matn
-                                items.add(
-                                    raw.copy(
-                                        cid = intern(raw.cid),
-                                        cname = intern(raw.cname),
-                                        bkey = intern(raw.bkey),
-                                        bname = intern(raw.bname),
-                                        matn = sharedMatn,
-                                        grd = intern(raw.grd),
-                                        tids = pooledTids
-                                    )
-                                )
+                                items.add(readCatalogItemStreaming(jr, intern))
                             }
                             jr.endArray()
                             items
                         }
                     }
                 }
+            } catch (oom: OutOfMemoryError) {
+                Log.e("SearchEngine", "Out of memory while loading full catalog", oom)
+                System.gc()
+                emptyList()
             } catch (e: Exception) {
                 Log.e("SearchEngine", "Failed to load catalog", e)
                 emptyList()
@@ -262,7 +377,52 @@ class SearchEngine(private val context: Context) {
 
     fun normalizeArabic(text: String?): String = ArabicNormalizer.normalize(text)
 
-    suspend fun getHadithByUid(uidOrId: String): Pair<Hadith, String>? = withContext(Dispatchers.IO) {
+    private suspend fun findHadithInPageAssetByUid(
+        uid: String,
+        repository: HadithRepository
+    ): Pair<Hadith, String>? {
+        val parts = uid.split(':')
+        if (parts.size != 4) return null
+        val cid = parts[0]
+        val bkey = parts[1]
+        val page = parts[2]
+        val idxHint = parts[3].toIntOrNull()
+        if (cid.isBlank() || bkey.isBlank() || page.isBlank()) return null
+
+        return try {
+            val assetPath = "data/collections/$cid/pages/$bkey/$page.json"
+            val pageList: List<Hadith> = context.assets.open(assetPath).bufferedReader().use { reader ->
+                val type = object : TypeToken<List<Hadith>>() {}.type
+                gson.fromJson(reader, type) ?: emptyList()
+            }
+            val matched = idxHint?.let { pageList.getOrNull(it) }?.takeIf { it.uniqueId == uid }
+                ?: pageList.firstOrNull { it.uniqueId == uid }
+                ?: return null
+            val colName = runCatching {
+                repository.getManifest().collections.firstOrNull { it.id == cid }?.displayName
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: cid
+            Pair(matched, colName)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun getHadithByUid(
+        uidOrId: String,
+        repository: HadithRepository = HadithRepository(context)
+    ): Pair<Hadith, String>? = withContext(Dispatchers.IO) {
+        if (uidOrId.isBlank()) return@withContext null
+
+        val uidMap = catalogByUid
+        val idMap = catalogById
+        if (uidMap != null || idMap != null) {
+            val inMemory = uidMap?.get(uidOrId) ?: idMap?.get(uidOrId)
+            if (inMemory != null) return@withContext Pair(inMemory.toHadith(), inMemory.cname)
+        }
+
+        // Fast O(1) asset lookup for standard `cid:bkey:page:idx` UIDs without decompressing catalog.json
+        findHadithInPageAssetByUid(uidOrId, repository)?.let { return@withContext it }
+
         ensureCatalogLoaded()
         val item = catalogByUid?.get(uidOrId) ?: catalogById?.get(uidOrId) ?: return@withContext null
         Pair(item.toHadith(), item.cname)
@@ -746,16 +906,67 @@ class SearchEngine(private val context: Context) {
         result.distinctBy { it.hadith.uniqueId }
     }
 
-    suspend fun getDailyHadith(): Pair<Hadith, String> = withContext(Dispatchers.Default) {
-        val allItems = ensureCatalogLoaded()
-        if (allItems.isEmpty()) {
-            return@withContext Pair(fallbackHadith(), "صحيح البخاري")
+    suspend fun getDailyHadith(
+        repository: HadithRepository = HadithRepository(context)
+    ): Pair<Hadith, String> = withContext(Dispatchers.IO) {
+        val cal = java.util.Calendar.getInstance()
+        val dayOfYear = cal.get(java.util.Calendar.DAY_OF_YEAR)
+        val year = cal.get(java.util.Calendar.YEAR)
+        val daySeed = ((year * 367 + dayOfYear * 31) and 0x7FFFFFFF)
+
+        val cached = catalog
+        if (!cached.isNullOrEmpty()) {
+            val selected = cached[daySeed % cached.size]
+            return@withContext Pair(selected.toHadith(), selected.cname)
         }
-        val dayOfYear = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
-        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-        val idx = ((year * 367 + dayOfYear * 31) and 0x7FFFFFFF) % allItems.size
-        val selected = allItems[idx]
-        Pair(selected.toHadith(), selected.cname)
+
+        // O(1) deterministic daily pick from manifest -> collection index -> single page JSON (<1 MB RAM at startup)
+        try {
+            val manifest = repository.getManifest()
+            val cols = manifest.collections.filter { it.hadithCount > 0 }.ifEmpty { manifest.collections }
+            if (cols.isNotEmpty()) {
+                val totalCount = cols.sumOf { it.hadithCount.coerceAtLeast(1) }.coerceAtLeast(1)
+                var remaining = daySeed % totalCount
+                var chosenCol = cols.first()
+                for (col in cols) {
+                    val cCount = col.hadithCount.coerceAtLeast(1)
+                    if (remaining < cCount) {
+                        chosenCol = col
+                        break
+                    }
+                    remaining -= cCount
+                }
+
+                val detail = repository.getCollectionDetail(chosenCol.id)
+                val books = detail.books.filter { it.pages.isNotEmpty() }
+                if (books.isNotEmpty()) {
+                    var bookOffset = remaining
+                    var chosenBook = books.first()
+                    for (book in books) {
+                        val bCount = book.hadithCount.coerceAtLeast(1)
+                        if (bookOffset < bCount) {
+                            chosenBook = book
+                            break
+                        }
+                        bookOffset -= bCount
+                    }
+                    val totalBookHadiths = chosenBook.hadithCount.coerceAtLeast(chosenBook.pages.size)
+                    val pageIdx = ((bookOffset.toLong() * chosenBook.pages.size) / totalBookHadiths)
+                        .toInt()
+                        .coerceIn(0, chosenBook.pages.lastIndex)
+                    val pagePath = chosenBook.pages[pageIdx]
+                    val pageHadiths = repository.getPageHadiths(pagePath)
+                    if (pageHadiths.isNotEmpty()) {
+                        val picked = pageHadiths[daySeed % pageHadiths.size]
+                        return@withContext Pair(picked, chosenCol.displayName)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("SearchEngine", "Failed O(1) daily hadith lookup", e)
+        }
+
+        Pair(fallbackHadith(), "صحيح البخاري")
     }
 
     /**

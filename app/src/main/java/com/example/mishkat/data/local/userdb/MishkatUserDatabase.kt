@@ -420,8 +420,9 @@ class MishkatUserDatabase private constructor(
                 val prefsFile = File(dir, "app_preferences_v2.json")
                 if (prefsFile.exists()) {
                     runCatching {
-                        val prefs = gson.fromJson(prefsFile.readText(), AppPreferences::class.java)
-                        if (prefs != null) {
+                        val rawPrefs = gson.fromJson(prefsFile.readText(), AppPreferences::class.java)
+                        if (rawPrefs != null) {
+                            val prefs = sanitizeAppPreferences(rawPrefs)
                             val cv = ContentValues().apply {
                                 put("pref_key", PREF_KEY_APP_PREFS_JSON)
                                 put("pref_value", gson.toJson(prefs))
@@ -445,8 +446,9 @@ class MishkatUserDatabase private constructor(
                 val planFile = File(dir, "reading_plan_stats.json")
                 if (planFile.exists()) {
                     runCatching {
-                        val stats = gson.fromJson(planFile.readText(), ReadingPlanStats::class.java)
-                        if (stats != null) {
+                        val rawStats = gson.fromJson(planFile.readText(), ReadingPlanStats::class.java)
+                        if (rawStats != null) {
+                            val stats = sanitizeReadingPlanStats(rawStats)
                             val cv = ContentValues().apply {
                                 put("pref_key", PREF_KEY_READING_PLAN_JSON)
                                 put("pref_value", gson.toJson(stats))

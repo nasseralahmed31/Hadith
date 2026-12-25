@@ -18,6 +18,9 @@ import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
 import com.example.mishkat.util.WirdReminderScheduler
 import com.example.mishkat.widget.DailyHadithWidgetProvider
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -249,27 +252,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
 
+    private val backgroundErrorHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("MainViewModel", "Background startup/task error", throwable)
+    }
+
     init {
         loadManifest()
         loadEncyclopedia()
         loadDailyHadith()
         restoreOrPickRandomHadith()
-        if (prefsFlow.value.notificationsEnabled) {
-            NotificationScheduler.scheduleDaily(
-                getApplication(),
-                prefsFlow.value.notificationHour,
-                prefsFlow.value.notificationMinute
-            )
-        }
-        scheduleFlow.value.filter { it.enabled }.forEach { rec ->
-            NotificationScheduler.scheduleReminder(getApplication(), rec)
-        }
-        if (wirdConfigFlow.value.reminderEnabled) {
-            WirdReminderScheduler.schedule(
-                getApplication(),
-                wirdConfigFlow.value.reminderHour,
-                wirdConfigFlow.value.reminderMinute
-            )
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+            if (prefsFlow.value.notificationsEnabled) {
+                NotificationScheduler.scheduleDaily(
+                    getApplication(),
+                    prefsFlow.value.notificationHour,
+                    prefsFlow.value.notificationMinute
+                )
+            }
+            scheduleFlow.value.filter { it.enabled }.forEach { rec ->
+                NotificationScheduler.scheduleReminder(getApplication(), rec)
+            }
+            if (wirdConfigFlow.value.reminderEnabled) {
+                WirdReminderScheduler.schedule(
+                    getApplication(),
+                    wirdConfigFlow.value.reminderHour,
+                    wirdConfigFlow.value.reminderMinute
+                )
+            }
         }
     }
 
@@ -296,15 +305,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadEncyclopedia() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             topicsList = searchEngine.getTopics()
             encyclopediaCategories = searchEngine.getEncyclopediaCategories()
         }
     }
 
     private fun loadDailyHadith() {
-        viewModelScope.launch {
-            val daily = searchEngine.getDailyHadith()
+        viewModelScope.launch(backgroundErrorHandler) {
+            val daily = searchEngine.getDailyHadith(repository)
             dailyHadith = daily
             try {
                 DailyHadithWidgetProvider.syncDailyHadith(getApplication(), daily.first, daily.second)
@@ -313,10 +322,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun restoreOrPickRandomHadith() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundErrorHandler) {
             val savedUid = prefsFlow.value.lastRandomHadithUid
             if (!savedUid.isNullOrBlank()) {
-                val restored = searchEngine.getHadithByUid(savedUid)
+                val restored = searchEngine.getHadithByUid(savedUid, repository)
                 if (restored != null) {
                     randomHadith = restored
                     recentRandomUids.addLast(savedUid)
@@ -648,7 +657,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         openingHadithUidInFlight = uid
         viewModelScope.launch {
             try {
-                val found = searchEngine.getHadithByUid(uid)
+                val found = searchEngine.getHadithByUid(uid, repository)
                 if (found != null) {
                     openHadithDetail(found.first, found.second)
                 }
@@ -718,7 +727,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val pos = lastReadingPositionFlow.value
         if (pos != null && !pos.hadithUid.isNullOrBlank()) {
             viewModelScope.launch {
-                val found = searchEngine.getHadithByUid(pos.hadithUid)
+                val found = searchEngine.getHadithByUid(pos.hadithUid, repository)
                 if (found != null) {
                     openHadithDetail(
                         hadith = found.first,

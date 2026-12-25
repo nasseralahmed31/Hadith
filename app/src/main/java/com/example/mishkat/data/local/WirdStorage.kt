@@ -48,15 +48,21 @@ class WirdStorage(context: Context) {
         else -> ""
     }
 
+    @Suppress("USELESS_ELVIS")
+    private fun sanitizeConfig(cfg: WirdConfig): WirdConfig {
+        val mode = (cfg.sourceMode as String?)?.takeIf { it in setOf("all", "collection", "book") } ?: "all"
+        return cfg.copy(
+            dailyTarget = cfg.dailyTarget.coerceIn(1, 200),
+            sourceMode = mode,
+            reminderHour = cfg.reminderHour.coerceIn(0, 23),
+            reminderMinute = cfg.reminderMinute.coerceIn(0, 59)
+        )
+    }
+
     private fun loadConfig(): WirdConfig = try {
         if (configFile.exists()) {
-            gson.fromJson(configFile.readText(), WirdConfig::class.java)?.let { cfg ->
-                cfg.copy(
-                    dailyTarget = cfg.dailyTarget.coerceIn(1, 200),
-                    reminderHour = cfg.reminderHour.coerceIn(0, 23),
-                    reminderMinute = cfg.reminderMinute.coerceIn(0, 59)
-                )
-            } ?: WirdConfig()
+            gson.fromJson(configFile.readText(), WirdConfig::class.java)?.let(::sanitizeConfig)
+                ?: WirdConfig()
         } else {
             WirdConfig()
         }
@@ -66,9 +72,9 @@ class WirdStorage(context: Context) {
 
     @Suppress("UNCHECKED_CAST")
     private fun sanitizeSession(raw: WirdDailySession): WirdDailySession {
-        val safeQueue = (raw.hadithUids as List<String>?).orEmpty().distinct()
-        val safeCompleted = (raw.completedUids as List<String>?).orEmpty().distinct()
-        val safeViewed = (raw.viewedUids as List<String>?).orEmpty().distinct()
+        val safeQueue = (raw.hadithUids as List<String?>?).orEmpty().filterNotNull().distinct()
+        val safeCompleted = (raw.completedUids as List<String?>?).orEmpty().filterNotNull().distinct()
+        val safeViewed = (raw.viewedUids as List<String?>?).orEmpty().filterNotNull().distinct()
         val maxIdx = (safeQueue.size - 1).coerceAtLeast(0)
         return raw.copy(
             dateKey = (raw.dateKey as String?).orEmpty(),
@@ -92,10 +98,22 @@ class WirdStorage(context: Context) {
         WirdDailySession()
     }
 
+    @Suppress("USELESS_ELVIS")
     private fun loadHistory(): List<WirdReadEntry> = try {
         if (historyFile.exists()) {
             val type = object : TypeToken<List<WirdReadEntry>>() {}.type
-            gson.fromJson<List<WirdReadEntry>>(historyFile.readText(), type) ?: emptyList()
+            val rawList = gson.fromJson<List<WirdReadEntry?>>(historyFile.readText(), type).orEmpty()
+            rawList.mapNotNull { entry ->
+                val uid = (entry?.hadithUid as String?)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val dateKey = (entry?.dateKey as String?)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                WirdReadEntry(
+                    hadithUid = uid,
+                    collectionId = (entry?.collectionId as String?).orEmpty(),
+                    collectionName = (entry?.collectionName as String?).orEmpty(),
+                    dateKey = dateKey,
+                    timestamp = entry?.timestamp ?: 0L
+                )
+            }
         } else {
             emptyList()
         }
@@ -104,11 +122,7 @@ class WirdStorage(context: Context) {
     }
 
     private fun persistConfig(cfg: WirdConfig) {
-        val safe = cfg.copy(
-            dailyTarget = cfg.dailyTarget.coerceIn(1, 200),
-            reminderHour = cfg.reminderHour.coerceIn(0, 23),
-            reminderMinute = cfg.reminderMinute.coerceIn(0, 59)
-        )
+        val safe = sanitizeConfig(cfg)
         _configFlow.value = safe
         try {
             configFile.writeText(gson.toJson(safe))

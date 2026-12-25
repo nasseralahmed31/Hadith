@@ -106,46 +106,62 @@ object NotificationScheduler {
 
     fun scheduleDaily(context: Context, hour: Int, minute: Int) {
         val workManager = getWorkManagerOrNull(context) ?: return
-        val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(computeDelayMillis(hour, minute), TimeUnit.MILLISECONDS)
-            .build()
+        try {
+            val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(computeDelayMillis(hour, minute), TimeUnit.MILLISECONDS)
+                .build()
 
-        workManager.enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
+            workManager.enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationScheduler", "Failed to schedule daily work", e)
+        }
     }
 
     fun cancelDaily(context: Context) {
-        getWorkManagerOrNull(context)?.cancelUniqueWork(WORK_NAME)
+        try {
+            getWorkManagerOrNull(context)?.cancelUniqueWork(WORK_NAME)
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationScheduler", "Failed to cancel daily work", e)
+        }
     }
 
     fun scheduleReminder(context: Context, record: NotificationScheduleRecord) {
         val workManager = getWorkManagerOrNull(context) ?: return
         val uniqueName = "mishkat_reminder_${record.id}"
-        if (!record.enabled) {
-            workManager.cancelUniqueWork(uniqueName)
-            return
-        }
-        val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(computeDelayMillis(record.hour, record.minute), TimeUnit.MILLISECONDS)
-            .setInputData(
-                workDataOf(
-                    DailyHadithWorker.KEY_SCHEDULE_ID to record.id,
-                    DailyHadithWorker.KEY_MODE to record.mode,
-                    DailyHadithWorker.KEY_TARGET_VALUE to record.targetValue
+        try {
+            if (!record.enabled) {
+                workManager.cancelUniqueWork(uniqueName)
+                return
+            }
+            val request = PeriodicWorkRequestBuilder<DailyHadithWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(computeDelayMillis(record.hour, record.minute), TimeUnit.MILLISECONDS)
+                .setInputData(
+                    workDataOf(
+                        DailyHadithWorker.KEY_SCHEDULE_ID to record.id,
+                        DailyHadithWorker.KEY_MODE to record.mode,
+                        DailyHadithWorker.KEY_TARGET_VALUE to record.targetValue
+                    )
                 )
+                .build()
+            workManager.enqueueUniquePeriodicWork(
+                uniqueName,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
             )
-            .build()
-        workManager.enqueueUniquePeriodicWork(
-            uniqueName,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationScheduler", "Failed to schedule reminder $uniqueName", e)
+        }
     }
 
     fun cancelReminder(context: Context, scheduleId: String) {
-        getWorkManagerOrNull(context)?.cancelUniqueWork("mishkat_reminder_$scheduleId")
+        try {
+            getWorkManagerOrNull(context)?.cancelUniqueWork("mishkat_reminder_$scheduleId")
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationScheduler", "Failed to cancel reminder $scheduleId", e)
+        }
     }
 }
