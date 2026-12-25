@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.LabelImportant
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -317,7 +318,7 @@ fun SavedScreen(viewModel: MainViewModel) {
             1 -> {
                 if (bookmarks.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.LabelImportant,
+                        icon = Icons.AutoMirrored.Rounded.LabelImportant,
                         title = "لا توجد علامات مرجعية",
                         subtitle = "افتح أي حديث وأضف علامة مرجعية لتثبيت موضع القراءة والمراجعة."
                     )

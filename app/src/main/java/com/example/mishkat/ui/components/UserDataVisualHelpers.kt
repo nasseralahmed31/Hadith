@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -58,7 +59,7 @@ fun resolveUserIconVector(iconKey: String): ImageVector {
         "bookmark" -> Icons.Rounded.Bookmark
         "heart" -> Icons.Rounded.Favorite
         "star" -> Icons.Rounded.Star
-        "book" -> Icons.Rounded.MenuBook
+        "book" -> Icons.AutoMirrored.Rounded.MenuBook
         "flag" -> Icons.Rounded.Flag
         "tag" -> Icons.AutoMirrored.Rounded.Label
         "sparkles" -> Icons.Rounded.AutoAwesome

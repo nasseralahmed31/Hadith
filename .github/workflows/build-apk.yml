@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout code
@@ -53,7 +54,7 @@ jobs:
           MISHKAT_STORE_PASSWORD: ${{ secrets.MISHKAT_STORE_PASSWORD }}
           MISHKAT_KEY_ALIAS: ${{ secrets.MISHKAT_KEY_ALIAS }}
           MISHKAT_KEY_PASSWORD: ${{ secrets.MISHKAT_KEY_PASSWORD }}
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --console=plain
+        run: ./gradlew assembleDebug assembleRelease --no-daemon --console=plain --stacktrace
 
       - name: Verify Debug and Release APKs (existence, size, SHA-256, apksigner, package)
         id: verify

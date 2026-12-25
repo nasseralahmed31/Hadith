@@ -463,7 +463,7 @@ class UserDataRepository(
                 db.insertOrThrow("collection_hadiths", null, cv)
                 db.execSQL(
                     "UPDATE personal_collections SET usage_count = usage_count + 1, updated_at = ? WHERE collection_id = ?",
-                    arrayOf(System.currentTimeMillis(), collectionId)
+                    arrayOf<Any>(System.currentTimeMillis(), collectionId)
                 )
                 db.setTransactionSuccessful()
                 refreshCollectionsInternal(db)
