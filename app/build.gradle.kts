@@ -25,10 +25,24 @@ android {
     val hasAnySigningVar = signingVars.any { it != null }
     val hasAllSigningVars = signingVars.all { it != null }
 
+    val requestedReleaseBuild = gradle.startParameter.taskNames.any { task ->
+        val name = task.substringAfterLast(':').lowercase()
+        name in setOf("assemblerelease", "bundlerelease", "packagerelease", "validatesigningrelease", "assemble")
+    }
+
     if (hasAnySigningVar && !hasAllSigningVars) {
         throw GradleException(
             "Incomplete release signing environment variables. Set all four: " +
                 "MISHKAT_KEYSTORE_PATH, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD."
+        )
+    }
+
+    if (requestedReleaseBuild && !hasAllSigningVars) {
+        throw GradleException(
+            "Release build blocked: missing signing credentials. " +
+                "Configure environment variables (from GitHub Secrets in CI): " +
+                "MISHKAT_KEYSTORE_PATH, MISHKAT_STORE_PASSWORD, MISHKAT_KEY_ALIAS, MISHKAT_KEY_PASSWORD. " +
+                "Refusing to produce an unsigned Release APK or fall back to debug.keystore."
         )
     }
 

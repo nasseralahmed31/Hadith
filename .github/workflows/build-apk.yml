@@ -112,6 +112,12 @@ jobs:
             exit 1
           fi
 
+          # Ensure zero keystore/credential files ever slip into APK output directories
+          if find app/build/outputs/apk -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.base64' -o -name '*password*' -o -name '*secret*' \) | grep -q .; then
+            echo "::error::Sensitive signing file detected inside app/build/outputs/apk! Aborting upload."
+            exit 1
+          fi
+
           echo "DEBUG_APK=${DEBUG_APK}"
           echo "DEBUG_SIZE_BYTES=${DEBUG_SIZE}"
           echo "DEBUG_SHA256=${DEBUG_SHA}"
