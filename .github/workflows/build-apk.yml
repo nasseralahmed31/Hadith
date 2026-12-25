@@ -22,7 +22,6 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -31,7 +30,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/debug.log
+          if ! ./gradlew :app:assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/debug.log; then
+            echo "::warning::Initial Debug build failed; retrying once with --refresh-dependencies --info to bypass any stale resolution state..."
+            ./gradlew :app:assembleDebug --no-daemon --console=plain --refresh-dependencies --stacktrace --info 2>&1 | tee /tmp/debug.log
+          fi
 
       - name: Show Debug failure summary
         if: failure()
@@ -101,7 +103,6 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -176,7 +177,10 @@ jobs:
           MISHKAT_KEY_PASSWORD: ${{ secrets.MISHKAT_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew :app:assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/release.log
+          if ! ./gradlew :app:assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/release.log; then
+            echo "::warning::Initial Release build failed; retrying once with --refresh-dependencies --info to bypass any stale resolution state..."
+            ./gradlew :app:assembleRelease --no-daemon --console=plain --refresh-dependencies --stacktrace --info 2>&1 | tee /tmp/release.log
+          fi
 
       - name: Show Release failure summary
         if: failure()
