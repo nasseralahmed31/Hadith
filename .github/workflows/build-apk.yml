@@ -61,12 +61,22 @@ jobs:
           "${APKSIGNER}" verify --verbose --print-certs "${DEBUG_APK}" | tee /tmp/debug_verify.txt
           DEBUG_SIZE="$(stat -c%s "${DEBUG_APK}")"
           DEBUG_SHA="$(sha256sum "${DEBUG_APK}" | awk '{print $1}')"
-          DEBUG_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/debug_verify.txt | awk '{print tolower($NF)}')"
+          DEBUG_CERT_SHA="$(awk '/certificate SHA-256 digest:/ { print tolower($NF); exit }' /tmp/debug_verify.txt)"
+          if [[ ! "${DEBUG_CERT_SHA}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not parse a valid 64-hex SHA-256 certificate digest from Debug apksigner output."
+            exit 1
+          fi
+          DEBUG_PKG="$(grep -o '"applicationId": *"[^"]*"' app/build/outputs/apk/debug/output-metadata.json | head -n1 | cut -d'"' -f4)"
+          if [ "${DEBUG_PKG}" != "com.aistudio.mishkathadith.mkhz" ]; then
+            echo "::error::Unexpected Debug applicationId: ${DEBUG_PKG}"
+            exit 1
+          fi
+          echo "Debug APK verification PASSED (cert=${DEBUG_CERT_SHA}, package=${DEBUG_PKG}, size=${DEBUG_SIZE})."
           {
             echo "## Mishkat-Debug Verified"
-            echo "| File | Size (bytes) | File SHA-256 | Cert SHA-256 |"
-            echo "| --- | ---: | --- | --- |"
-            echo "| \`app-debug.apk\` | \`${DEBUG_SIZE}\` | \`${DEBUG_SHA}\` | \`${DEBUG_CERT_SHA}\` |"
+            echo "| File | Size (bytes) | File SHA-256 | Cert SHA-256 | applicationId |"
+            echo "| --- | ---: | --- | --- | --- |"
+            echo "| \`app-debug.apk\` | \`${DEBUG_SIZE}\` | \`${DEBUG_SHA}\` | \`${DEBUG_CERT_SHA}\` | \`${DEBUG_PKG}\` |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload Debug APK Artifact
@@ -201,7 +211,11 @@ jobs:
           "${APKSIGNER}" verify --verbose --print-certs "${RELEASE_APK}" | tee /tmp/release_verify.txt
 
           EXPECTED_CERT_SHA256="fe656d0f76d5ad39dcc56f8bd626251e26d779a1fd513a7e042238c421e23b39"
-          RELEASE_CERT_SHA="$(grep -m1 'Signer #1 certificate SHA-256 digest:' /tmp/release_verify.txt | awk '{print tolower($NF)}')"
+          RELEASE_CERT_SHA="$(awk '/certificate SHA-256 digest:/ { print tolower($NF); exit }' /tmp/release_verify.txt)"
+          if [[ ! "${RELEASE_CERT_SHA}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not parse a valid 64-hex SHA-256 certificate digest from Release apksigner output."
+            exit 1
+          fi
           if [ "${RELEASE_CERT_SHA}" != "${EXPECTED_CERT_SHA256}" ]; then
             echo "::error::Release certificate SHA-256 mismatch! Got ${RELEASE_CERT_SHA}, expected ${EXPECTED_CERT_SHA256}."
             exit 1
@@ -213,13 +227,15 @@ jobs:
             exit 1
           fi
 
-          if find app/build/outputs/apk -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.base64' -o -name '*password*' -o -name '*secret*' \) | grep -q .; then
-            echo "::error::Sensitive signing file detected inside app/build/outputs/apk!"
+          LEAKED_FILES="$(find app/build/outputs/apk -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.base64' -o -name '*password*' -o -name '*secret*' \) || true)"
+          if [ -n "${LEAKED_FILES}" ]; then
+            echo "::error::Sensitive signing file detected inside app/build/outputs/apk: ${LEAKED_FILES}"
             exit 1
           fi
 
           RELEASE_SIZE="$(stat -c%s "${RELEASE_APK}")"
           RELEASE_SHA="$(sha256sum "${RELEASE_APK}" | awk '{print $1}')"
+          echo "Release APK verification PASSED (cert=${RELEASE_CERT_SHA}, package=${RELEASE_PKG}, size=${RELEASE_SIZE})."
           {
             echo "## Mishkat-Release Verified"
             echo "| File | Size (bytes) | File SHA-256 | Cert SHA-256 | applicationId |"
