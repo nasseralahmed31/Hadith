@@ -25,12 +25,108 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Debug and Release APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon --console=plain
 
-      - name: Upload APK Artifact
+      - name: Verify Debug and Release APKs (existence, size, SHA-256, signing)
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_DIR="app/build/outputs/apk/release"
+
+          echo "=== Output directory listing ==="
+          ls -lh app/build/outputs/apk/debug/ || true
+          ls -lh "${RELEASE_DIR}/" || true
+
+          if [ ! -s "${DEBUG_APK}" ]; then
+            echo "::error::Missing or empty Debug APK: ${DEBUG_APK}"
+            exit 1
+          fi
+
+          if [ -s "${RELEASE_DIR}/app-release.apk" ]; then
+            RELEASE_APK="${RELEASE_DIR}/app-release.apk"
+            RELEASE_STATUS="signed (existing project signingConfig)"
+          elif [ -s "${RELEASE_DIR}/app-release-unsigned.apk" ]; then
+            RELEASE_APK="${RELEASE_DIR}/app-release-unsigned.apk"
+            RELEASE_STATUS="unsigned (NO signing key configured; NOT a signed production release)"
+          else
+            echo "::error::Missing or empty Release APK in ${RELEASE_DIR}/ (checked app-release.apk and app-release-unsigned.apk)"
+            exit 1
+          fi
+
+          # Check actual APK signature status if apksigner is available
+          APKSIGNER=""
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "${ANDROID_HOME}/build-tools" ]; then
+            APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -n "${APKSIGNER}" ]; then
+            if "${APKSIGNER}" verify --print-certs "${RELEASE_APK}" >/tmp/release_sig.txt 2>&1; then
+              RELEASE_STATUS="signed (verified via apksigner)"
+            else
+              RELEASE_STATUS="unsigned (verified via apksigner; NOT a signed production release)"
+            fi
+          fi
+
+          DEBUG_SIZE="$(stat -c%s "${DEBUG_APK}")"
+          RELEASE_SIZE="$(stat -c%s "${RELEASE_APK}")"
+          DEBUG_SHA="$(sha256sum "${DEBUG_APK}" | awk '{print $1}')"
+          RELEASE_SHA="$(sha256sum "${RELEASE_APK}" | awk '{print $1}')"
+
+          # Guarantee Debug APK is never uploaded under Release
+          if [ "${DEBUG_SHA}" = "${RELEASE_SHA}" ]; then
+            echo "::error::Debug and Release APKs have identical SHA-256! Refusing to upload."
+            exit 1
+          fi
+
+          echo "=== Verified APK Details ==="
+          echo "DEBUG_APK=${DEBUG_APK}"
+          echo "DEBUG_SIZE_BYTES=${DEBUG_SIZE}"
+          echo "DEBUG_SHA256=${DEBUG_SHA}"
+          echo "RELEASE_APK=${RELEASE_APK}"
+          echo "RELEASE_SIZE_BYTES=${RELEASE_SIZE}"
+          echo "RELEASE_SHA256=${RELEASE_SHA}"
+          echo "RELEASE_STATUS=${RELEASE_STATUS}"
+
+          echo "=== Metadata ==="
+          cat app/build/outputs/apk/debug/output-metadata.json
+          echo ""
+          cat "${RELEASE_DIR}/output-metadata.json"
+          echo ""
+
+          if [[ "${RELEASE_STATUS}" == unsigned* ]]; then
+            echo "::warning::Release APK (${RELEASE_APK}) is UNSIGNED because no production keystore is configured. It is NOT a signed production release."
+          fi
+
+          {
+            echo "## APK Build Verification"
+            echo ""
+            echo "| Artifact | File | Size (bytes) | SHA-256 | Signing |"
+            echo "| --- | --- | ---: | --- | --- |"
+            echo "| \`Mishkat-Debug\` | \`${DEBUG_APK}\` | \`${DEBUG_SIZE}\` | \`${DEBUG_SHA}\` | debug-signed |"
+            echo "| \`Mishkat-Release\` | \`${RELEASE_APK}\` | \`${RELEASE_SIZE}\` | \`${RELEASE_SHA}\` | ${RELEASE_STATUS} |"
+            echo ""
+            echo "> **Note:** If Release shows \`unsigned\`, no production keystore is configured in the repository, so \`app-release-unsigned.apk\` is uploaded explicitly as unsigned (not disguised as a signed production build)."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          echo "release_path=${RELEASE_APK}" >> "${GITHUB_OUTPUT}"
+          echo "release_filename=$(basename "${RELEASE_APK}")" >> "${GITHUB_OUTPUT}"
+          echo "release_status=${RELEASE_STATUS}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mishkat-Hadith-APK
+          name: Mishkat-Debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mishkat-Release
+          path: ${{ steps.verify.outputs.release_path }}
+          if-no-files-found: error
+          retention-days: 30
