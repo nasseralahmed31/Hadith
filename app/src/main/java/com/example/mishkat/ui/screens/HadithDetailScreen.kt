@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,6 +44,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -329,6 +332,11 @@ fun HadithDetailScreen(
             val pageReadState = readStates[pageHadith.uniqueId]
             val pageMemItem = memorizationList.find { it.hadithUid == pageHadith.uniqueId }
 
+            var explanationModeEnabled by rememberSaveable(pageHadith.uniqueId) { mutableStateOf(false) }
+            var selectedWordForExplanation by remember(pageHadith.uniqueId) { mutableStateOf<String?>(null) }
+            var selectedWordRange by remember(pageHadith.uniqueId) { mutableStateOf<IntRange?>(null) }
+            var matnTextLayout by remember(pageHadith.uniqueId) { mutableStateOf<TextLayoutResult?>(null) }
+
             val pageScrollState = rememberScrollState()
             var matnBoxTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
             var matnTextTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
@@ -579,8 +587,33 @@ fun HadithDetailScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        if (explanationModeEnabled) {
+                            WordExplanationHintBanner(
+                                modifier = Modifier
+                                    .padding(bottom = 10.dp)
+                                    .testTag("detail_word_explanation_hint")
+                            )
+                        }
+                        val renderedDetailMatn = remember(
+                            pageHighlightedText,
+                            explanationModeEnabled,
+                            selectedWordRange,
+                            extColors.queryHighlightBg,
+                            extColors.queryHighlightText
+                        ) {
+                            if (explanationModeEnabled) {
+                                applySelectedWordHighlight(
+                                    base = pageHighlightedText,
+                                    selectedRange = selectedWordRange,
+                                    highlightBg = extColors.queryHighlightBg,
+                                    highlightText = extColors.queryHighlightText
+                                )
+                            } else {
+                                pageHighlightedText
+                            }
+                        }
                         Text(
-                            text = pageHighlightedText,
+                            text = renderedDetailMatn,
                             style = HadithLargeStyle.copy(
                                 fontFamily = readingFont,
                                 fontSize = fs.sp,
@@ -588,8 +621,9 @@ fun HadithDetailScreen(
                             ),
                             color = extColors.onMatnSurface,
                             onTextLayout = { layoutResult ->
+                                matnTextLayout = layoutResult
                                 val firstRange = pageQueryMatchRanges.minByOrNull { it.first }
-                                if (firstRange != null && firstRange.first in 0 until pageHighlightedText.length) {
+                                if (firstRange != null && firstRange.first in 0 until renderedDetailMatn.length) {
                                     val box = layoutResult.getBoundingBox(firstRange.first)
                                     firstMatchLineTopY = box.top
                                 }
@@ -597,6 +631,22 @@ fun HadithDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { matnTextTopY = it.positionInParent().y }
+                                .then(
+                                    if (explanationModeEnabled) {
+                                        Modifier.pointerInput(pageHadith.uniqueId, renderedDetailMatn.text) {
+                                            detectTapGestures { offset ->
+                                                val layout = matnTextLayout ?: return@detectTapGestures
+                                                val hit = findTappedWordAtOffset(renderedDetailMatn.text, layout, offset)
+                                                if (hit != null) {
+                                                    selectedWordForExplanation = hit.first
+                                                    selectedWordRange = hit.second
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .testTag("detail_matn_text")
                         )
                     }
@@ -825,6 +875,34 @@ fun HadithDetailScreen(
                             )
                         }
                     }
+                }
+
+                if (!pageHadith.hasMissingMatn && !pageHadith.isChapterHeadingOnly) {
+                    WordExplanationToggleButton(
+                        enabled = explanationModeEnabled,
+                        onToggle = {
+                            val next = !explanationModeEnabled
+                            explanationModeEnabled = next
+                            if (!next) {
+                                selectedWordForExplanation = null
+                                selectedWordRange = null
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_root_explanation_btn")
+                    )
+                }
+
+                if (selectedWordForExplanation != null) {
+                    RootExplanationBottomSheet(
+                        word = selectedWordForExplanation!!,
+                        hadithUid = pageHadith.uid?.takeIf { it.isNotBlank() } ?: pageHadith.uniqueId,
+                        onDismiss = {
+                            selectedWordForExplanation = null
+                            selectedWordRange = null
+                        }
+                    )
                 }
 
                 // Personal Collections & Tags Card (clickable colored chips + inline add/remove)

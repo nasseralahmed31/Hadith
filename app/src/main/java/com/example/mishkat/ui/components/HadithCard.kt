@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -22,17 +23,20 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,11 @@ import com.example.mishkat.data.model.HadithType
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.data.search.HadithTextHighlighter
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.screens.RootExplanationBottomSheet
+import com.example.mishkat.ui.screens.WordExplanationHintBanner
+import com.example.mishkat.ui.screens.WordExplanationToggleButton
+import com.example.mishkat.ui.screens.applySelectedWordHighlight
+import com.example.mishkat.ui.screens.findTappedWordAtOffset
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 import com.example.mishkat.util.HadithCopyHelper
@@ -107,6 +116,10 @@ fun HadithCard(
     var showCreateColDialog by remember(hadith.uniqueId) { mutableStateOf(false) }
     var createColError by remember(hadith.uniqueId) { mutableStateOf<String?>(null) }
     var showTagsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
+    var explanationModeEnabled by rememberSaveable(hadith.uniqueId) { mutableStateOf(false) }
+    var selectedExplanationWord by remember(hadith.uniqueId) { mutableStateOf<String?>(null) }
+    var selectedWordRange by remember(hadith.uniqueId) { mutableStateOf<IntRange?>(null) }
+    var matnTextLayout by remember(hadith.uniqueId) { mutableStateOf<TextLayoutResult?>(null) }
 
     val accentColor = when {
         accentStartBar || hadith.hadithType == HadithType.QUDSI -> MaterialTheme.colorScheme.secondary
@@ -386,8 +399,33 @@ fun HadithCard(
                                 )
                             }
                         } else {
+                            if (explanationModeEnabled) {
+                                WordExplanationHintBanner(
+                                    modifier = Modifier
+                                        .padding(bottom = 8.dp)
+                                        .testTag("card_word_explanation_hint_${hadith.uniqueId}")
+                                )
+                            }
+                            val renderedMatn = remember(
+                                matnAnnotated,
+                                explanationModeEnabled,
+                                selectedWordRange,
+                                extColors.queryHighlightBg,
+                                extColors.queryHighlightText
+                            ) {
+                                if (explanationModeEnabled) {
+                                    applySelectedWordHighlight(
+                                        base = matnAnnotated,
+                                        selectedRange = selectedWordRange,
+                                        highlightBg = extColors.queryHighlightBg,
+                                        highlightText = extColors.queryHighlightText
+                                    )
+                                } else {
+                                    matnAnnotated
+                                }
+                            }
                             Text(
-                                text = matnAnnotated,
+                                text = renderedMatn,
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = readingFont,
                                     fontSize = fontSize.sp,
@@ -396,11 +434,30 @@ fun HadithCard(
                                     letterSpacing = 0.sp
                                 ),
                                 color = extColors.onMatnSurface,
-                                maxLines = if (expanded) Int.MAX_VALUE else 6,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = if (expanded || explanationModeEnabled) Int.MAX_VALUE else 6,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { matnTextLayout = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (explanationModeEnabled) {
+                                            Modifier.pointerInput(hadith.uniqueId, renderedMatn.text) {
+                                                detectTapGestures { offset ->
+                                                    val layout = matnTextLayout ?: return@detectTapGestures
+                                                    val hit = findTappedWordAtOffset(renderedMatn.text, layout, offset)
+                                                    if (hit != null) {
+                                                        selectedExplanationWord = hit.first
+                                                        selectedWordRange = hit.second
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             )
 
-                            if (isLongText) {
+                            if (isLongText && !explanationModeEnabled) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 MishkatTextIconButton(
                                     text = if (expanded) "طيّ النص" else "إظهار النص كاملاً",
@@ -413,7 +470,7 @@ fun HadithCard(
                         }
                     }
 
-                    // 5. Subtle chapter / closing caption
+                    // 5. Subtle chapter / closing caption + standalone word explanation toggle button
                     val bookOrClosing = hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
                     if (!bookOrClosing.isNullOrBlank()) {
                         Text(
@@ -422,6 +479,20 @@ fun HadithCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!hadith.hasMissingMatn && !hadith.isChapterHeadingOnly) {
+                        WordExplanationToggleButton(
+                            enabled = explanationModeEnabled,
+                            onToggle = {
+                                val next = !explanationModeEnabled
+                                explanationModeEnabled = next
+                                if (!next) {
+                                    selectedExplanationWord = null
+                                    selectedWordRange = null
+                                }
+                            },
+                            modifier = Modifier.testTag("card_word_explanation_toggle_${hadith.uniqueId}")
                         )
                     }
 
@@ -779,6 +850,17 @@ fun HadithCard(
                 }
             },
             onDismiss = { showTagsSheet = false }
+        )
+    }
+
+    if (selectedExplanationWord != null) {
+        RootExplanationBottomSheet(
+            word = selectedExplanationWord!!,
+            hadithUid = hadith.uid?.takeIf { it.isNotBlank() } ?: hadith.uniqueId,
+            onDismiss = {
+                selectedExplanationWord = null
+                selectedWordRange = null
+            }
         )
     }
 }
