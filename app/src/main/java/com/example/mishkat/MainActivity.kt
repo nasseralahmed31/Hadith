@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.ui.components.GlossesOfflineStatusBanner
 import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.screens.audit.AuditCenterScreen
@@ -175,10 +176,12 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            GlossesOfflineStatusBanner()
+                            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                             // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
                             // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = detailContext == null,
                                 enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(180)),
                                 exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(150)),
@@ -220,7 +223,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = detailContext != null,
                                 enter = if (reducedMotion) {
                                     EnterTransition.None
@@ -244,6 +247,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
                         }
 
                         HadithReferenceBottomSheet(viewModel)
