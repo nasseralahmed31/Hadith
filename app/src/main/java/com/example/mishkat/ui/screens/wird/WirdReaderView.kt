@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,8 +24,11 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,6 +53,7 @@ import com.example.mishkat.util.HadithCopyHelper
 fun WirdReaderView(viewModel: MainViewModel) {
     val context = LocalContext.current
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val config = viewModel.wirdConfigFlow.collectAsState().value
     val session = viewModel.wirdSessionFlow.collectAsState().value
     val savedItems = viewModel.savedHadithsFlow.collectAsState().value
@@ -59,6 +65,12 @@ fun WirdReaderView(viewModel: MainViewModel) {
     val target = config.dailyTarget.coerceAtLeast(1)
     val completedCount = session.completedCountFor(todayKey)
     val safeIndex = if (hadiths.isEmpty()) 0 else session.currentIndex.coerceIn(0, hadiths.lastIndex)
+    val rawProgress = session.progressFractionFor(todayKey, target)
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.EMPHASIZED_MS),
+        label = "WirdTopProgress"
+    )
 
     Column(
         modifier = Modifier
@@ -115,7 +127,7 @@ fun WirdReaderView(viewModel: MainViewModel) {
         }
 
         LinearProgressIndicator(
-            progress = { session.progressFractionFor(todayKey, target) },
+            progress = { if (reducedMotion) rawProgress else animatedProgress },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(4.dp),
@@ -155,22 +167,42 @@ fun WirdReaderView(viewModel: MainViewModel) {
                     }
                 }
                 else -> {
-                    val (hadith, colName) = hadiths[safeIndex]
-                    val isReadToday = session.isCompletedToday(hadith.uniqueId, todayKey)
-                    val isSaved = savedItems.any { it.id == hadith.uniqueId }
+                    val pagerState = rememberPagerState(
+                        initialPage = safeIndex,
+                        pageCount = { hadiths.size }
+                    )
 
-                    AnimatedContent(
-                        targetState = safeIndex,
-                        transitionSpec = {
-                            if (prefs.reduceMotion) {
-                                EnterTransition.None togetherWith ExitTransition.None
+                    LaunchedEffect(safeIndex, hadiths.size) {
+                        val clamped = safeIndex.coerceIn(0, hadiths.lastIndex)
+                        if (pagerState.currentPage != clamped && !pagerState.isScrollInProgress) {
+                            if (reducedMotion) {
+                                pagerState.scrollToPage(clamped)
                             } else {
-                                fadeIn() togetherWith fadeOut()
+                                pagerState.animateScrollToPage(
+                                    page = clamped,
+                                    animationSpec = MishkatMotion.standardTween(MishkatMotion.EMPHASIZED_MS)
+                                )
                             }
-                        },
-                        label = "WirdHadithSwap"
+                        }
+                    }
+
+                    LaunchedEffect(pagerState, hadiths.size) {
+                        snapshotFlow { pagerState.settledPage }
+                            .distinctUntilChanged()
+                            .collect { page ->
+                                if (page != session.currentIndex && page in hadiths.indices) {
+                                    viewModel.wirdGoToIndex(page)
+                                }
+                            }
+                    }
+
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        key = { idx -> hadiths.getOrNull(idx)?.first?.uniqueId ?: "wird_$idx" }
                     ) { currentIdx ->
                         val (curHadith, curColName) = hadiths[currentIdx.coerceIn(0, hadiths.lastIndex)]
+                        val isReadToday = session.isCompletedToday(curHadith.uniqueId, todayKey)
                         val curText = if (prefs.showTashkeel) curHadith.fullText
                         else ArabicNormalizer.stripTashkeelForDisplay(curHadith.fullText)
                         val curIsnad = curHadith.resolvedIsnad?.let {

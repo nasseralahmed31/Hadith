@@ -32,6 +32,7 @@ fun TagsScreen(viewModel: MainViewModel) {
     val hadithTagsMap = viewModel.hadithTagsMapFlow.collectAsState().value
     val readStates = viewModel.readStatesFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val ext = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
 
@@ -198,6 +199,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                 } else {
                     items(filteredHadiths, key = { it.first.uniqueId }) { (hadith, colName) ->
                         val isRead = readStates.containsKey(hadith.uniqueId)
+                        Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                         MishkatCard(
                             onClick = {
                                 viewModel.openHadithDetail(
@@ -207,7 +209,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                                     sourceLabel = "الوسوم"
                                 )
                             },
-                            reduceMotion = prefs.reduceMotion
+                            reduceMotion = reducedMotion
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -239,6 +241,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                                 )
                             }
                         }
+                        }
                     }
                 }
             } else {
@@ -254,9 +257,10 @@ fun TagsScreen(viewModel: MainViewModel) {
                 }
                 items(tags, key = { "manage_${it.tagId}" }) { tag ->
                     val accent = resolveUserAccentColors(tag.colorKey)
+                    Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                     MishkatCard(
                         onClick = { selectedTagIds = setOf(tag.tagId) },
-                        reduceMotion = prefs.reduceMotion
+                        reduceMotion = reducedMotion
                     ) {
                         Row(
                             modifier = Modifier
@@ -308,6 +312,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

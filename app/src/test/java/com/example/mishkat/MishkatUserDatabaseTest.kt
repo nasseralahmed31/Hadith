@@ -137,4 +137,112 @@ class MishkatUserDatabaseTest {
         assertNull(repo.notesFlow.value.find { it.hadithId == "orphan:uid:999" })
         assertNotNull(repo.notesFlow.value.find { it.hadithId == "valid:uid:1" })
     }
+
+    @Test
+    fun `real sqlite v1 database upgrades to v2 and migrates notes idempotently`() {
+        val dbName = "legacy_v1_migration_test.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+
+        // Create a real v1 database with ONLY the legacy single-note table
+        val legacyDb = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        try {
+            legacyDb.execSQL(
+                """
+                CREATE TABLE notes (
+                    hadith_uid TEXT PRIMARY KEY,
+                    note_text TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            legacyDb.execSQL(
+                "INSERT INTO notes (hadith_uid, note_text, updated_at) VALUES (?, ?, ?)",
+                arrayOf<Any>("bukhari:1:0001:0", "الملاحظة الأولى القديمة", 1000L)
+            )
+            legacyDb.execSQL(
+                "INSERT INTO notes (hadith_uid, note_text, updated_at) VALUES (?, ?, ?)",
+                arrayOf<Any>("muslim:1:0002:0", "الملاحظة الثانية القديمة", 2000L)
+            )
+            legacyDb.execSQL(
+                "INSERT INTO notes (hadith_uid, note_text, updated_at) VALUES (?, ?, ?)",
+                arrayOf<Any>("blank:1:0003:0", "   ", 3000L)
+            )
+            legacyDb.version = 1
+        } finally {
+            legacyDb.close()
+        }
+
+        // Open through MishkatUserDatabase (triggers onUpgrade 1 -> 2)
+        val helper = MishkatUserDatabase.createIsolatedForTests(context, dbName)
+        try {
+            val repo = UserDataRepository(helper)
+            val migrated = repo.hadithNotesFlow.value
+            assertEquals("Only non-blank legacy notes should migrate", 2, migrated.size)
+            assertEquals("الملاحظة الثانية القديمة", migrated.first { it.hadithId == "muslim:1:0002:0" }.note)
+            assertEquals("الملاحظة الأولى القديمة", migrated.first { it.hadithId == "bukhari:1:0001:0" }.note)
+
+            // Re-running migration explicitly must be strictly idempotent (zero duplicates)
+            helper.onUpgrade(helper.writableDatabase, 1, 2)
+            repo.refreshAll()
+            assertEquals(2, repo.hadithNotesFlow.value.size)
+
+            // Legacy table must still remain completely intact (raw count = 3; queryNotes filters blank = 2)
+            assertEquals(2, repo.notesFlow.value.size)
+            val rawLegacyCount = helper.readableDatabase.rawQuery("SELECT COUNT(*) FROM notes", null).use { c ->
+                if (c.moveToFirst()) c.getInt(0) else 0
+            }
+            assertEquals(3, rawLegacyCount)
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `multiple independent notes per hadith support add edit delete and persist across restart`() {
+        val db1 = MishkatUserDatabase.getInstance(context)
+        val repo1 = UserDataRepository(db1)
+        val uid = "bukhari:1:0001:0"
+
+        val n1 = repo1.addHadithNoteDb(uid, "ملاحظة أولى", now = 1000L)
+        val n2 = repo1.addHadithNoteDb(uid, "ملاحظة ثانية", now = 2000L)
+        val n3 = repo1.addHadithNoteDb(uid, "ملاحظة ثالثة", now = 3000L)
+
+        assertNotNull(n1)
+        assertNotNull(n2)
+        assertNotNull(n3)
+        val afterAdd = repo1.hadithNotesFlow.value.filter { it.hadithId == uid }.sortedByDescending { it.createdAt }
+        assertEquals(3, afterAdd.size)
+        // Newest-first ordering
+        assertEquals(listOf(n3!!.noteId, n2!!.noteId, n1!!.noteId), afterAdd.map { it.noteId })
+        // Legacy notes table stays synced to latest
+        assertEquals("ملاحظة ثالثة", repo1.notesFlow.value.find { it.hadithId == uid }?.note)
+
+        // Edit middle note independently — others must remain untouched
+        val edited = repo1.updateHadithNoteDb(n2.noteId, "ملاحظة ثانية معدّلة", now = 4000L)
+        assertTrue(edited)
+        val afterEdit = repo1.hadithNotesFlow.value.filter { it.hadithId == uid }
+        assertEquals(3, afterEdit.size)
+        assertEquals("ملاحظة ثانية معدّلة", afterEdit.first { it.noteId == n2.noteId }.note)
+        assertEquals("ملاحظة أولى", afterEdit.first { it.noteId == n1.noteId }.note)
+        assertEquals("ملاحظة ثالثة", afterEdit.first { it.noteId == n3.noteId }.note)
+        assertEquals(4000L, afterEdit.first { it.noteId == n2.noteId }.updatedAt)
+
+        // Delete third note independently — legacy notes table must sync to remaining latest
+        val deleted = repo1.deleteHadithNoteDb(n3.noteId)
+        assertTrue(deleted)
+        assertEquals(2, repo1.hadithNotesFlow.value.count { it.hadithId == uid })
+        assertEquals("ملاحظة ثانية معدّلة", repo1.notesFlow.value.find { it.hadithId == uid }?.note)
+
+        // Simulate app restart
+        MishkatUserDatabase.resetForTests()
+        val db2 = MishkatUserDatabase.getInstance(context)
+        val repo2 = UserDataRepository(db2)
+        val persisted = repo2.hadithNotesFlow.value.filter { it.hadithId == uid }
+        assertEquals(2, persisted.size)
+        assertTrue(persisted.any { it.noteId == n1.noteId && it.note == "ملاحظة أولى" })
+        assertTrue(persisted.any { it.noteId == n2.noteId && it.note == "ملاحظة ثانية معدّلة" })
+    }
 }

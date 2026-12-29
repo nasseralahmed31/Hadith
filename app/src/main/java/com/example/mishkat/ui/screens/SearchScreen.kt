@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -508,29 +509,43 @@ fun SearchScreen(viewModel: MainViewModel) {
                 }
                 else -> {
                     val siblingList = remember(results) { results.map { it.hadith to it.collectionName } }
+                    val entranceTracker = rememberStaggeredEntranceTracker(
+                        scopeKey = "${viewModel.searchQuery}_${viewModel.searchSort}_${viewModel.searchFilterCollection}_${viewModel.searchScope}_${viewModel.searchFilterGrade}_${viewModel.searchFilterQudsi}"
+                    )
                     LazyColumn(
                         state = resultsListState,
                         modifier = Modifier.fillMaxSize().testTag("search_results_list"),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(results, key = { it.hadith.uniqueId }) { res ->
-                            HadithCard(
-                                hadith = res.hadith,
-                                collectionName = res.collectionName,
-                                viewModel = viewModel,
-                                matchBadge = res.matchType,
-                                highlightQueryTerms = viewModel.highlightTokens,
-                                onOpenDetail = {
-                                    viewModel.openHadithDetail(
-                                        hadith = res.hadith,
-                                        collectionName = res.collectionName,
-                                        siblings = siblingList,
-                                        highlightQueryTerms = viewModel.highlightTokens,
-                                        sourceLabel = "نتائج البحث"
+                        itemsIndexed(results, key = { _, it -> it.hadith.uniqueId }) { idx, res ->
+                            Box(
+                                modifier = Modifier
+                                    .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                    .staggeredEntrance(
+                                        key = res.hadith.uniqueId,
+                                        index = idx,
+                                        tracker = entranceTracker,
+                                        reducedMotion = reducedMotion
                                     )
-                                }
-                            )
+                            ) {
+                                HadithCard(
+                                    hadith = res.hadith,
+                                    collectionName = res.collectionName,
+                                    viewModel = viewModel,
+                                    matchBadge = res.matchType,
+                                    highlightQueryTerms = viewModel.highlightTokens,
+                                    onOpenDetail = {
+                                        viewModel.openHadithDetail(
+                                            hadith = res.hadith,
+                                            collectionName = res.collectionName,
+                                            siblings = siblingList,
+                                            highlightQueryTerms = viewModel.highlightTokens,
+                                            sourceLabel = "نتائج البحث"
+                                        )
+                                    }
+                                )
+                            }
                         }
                         if (results.size < totalMatches) {
                             item {

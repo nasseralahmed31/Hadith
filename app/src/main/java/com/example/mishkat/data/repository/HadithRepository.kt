@@ -70,6 +70,7 @@ class HadithRepository(
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = extendedStorage.progressFlow
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = extendedStorage.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = extendedStorage.notesFlow
+    val hadithNotesFlow: StateFlow<List<HadithNoteEntry>> = extendedStorage.hadithNotesFlow
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = extendedStorage.scheduleFlow
     val historyFlow: StateFlow<List<SavedHadithRecord>> = extendedStorage.historyFlow
 
@@ -117,4 +118,13 @@ class HadithRepository(
     fun getNote(hadithId: String): String? {
         return extendedStorage.getNote(hadithId)
     }
+
+    fun addHadithNote(hadithId: String, note: String): HadithNoteEntry? =
+        extendedStorage.addHadithNote(hadithId, note)
+
+    fun updateHadithNote(noteId: String, newText: String): Boolean =
+        extendedStorage.updateHadithNote(noteId, newText)
+
+    fun deleteHadithNote(noteId: String): Boolean =
+        extendedStorage.deleteHadithNote(noteId)
 }

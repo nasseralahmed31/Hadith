@@ -50,6 +50,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = repository.progressFlow
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = repository.bookmarkFlow
     val notesFlow: StateFlow<List<NoteRecord>> = repository.notesFlow
+    val hadithNotesFlow: StateFlow<List<HadithNoteEntry>> = repository.hadithNotesFlow
     val historyFlow: StateFlow<List<SavedHadithRecord>> = repository.historyFlow
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = extendedStorage.scheduleFlow
     val readingPlanFlow: StateFlow<ReadingPlanStats> = extendedStorage.readingPlanFlow
@@ -88,6 +89,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var currentTab by mutableStateOf("home")
     var previousTab by mutableStateOf("home")
     var detailContext by mutableStateOf<HadithDetailContext?>(null)
+        private set
+    var lastSharedHadithUid by mutableStateOf<String?>(null)
         private set
     var detailRelatedTopics by mutableStateOf<List<TopicItem>>(emptyList())
         private set
@@ -653,6 +656,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val list = if (siblings.isEmpty()) listOf(hadith to collectionName) else siblings
         val idx = list.indexOfFirst { it.first.uniqueId == hadith.uniqueId }.coerceAtLeast(0)
         pendingDetailScrollOffset = initialScrollOffset
+        lastSharedHadithUid = hadith.uniqueId
         detailContext = HadithDetailContext(
             hadith = hadith,
             collectionName = collectionName,
@@ -698,10 +702,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateDetailSibling(delta: Int) {
         val ctx = detailContext ?: return
-        val newIdx = ctx.currentIndex + delta
-        if (newIdx !in ctx.siblings.indices) return
+        selectDetailSiblingIndex(ctx.currentIndex + delta)
+    }
+
+    fun selectDetailSiblingIndex(newIdx: Int) {
+        val ctx = detailContext ?: return
+        if (newIdx == ctx.currentIndex || newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
         pendingDetailScrollOffset = 0
+        lastSharedHadithUid = h.uniqueId
         detailContext = ctx.copy(
             hadith = h,
             collectionName = col,
@@ -1170,6 +1179,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveHadithNote(hadithId: String, note: String) {
         repository.saveNote(hadithId, note)
         showMessage("تم حفظ الفائدة الشخصية")
+    }
+
+    fun addHadithNote(hadithId: String, note: String): Boolean {
+        val created = repository.addHadithNote(hadithId, note)
+        if (created != null) {
+            showMessage("تمت إضافة الملاحظة الجديدة")
+            return true
+        }
+        return false
+    }
+
+    fun updateHadithNote(noteId: String, newText: String): Boolean {
+        val ok = repository.updateHadithNote(noteId, newText)
+        if (ok) {
+            showMessage("تم تحديث الملاحظة")
+        }
+        return ok
+    }
+
+    fun deleteHadithNote(noteId: String): Boolean {
+        val ok = repository.deleteHadithNote(noteId)
+        if (ok) {
+            showMessage("تم حذف الملاحظة")
+        }
+        return ok
     }
 
     fun openCardDialog(hadith: Hadith, collectionName: String) {

@@ -31,6 +31,7 @@ class MishkatUserDatabase private constructor(
 
     init {
         migrateLegacyJsonIfNeeded()
+        ensureMultiNotesMigrated()
         seedPresetTagsIfNeeded()
     }
 
@@ -42,6 +43,7 @@ class MishkatUserDatabase private constructor(
     override fun onCreate(db: SQLiteDatabase) {
         createSchema(db)
         setMeta(db, META_SCHEMA_VERSION, DATABASE_VERSION.toString())
+        setMeta(db, META_MULTI_NOTES_MIGRATED, "true")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -49,6 +51,9 @@ class MishkatUserDatabase private constructor(
         db.beginTransaction()
         try {
             createSchema(db)
+            if (oldVersion < 2) {
+                migrateSingleNotesToMultiNotes(db)
+            }
             setMeta(db, META_LAST_UPGRADED_FROM, oldVersion.toString())
             setMeta(db, META_SCHEMA_VERSION, newVersion.toString())
             db.setTransactionSuccessful()
@@ -123,6 +128,18 @@ class MishkatUserDatabase private constructor(
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS hadith_notes (
+                note_id TEXT PRIMARY KEY,
+                hadith_uid TEXT NOT NULL,
+                note_text TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_hadith_notes_uid_time ON hadith_notes(hadith_uid, created_at DESC)")
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS personal_collections (
@@ -298,6 +315,52 @@ class MishkatUserDatabase private constructor(
         getMeta(readableDatabase, META_LAST_UPGRADED_FROM)?.toIntOrNull()
     }
 
+    /**
+     * Copies every non-blank row from the legacy single-note `notes` table into `hadith_notes`
+     * using deterministic IDs (`migrated_<uid>`) and CONFLICT_IGNORE so repeated runs never duplicate.
+     * Leaves the legacy `notes` table completely untouched.
+     */
+    internal fun migrateSingleNotesToMultiNotes(db: SQLiteDatabase) {
+        val hasLegacyTable = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notes'",
+            null
+        ).use { it.moveToFirst() }
+        if (hasLegacyTable) {
+            db.rawQuery("SELECT hadith_uid, note_text, updated_at FROM notes", null).use { c ->
+                while (c.moveToNext()) {
+                    val uid = if (c.isNull(0)) "" else c.getString(0).orEmpty()
+                    val text = if (c.isNull(1)) "" else c.getString(1).orEmpty().trim()
+                    val ts = if (c.isNull(2)) System.currentTimeMillis() else c.getLong(2)
+                    if (uid.isNotBlank() && text.isNotBlank()) {
+                        val cv = ContentValues().apply {
+                            put("note_id", "migrated_$uid")
+                            put("hadith_uid", uid)
+                            put("note_text", text)
+                            put("created_at", ts)
+                            put("updated_at", ts)
+                        }
+                        db.insertWithOnConflict("hadith_notes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                    }
+                }
+            }
+        }
+        setMeta(db, META_MULTI_NOTES_MIGRATED, "true")
+    }
+
+    private fun ensureMultiNotesMigrated() {
+        synchronized(dbLock) {
+            val db = writableDatabase
+            if (getMeta(db, META_MULTI_NOTES_MIGRATED) == "true") return
+            db.beginTransaction()
+            try {
+                migrateSingleNotesToMultiNotes(db)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
     private fun seedPresetTagsIfNeeded() {
         synchronized(dbLock) {
             val db = writableDatabase
@@ -383,6 +446,14 @@ class MishkatUserDatabase private constructor(
                                 put("updated_at", rec.updatedAt)
                             }
                             db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                            val multiCv = ContentValues().apply {
+                                put("note_id", "migrated_$hadithId")
+                                put("hadith_uid", hadithId)
+                                put("note_text", note.trim())
+                                put("created_at", rec.updatedAt)
+                                put("updated_at", rec.updatedAt)
+                            }
+                            db.insertWithOnConflict("hadith_notes", null, multiCv, SQLiteDatabase.CONFLICT_IGNORE)
                         }
                     }
                 }
@@ -530,11 +601,12 @@ class MishkatUserDatabase private constructor(
 
     companion object {
         const val DATABASE_NAME = "mishkat_user_data.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
 
         const val META_SCHEMA_VERSION = "schema_version"
         const val META_LAST_UPGRADED_FROM = "last_upgraded_from"
         const val META_LEGACY_JSON_MIGRATED = "legacy_json_migrated_v1"
+        const val META_MULTI_NOTES_MIGRATED = "multi_notes_migrated_v2"
         const val META_PRESET_TAGS_SEEDED = "preset_tags_seeded_v1"
 
         const val PREF_KEY_APP_PREFS_JSON = "app_preferences_json"

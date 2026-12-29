@@ -1,9 +1,21 @@
 package com.example.mishkat.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
@@ -13,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.mishkat.data.local.HadithNoteEntry
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
@@ -34,6 +48,7 @@ fun SavedScreen(viewModel: MainViewModel) {
     val bookmarks = viewModel.bookmarkFlow.collectAsState().value
     val historyItems = viewModel.historyFlow.collectAsState().value
     val notes = viewModel.notesFlow.collectAsState().value
+    val allHadithNotes = viewModel.hadithNotesFlow.collectAsState().value
     val progressList = viewModel.progressFlow.collectAsState().value
     val lastPosition = viewModel.lastReadingPositionFlow.collectAsState().value
     val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
@@ -41,11 +56,15 @@ fun SavedScreen(viewModel: MainViewModel) {
     val memorization = viewModel.memorizationFlow.collectAsState().value
     val backupLogs = viewModel.backupLogsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
     val gson = remember { Gson() }
 
     var activeTab by remember { mutableStateOf(0) } // 0 = Saved, 1 = Bookmarks, 2 = History, 3 = Notes
+    var editingNoteId by remember { mutableStateOf<String?>(null) }
+    var editNoteDraft by remember { mutableStateOf("") }
+    var pendingDeleteNote by remember { mutableStateOf<HadithNoteEntry?>(null) }
 
     val previewTextStyle = MaterialTheme.typography.bodyLarge.copy(
         fontFamily = readingFont,
@@ -73,7 +92,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${savedItems.size} مفضلة · ${bookmarks.size} علامة · ${notes.size} ملاحظة",
+                    text = "${savedItems.size} مفضلة · ${bookmarks.size} علامة · ${allHadithNotes.size} ملاحظة",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -197,31 +216,92 @@ fun SavedScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            val labels = listOf("المفضلة", "العلامات", "السجل", "الملاحظات")
-            val tags = listOf("saved_tab_favorites", "saved_tab_bookmarks", "saved_tab_history", "saved_tab_notes")
-            labels.forEachIndexed { index, label ->
-                SegmentedButton(
-                    selected = activeTab == index,
-                    onClick = { activeTab = index },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
+        val tabLabels = remember { listOf("المفضلة", "العلامات", "السجل", "الملاحظات") }
+        val tabTags = remember { listOf("saved_tab_favorites", "saved_tab_bookmarks", "saved_tab_history", "saved_tab_notes") }
+
+        Surface(
+            color = extColors.surfaceContainer,
+            shape = CircleShape,
+            border = BorderStroke(0.7.dp, extColors.cardBorder.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp)
+            ) {
+                val segmentWidth = maxWidth / tabLabels.size
+                val targetOffset = segmentWidth * activeTab
+                val indicatorOffset by animateDpAsState(
+                    targetValue = targetOffset,
+                    animationSpec = MishkatMotion.indicatorSpringDp,
+                    label = "SavedTabIndicatorOffset"
+                )
+                val finalOffset = if (reducedMotion) targetOffset else indicatorOffset
+
+                // Sliding active pill background (RTL-aware automatically via offset(x = ...))
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(tags[index])
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        .offset(x = finalOffset)
+                        .width(segmentWidth)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    tabLabels.forEachIndexed { index, label ->
+                        val selected = activeTab == index
+                        val labelColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.FAST_MS),
+                            label = "SavedTabLabelColor_$index"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable { activeTab = index }
+                                .testTag(tabTags[index]),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        when (activeTab) {
+        AnimatedContent(
+            targetState = activeTab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (reducedMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(MishkatMotion.standardTween(MishkatMotion.FAST_MS)) togetherWith
+                        fadeOut(MishkatMotion.standardTween(MishkatMotion.FAST_MS))
+                }
+            },
+            label = "SavedTabContent"
+        ) { currentTab ->
+        when (currentTab) {
             0 -> {
                 if (savedItems.isEmpty()) {
                     MishkatEmptyState(
@@ -252,8 +332,11 @@ fun SavedScreen(viewModel: MainViewModel) {
                             else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                             MishkatCard(
                                 onClick = { viewModel.openHadithDetail(hadith, colName, parsed) },
-                                reduceMotion = prefs.reduceMotion,
-                                cornerRadius = 20.dp
+                                reduceMotion = reducedMotion,
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                    .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -354,7 +437,10 @@ fun SavedScreen(viewModel: MainViewModel) {
                             else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                             MishkatCard(
                                 onClick = { viewModel.openHadithDetail(hadith, colName, siblings) },
-                                reduceMotion = prefs.reduceMotion
+                                reduceMotion = reducedMotion,
+                                modifier = Modifier
+                                    .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                    .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
@@ -448,7 +534,10 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                                 MishkatCard(
                                     onClick = { viewModel.openHadithDetail(hadith, colName, parsedHistory) },
-                                    reduceMotion = prefs.reduceMotion
+                                    reduceMotion = reducedMotion,
+                                    modifier = Modifier
+                                        .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                        .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
@@ -491,12 +580,26 @@ fun SavedScreen(viewModel: MainViewModel) {
             }
 
             3 -> {
-                val activeNotes = remember(notes) { notes.filter { it.note.isNotBlank() } }
+                val activeNotes = remember(allHadithNotes) {
+                    allHadithNotes
+                        .filter { it.note.isNotBlank() }
+                        .sortedWith(
+                            compareByDescending<HadithNoteEntry> { it.createdAt }
+                                .thenByDescending { it.updatedAt }
+                        )
+                }
+                val newestNoteIdPerHadith = remember(activeNotes) {
+                    val map = mutableMapOf<String, String>()
+                    activeNotes.forEach { entry ->
+                        map.putIfAbsent(entry.hadithId, entry.noteId)
+                    }
+                    map
+                }
                 if (activeNotes.isEmpty()) {
                     MishkatEmptyState(
                         icon = Icons.Rounded.EditNote,
                         title = "لا توجد ملاحظات شخصية بعد",
-                        subtitle = "افتح أي حديث لإضافة فائدة أو تعليق شخصي وسيُحفظ هنا دائماً دون إنترنت."
+                        subtitle = "افتح أي حديث لإضافة فوائد وتعليقات شخصية مستقلة وستُحفظ هنا دائماً دون إنترنت."
                     )
                 } else {
                     val localMap = remember(savedItems, historyItems, bookmarks) {
@@ -527,7 +630,7 @@ fun SavedScreen(viewModel: MainViewModel) {
 
                     var resolvedRemoteMap by remember { mutableStateOf<Map<String, Pair<Hadith, String>>>(emptyMap()) }
                     LaunchedEffect(activeNotes, localMap) {
-                        val missingIds = activeNotes.map { it.hadithId }.filter { it !in localMap && it !in resolvedRemoteMap }
+                        val missingIds = activeNotes.map { it.hadithId }.distinct().filter { it !in localMap && it !in resolvedRemoteMap }
                         if (missingIds.isNotEmpty()) {
                             val fetched = mutableMapOf<String, Pair<Hadith, String>>()
                             missingIds.forEach { uid ->
@@ -544,17 +647,26 @@ fun SavedScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(activeNotes, key = { "note_${it.hadithId}" }) { noteRec ->
+                        items(activeNotes, key = { "note_${it.noteId}" }) { noteRec ->
                             val resolved = localMap[noteRec.hadithId] ?: resolvedRemoteMap[noteRec.hadithId]
+                            val isNewestForHadith = newestNoteIdPerHadith[noteRec.hadithId] == noteRec.noteId
+                            val isEditing = editingNoteId == noteRec.noteId
+                            val wasEdited = noteRec.updatedAt > noteRec.createdAt + 1500L
+
                             MishkatCard(
                                 onClick = {
-                                    if (resolved != null) {
-                                        viewModel.openHadithDetail(resolved.first, resolved.second)
-                                    } else {
-                                        viewModel.openHadithByUid(noteRec.hadithId)
+                                    if (!isEditing) {
+                                        if (resolved != null) {
+                                            viewModel.openHadithDetail(resolved.first, resolved.second)
+                                        } else {
+                                            viewModel.openHadithByUid(noteRec.hadithId)
+                                        }
                                     }
                                 },
-                                reduceMotion = prefs.reduceMotion
+                                reduceMotion = reducedMotion,
+                                modifier = Modifier
+                                    .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                    .then(if (reducedMotion) Modifier else Modifier.animateContentSize(MishkatMotion.contentSpring))
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -565,36 +677,128 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = resolved?.let { (h, col) ->
-                                                col + (h.displayNumber?.let { " · حديث $it" } ?: "")
-                                            } ?: "حديث محفوظة له فائدة",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        MishkatIconBoxButton(
-                                            iconRes = R.drawable.ic_lucide_trash_2,
-                                            contentDescription = "حذف الملاحظة",
-                                            circular = true,
-                                            selected = true,
-                                            activeTint = MaterialTheme.colorScheme.error,
-                                            reduceMotion = prefs.reduceMotion,
-                                            onClick = { viewModel.saveHadithNote(noteRec.hadithId, "") }
-                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = resolved?.let { (h, col) ->
+                                                        col + (h.displayNumber?.let { " · حديث $it" } ?: "")
+                                                    } ?: "حديث محفوظة له فائدة",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (isNewestForHadith) {
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        shape = CircleShape
+                                                    ) {
+                                                        Text(
+                                                            text = "الأحدث",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = buildString {
+                                                    append(formatArabicDateTime(noteRec.createdAt))
+                                                    if (wasEdited) append(" · مُعدّلة")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (!isEditing) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = {
+                                                        editingNoteId = noteRec.noteId
+                                                        editNoteDraft = noteRec.note
+                                                    },
+                                                    modifier = Modifier.testTag("saved_edit_note_${noteRec.noteId}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Edit,
+                                                        contentDescription = "تعديل الملاحظة",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { pendingDeleteNote = noteRec },
+                                                    modifier = Modifier.testTag("saved_delete_note_${noteRec.noteId}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "حذف الملاحظة",
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = noteRec.note,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(12.dp)
+
+                                    if (isEditing) {
+                                        OutlinedTextField(
+                                            value = editNoteDraft,
+                                            onValueChange = { editNoteDraft = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            minLines = 2,
+                                            maxLines = 5,
+                                            shape = RoundedCornerShape(12.dp)
                                         )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    if (viewModel.updateHadithNote(noteRec.noteId, editNoteDraft)) {
+                                                        editingNoteId = null
+                                                        editNoteDraft = ""
+                                                    }
+                                                },
+                                                enabled = editNoteDraft.isNotBlank(),
+                                                shape = CircleShape,
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                            ) {
+                                                Text("حفظ التعديل")
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    editingNoteId = null
+                                                    editNoteDraft = ""
+                                                },
+                                                shape = CircleShape,
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("إلغاء")
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = noteRec.note,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.padding(12.dp)
+                                            )
+                                        }
                                     }
+
                                     resolved?.let { (h, col) ->
                                         val snippet = if (prefs.showTashkeel) h.fullText
                                         else ArabicNormalizer.stripTashkeelForDisplay(h.fullText)
@@ -622,6 +826,46 @@ fun SavedScreen(viewModel: MainViewModel) {
                 }
             }
         }
+        } // end AnimatedContent
+    }
+
+    pendingDeleteNote?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteNote = null },
+            title = {
+                Text(
+                    text = "حذف الملاحظة",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "هل أنت متأكد من حذف هذه الملاحظة نهائياً؟ لن تتأثر الملاحظات الأخرى لهذا الحديث.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteHadithNote(target.noteId)
+                        pendingDeleteNote = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("حذف", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteNote = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 }
 

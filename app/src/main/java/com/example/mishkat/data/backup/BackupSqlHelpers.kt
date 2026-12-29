@@ -115,6 +115,32 @@ internal fun insertNote(db: SQLiteDatabase, hadithUid: String, note: String, upd
         put("updated_at", updatedAt)
     }
     db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    val multiCv = ContentValues().apply {
+        put("note_id", "migrated_$hadithUid")
+        put("hadith_uid", hadithUid)
+        put("note_text", note.trim())
+        put("created_at", updatedAt)
+        put("updated_at", updatedAt)
+    }
+    db.insertWithOnConflict("hadith_notes", null, multiCv, SQLiteDatabase.CONFLICT_REPLACE)
+}
+
+internal fun insertHadithNote(
+    db: SQLiteDatabase,
+    noteId: String,
+    hadithUid: String,
+    note: String,
+    createdAt: Long,
+    updatedAt: Long
+) {
+    val cv = ContentValues().apply {
+        put("note_id", noteId)
+        put("hadith_uid", hadithUid)
+        put("note_text", note.trim())
+        put("created_at", createdAt)
+        put("updated_at", updatedAt)
+    }
+    db.insertWithOnConflict("hadith_notes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
 }
 
 internal fun insertCollection(db: SQLiteDatabase, col: BackupCollectionRecord) {

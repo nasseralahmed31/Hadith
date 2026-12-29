@@ -31,6 +31,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
     val items = viewModel.memorizationFlow.collectAsState().value
     val logs = viewModel.reviewLogsFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val ext = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
 
@@ -116,7 +117,8 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                 ) {
                     items(logs, key = { it.logId }) { log ->
                         val pair = resolvedMap[log.hadithUid]
-                        MishkatCard(reduceMotion = prefs.reduceMotion) {
+                        Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
+                        MishkatCard(reduceMotion = reducedMotion) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -140,6 +142,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                                 )
                             }
                         }
+                        }
                     }
                 }
             }
@@ -158,13 +161,14 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                 ) {
                     items(displayedItems, key = { it.hadithUid }) { item ->
                         val resolved = resolvedMap[item.hadithUid]
+                        Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                         MishkatCard(
                             onClick = {
                                 if (resolved != null) {
                                     viewModel.openHadithDetail(resolved.first, resolved.second, sourceLabel = "الحفظ والمراجعة")
                                 }
                             },
-                            reduceMotion = prefs.reduceMotion
+                            reduceMotion = reducedMotion
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -244,6 +248,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

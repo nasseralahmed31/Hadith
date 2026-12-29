@@ -351,6 +351,46 @@ internal fun UserDataRepository.queryNotes(db: SQLiteDatabase): List<NoteRecord>
     return out
 }
 
+internal fun UserDataRepository.queryHadithNotes(db: SQLiteDatabase): List<HadithNoteEntry> {
+    val out = mutableListOf<HadithNoteEntry>()
+    db.rawQuery(
+        "SELECT note_id, hadith_uid, note_text, created_at, updated_at FROM hadith_notes ORDER BY created_at DESC, updated_at DESC",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            val noteId = c.safeString(0)
+            val uid = c.safeString(1)
+            val note = c.safeString(2)
+            if (noteId.isNotBlank() && uid.isNotBlank() && note.isNotBlank()) {
+                out.add(HadithNoteEntry(noteId, uid, note, c.getLong(3), c.getLong(4)))
+            }
+        }
+    }
+    return out
+}
+
+private fun syncLegacyNoteRow(db: SQLiteDatabase, hadithUid: String) {
+    db.rawQuery(
+        "SELECT note_text, updated_at FROM hadith_notes WHERE hadith_uid = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        arrayOf(hadithUid)
+    ).use { c ->
+        if (c.moveToFirst()) {
+            val text = c.safeString(0)
+            val ts = c.getLong(1)
+            if (text.isNotBlank()) {
+                val cv = ContentValues().apply {
+                    put("hadith_uid", hadithUid)
+                    put("note_text", text)
+                    put("updated_at", ts)
+                }
+                db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                return
+            }
+        }
+    }
+    db.delete("notes", "hadith_uid = ?", arrayOf(hadithUid))
+}
+
 internal fun UserDataRepository.queryHistory(db: SQLiteDatabase): List<SavedHadithRecord> {
     val out = mutableListOf<SavedHadithRecord>()
     db.rawQuery("SELECT hadith_uid, collection_name, hadith_json, viewed_at FROM reading_history ORDER BY viewed_at DESC LIMIT 80", null).use { c ->
@@ -744,17 +784,131 @@ fun UserDataRepository.removeBookmarkDb(hadithUid: String) = synchronized(dbLock
 
 fun UserDataRepository.saveNoteDb(hadithUid: String, note: String, updatedAt: Long = System.currentTimeMillis()) = synchronized(dbLock) {
     val db = dbHelper.writableDatabase
-    if (note.isBlank()) {
-        db.delete("notes", "hadith_uid = ?", arrayOf(hadithUid))
-    } else {
-        val cv = ContentValues().apply {
-            put("hadith_uid", hadithUid)
-            put("note_text", note.trim())
-            put("updated_at", updatedAt)
+    db.beginTransaction()
+    try {
+        if (note.isBlank()) {
+            db.delete("hadith_notes", "hadith_uid = ?", arrayOf(hadithUid))
+            db.delete("notes", "hadith_uid = ?", arrayOf(hadithUid))
+        } else {
+            val clean = note.trim()
+            val multiCv = ContentValues().apply {
+                put("note_id", "migrated_$hadithUid")
+                put("hadith_uid", hadithUid)
+                put("note_text", clean)
+                put("created_at", updatedAt)
+                put("updated_at", updatedAt)
+            }
+            db.insertWithOnConflict("hadith_notes", null, multiCv, SQLiteDatabase.CONFLICT_REPLACE)
+            syncLegacyNoteRow(db, hadithUid)
         }
-        db.insertWithOnConflict("notes", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        db.setTransactionSuccessful()
+    } finally {
+        db.endTransaction()
     }
     setNotesCache(queryNotes(db))
+    setHadithNotesCache(queryHadithNotes(db))
+}
+
+fun UserDataRepository.addHadithNoteDb(
+    hadithUid: String,
+    note: String,
+    now: Long = System.currentTimeMillis()
+): HadithNoteEntry? {
+    val clean = note.trim()
+    if (hadithUid.isBlank() || clean.isBlank()) return null
+    return synchronized(dbLock) {
+        val db = dbHelper.writableDatabase
+        val entry = HadithNoteEntry(
+            noteId = "note_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+            hadithId = hadithUid,
+            note = clean,
+            createdAt = now,
+            updatedAt = now
+        )
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("note_id", entry.noteId)
+                put("hadith_uid", entry.hadithId)
+                put("note_text", entry.note)
+                put("created_at", entry.createdAt)
+                put("updated_at", entry.updatedAt)
+            }
+            db.insertOrThrow("hadith_notes", null, cv)
+            syncLegacyNoteRow(db, hadithUid)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        setNotesCache(queryNotes(db))
+        setHadithNotesCache(queryHadithNotes(db))
+        entry
+    }
+}
+
+fun UserDataRepository.updateHadithNoteDb(
+    noteId: String,
+    newText: String,
+    now: Long = System.currentTimeMillis()
+): Boolean {
+    val clean = newText.trim()
+    if (noteId.isBlank() || clean.isBlank()) return false
+    return synchronized(dbLock) {
+        val db = dbHelper.writableDatabase
+        var updated = false
+        db.beginTransaction()
+        try {
+            val hadithUid = db.rawQuery(
+                "SELECT hadith_uid FROM hadith_notes WHERE note_id = ?",
+                arrayOf(noteId)
+            ).use { c -> if (c.moveToFirst()) c.safeString(0) else "" }
+            if (hadithUid.isNotBlank()) {
+                val cv = ContentValues().apply {
+                    put("note_text", clean)
+                    put("updated_at", now)
+                }
+                updated = db.update("hadith_notes", cv, "note_id = ?", arrayOf(noteId)) > 0
+                if (updated) {
+                    syncLegacyNoteRow(db, hadithUid)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (updated) {
+            setNotesCache(queryNotes(db))
+            setHadithNotesCache(queryHadithNotes(db))
+        }
+        updated
+    }
+}
+
+fun UserDataRepository.deleteHadithNoteDb(noteId: String): Boolean {
+    if (noteId.isBlank()) return false
+    return synchronized(dbLock) {
+        val db = dbHelper.writableDatabase
+        var deleted = false
+        db.beginTransaction()
+        try {
+            val hadithUid = db.rawQuery(
+                "SELECT hadith_uid FROM hadith_notes WHERE note_id = ?",
+                arrayOf(noteId)
+            ).use { c -> if (c.moveToFirst()) c.safeString(0) else "" }
+            deleted = db.delete("hadith_notes", "note_id = ?", arrayOf(noteId)) > 0
+            if (hadithUid.isNotBlank()) {
+                syncLegacyNoteRow(db, hadithUid)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (deleted) {
+            setNotesCache(queryNotes(db))
+            setHadithNotesCache(queryHadithNotes(db))
+        }
+        deleted
+    }
 }
 
 fun UserDataRepository.saveHistoryDb(rec: SavedHadithRecord) = synchronized(dbLock) {
@@ -841,7 +995,9 @@ fun UserDataRepository.detectOrphanedUids(knownValidUids: Set<String>): Orphaned
     return OrphanedUserDataSummary(
         orphanedFavoriteUids = missing(favoritesFlow.value.map { it.id }),
         orphanedBookmarkUids = missing(bookmarksFlow.value.map { it.id }),
-        orphanedNoteUids = missing(notesFlow.value.map { it.hadithId }),
+        orphanedNoteUids = missing(
+            notesFlow.value.map { it.hadithId } + hadithNotesFlow.value.map { it.hadithId }
+        ),
         orphanedTagLinkUids = missing(allTagUids),
         orphanedCollectionLinkUids = missing(allColUids),
         orphanedReadStateUids = missing(readStatesFlow.value.keys),
@@ -859,6 +1015,7 @@ fun UserDataRepository.removeOrphanedUidManually(uid: String) = synchronized(dbL
         db.delete("favorites", "hadith_uid = ?", arrayOf(uid))
         db.delete("bookmarks", "hadith_uid = ?", arrayOf(uid))
         db.delete("notes", "hadith_uid = ?", arrayOf(uid))
+        db.delete("hadith_notes", "hadith_uid = ?", arrayOf(uid))
         db.delete("hadith_tags", "hadith_uid = ?", arrayOf(uid))
         db.delete("collection_hadiths", "hadith_uid = ?", arrayOf(uid))
         db.delete("read_states", "hadith_uid = ?", arrayOf(uid))

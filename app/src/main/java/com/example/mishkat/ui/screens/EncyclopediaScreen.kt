@@ -22,7 +22,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +39,7 @@ import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import kotlin.math.roundToInt
 
 @Composable
 fun EncyclopediaScreen(viewModel: MainViewModel) {
@@ -45,6 +50,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
     val topicHadiths = viewModel.topicHadiths
     val isLoading = viewModel.isLoadingTopicHadiths
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val extColors = LocalMishkatColors.current
 
     val navLevel = when {
@@ -52,6 +58,11 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
         selectedCategory != null -> 1
         else -> 0
     }
+    val headerState = rememberCollapsibleHeaderState(maxCollapseDp = 64.dp)
+    LaunchedEffect(navLevel, viewModel.encyclopediaHubTab) {
+        headerState.reset()
+    }
+    val collapseFraction = if (reducedMotion) 0f else headerState.collapseFraction
 
     AnimatedContent(
         targetState = navLevel,
@@ -67,6 +78,13 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (level == 0 && !reducedMotion) {
+                        Modifier.nestedScroll(headerState.nestedScrollConnection)
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             when (level) {
@@ -76,7 +94,13 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                         text = if (hubTab == 0) "الموسوعة الحديثية" else "الموسوعة الحديثية الموضوعية",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.graphicsLayer {
+                            val s = 1f - (collapseFraction * 0.12f)
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                        }
                     )
                     Text(
                         text = if (hubTab == 0) {
@@ -85,9 +109,23 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             "تصفح الأحاديث مصنفةً حسب الموضوعات والأبواب"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clipToBounds()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val collapsedH = (placeable.height * (1f - collapseFraction)).roundToInt().coerceAtLeast(0)
+                                layout(placeable.width, collapsedH) {
+                                    if (collapsedH > 0) {
+                                        placeable.placeRelative(0, collapsedH - placeable.height)
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                alpha = (1f - collapseFraction * 1.4f).coerceIn(0f, 1f)
+                            }
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height((12f * (1f - collapseFraction * 0.5f)).dp))
 
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val labels = listOf(
@@ -363,13 +401,15 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     ) {
                         items(cat.topics, key = { it.id }) { t ->
                             val isFav = t.id in prefs.favoriteTopicIds
-                            SubtopicRowCard(
-                                topic = t,
-                                isFavorite = isFav,
-                                reduceMotion = prefs.reduceMotion,
-                                onToggleFavorite = { viewModel.toggleFavoriteTopic(t.id) },
-                                onClick = { viewModel.selectTopic(t) }
-                            )
+                            Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
+                                SubtopicRowCard(
+                                    topic = t,
+                                    isFavorite = isFav,
+                                    reduceMotion = reducedMotion,
+                                    onToggleFavorite = { viewModel.toggleFavoriteTopic(t.id) },
+                                    onClick = { viewModel.selectTopic(t) }
+                                )
+                            }
                         }
                     }
                 }
@@ -498,14 +538,16 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
                                     items(topicHadiths, key = { it.hadith.uniqueId }) { item ->
-                                        HadithCard(
-                                            hadith = item.hadith,
-                                            collectionName = item.collectionName,
-                                            viewModel = viewModel,
-                                            onOpenDetail = {
-                                                viewModel.openHadithDetail(item.hadith, item.collectionName, siblings)
-                                            }
-                                        )
+                                        Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
+                                            HadithCard(
+                                                hadith = item.hadith,
+                                                collectionName = item.collectionName,
+                                                viewModel = viewModel,
+                                                onOpenDetail = {
+                                                    viewModel.openHadithDetail(item.hadith, item.collectionName, siblings)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }

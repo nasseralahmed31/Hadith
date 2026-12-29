@@ -3,6 +3,7 @@ package com.example.mishkat.ui.components
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,7 +49,7 @@ import com.example.mishkat.util.HadithCopyHelper
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HadithCard(
     hadith: Hadith,
@@ -147,7 +148,12 @@ fun HadithCard(
             .fillMaxWidth()
             .then(
                 if (reducedMotion) Modifier
-                else Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
+                else Modifier.animateContentSize(animationSpec = MishkatMotion.contentSpring)
+            )
+            .mishkatSharedHadithBounds(
+                hadithUid = hadith.uniqueId,
+                reducedMotion = reducedMotion,
+                isDetailDestination = false
             )
             .graphicsLayer {
                 scaleX = scale
@@ -244,7 +250,8 @@ fun HadithCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.mishkatSharedHadithTitle(hadith.uniqueId, reducedMotion)
                             )
                         }
 

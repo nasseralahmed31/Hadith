@@ -3,10 +3,19 @@ package com.example.mishkat.ui.components
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +23,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +32,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +98,40 @@ fun HadithActionsGrid(
     var showQuickCollectionsSheet by rememberSaveable(uid) { mutableStateOf(false) }
     var showCreateCollectionDialog by rememberSaveable(uid) { mutableStateOf(false) }
     var createCollectionError by remember(uid) { mutableStateOf<String?>(null) }
+
+    // 1-second copy checkmark confirmation
+    var copyConfirmActive by remember(uid) { mutableStateOf(false) }
+    LaunchedEffect(copyConfirmActive) {
+        if (copyConfirmActive) {
+            delay(MishkatMotion.COPY_CHECK_HOLD_MS)
+            copyConfirmActive = false
+        }
+    }
+
+    // Light spring pop triggers for Favorite (heart) and Memorization (bookmark)
+    var favoritePopToken by remember(uid) { mutableIntStateOf(0) }
+    val favoritePopScale = remember(uid) { Animatable(1f) }
+    LaunchedEffect(favoritePopToken) {
+        if (favoritePopToken > 0 && !reducedMotion) {
+            favoritePopScale.snapTo(1f)
+            favoritePopScale.animateTo(1.26f, animationSpec = tween(durationMillis = 85))
+            favoritePopScale.animateTo(1f, animationSpec = MishkatMotion.popSpring)
+        } else {
+            favoritePopScale.snapTo(1f)
+        }
+    }
+
+    var memorizePopToken by remember(uid) { mutableIntStateOf(0) }
+    val memorizePopScale = remember(uid) { Animatable(1f) }
+    LaunchedEffect(memorizePopToken) {
+        if (memorizePopToken > 0 && !reducedMotion) {
+            memorizePopScale.snapTo(1f)
+            memorizePopScale.animateTo(1.26f, animationSpec = tween(durationMillis = 85))
+            memorizePopScale.animateTo(1f, animationSpec = MishkatMotion.popSpring)
+        } else {
+            memorizePopScale.snapTo(1f)
+        }
+    }
 
     val debouncedShare = rememberDebouncedAction(cooldownMs = 350L) {
         val fullBody = HadithCopyHelper.buildFullHadithCopyText(hadith)
@@ -153,17 +199,58 @@ fun HadithActionsGrid(
                         clipLabel = "Hadith"
                     )
                     viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
+                    copyConfirmActive = true
                 }
             ) { isPressed, isMenuActive ->
-                PillActionIconVisual(
-                    iconRes = R.drawable.ic_lucide_copy,
-                    contentDescription = "نسخ الحديث",
-                    tint = if (isMenuActive || isPressed) MaterialTheme.colorScheme.primary else defaultIconTint,
-                    isPressed = isPressed,
-                    isHighlighted = isMenuActive,
-                    highlightBg = if (isMenuActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else activeIconBg,
-                    reduceMotion = reducedMotion
-                )
+                val copyTint = when {
+                    copyConfirmActive || isMenuActive || isPressed -> MaterialTheme.colorScheme.primary
+                    else -> defaultIconTint
+                }
+                val copyBg = when {
+                    copyConfirmActive || isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    isPressed -> activeIconBg.copy(alpha = 0.7f)
+                    else -> Color.Transparent
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(copyBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = copyConfirmActive,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                (scaleIn(initialScale = 0.65f, animationSpec = MishkatMotion.standardTween(MishkatMotion.FAST_MS)) +
+                                    fadeIn(MishkatMotion.standardTween(MishkatMotion.FAST_MS))) togetherWith
+                                    (scaleOut(targetScale = 0.7f, animationSpec = MishkatMotion.standardTween(110)) +
+                                        fadeOut(MishkatMotion.standardTween(110)))
+                            }
+                        },
+                        label = "CopyCheckmarkTransition"
+                    ) { isCopied ->
+                        if (isCopied) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "تم نسخ الحديث",
+                                tint = copyTint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .testTag("action_copy_check_$uid")
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_copy),
+                                contentDescription = "نسخ الحديث",
+                                tint = copyTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             // 2. مشاركة — Share
@@ -179,13 +266,17 @@ fun HadithActionsGrid(
                     .testTag("action_share_$uid")
             )
 
-            // 3. المفضلة — Heart (independent from Memorization/Bookmark)
+            // 3. المفضلة — Heart (independent from Memorization/Bookmark) with spring pop
             PillActionIconButton(
                 iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
                 contentDescription = if (isSaved) "إزالة من المفضلة" else "المفضلة",
                 tint = if (isSaved) extColors.favoriteActive else defaultIconTint,
+                popScale = favoritePopScale.value,
                 reduceMotion = reducedMotion,
-                onClick = { viewModel.toggleSaveHadith(hadith, collectionName) },
+                onClick = {
+                    favoritePopToken++
+                    viewModel.toggleSaveHadith(hadith, collectionName)
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -237,13 +328,15 @@ fun HadithActionsGrid(
                 }
             )
 
-            // 5. إضافة للحفظ — Bookmark (independent memorization toggle)
+            // 5. إضافة للحفظ — Bookmark (independent memorization toggle) with spring pop
             PillActionIconButton(
                 iconRes = if (isMemorizing) R.drawable.ic_lucide_bookmark_filled else R.drawable.ic_lucide_bookmark,
                 contentDescription = if (isMemorizing) "إزالة من قائمة الحفظ" else "إضافة للحفظ",
                 tint = if (isMemorizing) MaterialTheme.colorScheme.primary else defaultIconTint,
+                popScale = memorizePopScale.value,
                 reduceMotion = reducedMotion,
                 onClick = {
+                    memorizePopToken++
                     if (isMemorizing) {
                         viewModel.userDataRepo.removeMemorizationItem(uid)
                         viewModel.showMessage("أُزيل الحديث من قائمة الحفظ")
@@ -334,6 +427,7 @@ private fun PillActionIconButton(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    popScale: Float = 1f,
     reduceMotion: Boolean = false
 ) {
     val view = LocalView.current
@@ -364,6 +458,7 @@ private fun PillActionIconButton(
             isPressed = isPressed,
             isHighlighted = false,
             highlightBg = highlightBg,
+            popScale = popScale,
             reduceMotion = reduceMotion
         )
     }
@@ -377,16 +472,18 @@ private fun PillActionIconVisual(
     isPressed: Boolean,
     isHighlighted: Boolean,
     highlightBg: Color,
-    reduceMotion: Boolean
+    reduceMotion: Boolean,
+    popScale: Float = 1f
 ) {
-    val scale by animateFloatAsState(
+    val pressScale by animateFloatAsState(
         targetValue = if (isPressed && !reduceMotion) 0.90f else 1f,
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 560f),
         label = "PillIconScale"
     )
+    val finalScale = pressScale * popScale
     val animTint by animateColorAsState(
         targetValue = tint,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = MishkatMotion.standardTween(120),
         label = "PillIconTint"
     )
     val bg by animateColorAsState(
@@ -395,7 +492,7 @@ private fun PillActionIconVisual(
             isPressed -> highlightBg.copy(alpha = 0.7f)
             else -> Color.Transparent
         },
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = MishkatMotion.standardTween(120),
         label = "PillIconBg"
     )
 
@@ -403,8 +500,8 @@ private fun PillActionIconVisual(
         modifier = Modifier
             .size(36.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = finalScale
+                scaleY = finalScale
             }
             .clip(CircleShape)
             .background(bg),

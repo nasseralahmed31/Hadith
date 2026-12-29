@@ -3,8 +3,9 @@ package com.example.mishkat.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,7 +27,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -75,7 +78,7 @@ fun HadithGlossAccordion(
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 200),
+        animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.STANDARD_MS),
         label = "GlossChevronRotation"
     )
 
@@ -155,9 +158,11 @@ fun HadithGlossAccordion(
         AnimatedVisibility(
             visible = expanded,
             enter = if (reducedMotion) EnterTransition.None
-            else expandVertically(tween(220)) + fadeIn(tween(180)),
+            else expandVertically(animationSpec = MishkatMotion.contentSpring) +
+                fadeIn(animationSpec = MishkatMotion.standardTween(MishkatMotion.STANDARD_MS)),
             exit = if (reducedMotion) ExitTransition.None
-            else shrinkVertically(tween(180)) + fadeOut(tween(140))
+            else shrinkVertically(animationSpec = MishkatMotion.contentSpring) +
+                fadeOut(animationSpec = MishkatMotion.standardTween(MishkatMotion.FAST_MS))
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -270,6 +275,7 @@ fun HadithGlossAccordion(
 
                         else -> {
                             val list = words.orEmpty()
+                            val slidePx = with(LocalDensity.current) { 8.dp.toPx() }
                             list.forEachIndexed { index, item ->
                                 if (index > 0) {
                                     HorizontalDivider(
@@ -277,7 +283,34 @@ fun HadithGlossAccordion(
                                         color = extColors.cardBorder.copy(alpha = 0.7f)
                                     )
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val shouldStagger = !reducedMotion && index < MishkatMotion.MAX_STAGGER_ITEMS
+                                val wordAlpha = remember(hadithUid, index, expanded) {
+                                    Animatable(if (shouldStagger && expanded) 0f else 1f)
+                                }
+                                val wordOffset = remember(hadithUid, index, expanded) {
+                                    Animatable(if (shouldStagger && expanded) slidePx else 0f)
+                                }
+                                LaunchedEffect(hadithUid, index, expanded, shouldStagger) {
+                                    if (expanded && shouldStagger) {
+                                        val delayMs = (index * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(240)
+                                        if (delayMs > 0) delay(delayMs.toLong())
+                                        wordAlpha.animateTo(1f, animationSpec = MishkatMotion.standardTween(MishkatMotion.STANDARD_MS))
+                                    }
+                                }
+                                LaunchedEffect(hadithUid, index, expanded, shouldStagger) {
+                                    if (expanded && shouldStagger) {
+                                        val delayMs = (index * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(240)
+                                        if (delayMs > 0) delay(delayMs.toLong())
+                                        wordOffset.animateTo(0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f))
+                                    }
+                                }
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = wordAlpha.value
+                                        translationY = wordOffset.value
+                                    }
+                                ) {
                                     Text(
                                         text = item.word,
                                         style = MaterialTheme.typography.bodyLarge.copy(

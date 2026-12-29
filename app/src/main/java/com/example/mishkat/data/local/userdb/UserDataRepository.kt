@@ -85,6 +85,9 @@ class UserDataRepository(
     private val _notesFlow = MutableStateFlow<List<NoteRecord>>(emptyList())
     val notesFlow: StateFlow<List<NoteRecord>> = _notesFlow.asStateFlow()
 
+    private val _hadithNotesFlow = MutableStateFlow<List<HadithNoteEntry>>(emptyList())
+    val hadithNotesFlow: StateFlow<List<HadithNoteEntry>> = _hadithNotesFlow.asStateFlow()
+
     private val _historyFlow = MutableStateFlow<List<SavedHadithRecord>>(emptyList())
     val historyFlow: StateFlow<List<SavedHadithRecord>> = _historyFlow.asStateFlow()
 
@@ -123,6 +126,7 @@ class UserDataRepository(
             _favoritesFlow.value = queryFavorites(db)
             _bookmarksFlow.value = queryBookmarks(db)
             _notesFlow.value = queryNotes(db)
+            _hadithNotesFlow.value = queryHadithNotes(db)
             _historyFlow.value = queryHistory(db)
             _progressFlow.value = queryProgress(db)
             _scheduleFlow.value = querySchedules(db)
@@ -550,6 +554,7 @@ class UserDataRepository(
     internal fun setFavoritesCache(list: List<SavedHadithRecord>) { _favoritesFlow.value = list }
     internal fun setBookmarksCache(list: List<BookmarkRecord>) { _bookmarksFlow.value = list }
     internal fun setNotesCache(list: List<NoteRecord>) { _notesFlow.value = list }
+    internal fun setHadithNotesCache(list: List<HadithNoteEntry>) { _hadithNotesFlow.value = list }
     internal fun setHistoryCache(list: List<SavedHadithRecord>) { _historyFlow.value = list }
     internal fun setProgressCache(list: List<ReadingProgressRecord>) { _progressFlow.value = list }
     internal fun setSchedulesCache(list: List<NotificationScheduleRecord>) { _scheduleFlow.value = list }

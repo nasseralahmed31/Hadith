@@ -14,6 +14,9 @@ import com.example.mishkat.data.local.userdb.saveNoteDb
 import com.example.mishkat.data.local.userdb.saveProgressDb
 import com.example.mishkat.data.local.userdb.saveReadingPlanStatsDb
 import com.example.mishkat.data.local.userdb.saveScheduleDb
+import com.example.mishkat.data.local.userdb.addHadithNoteDb
+import com.example.mishkat.data.local.userdb.deleteHadithNoteDb
+import com.example.mishkat.data.local.userdb.updateHadithNoteDb
 import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -41,6 +44,14 @@ data class BookmarkRecord(
 data class NoteRecord(
     val hadithId: String,
     val note: String,
+    val updatedAt: Long
+)
+
+data class HadithNoteEntry(
+    val noteId: String,
+    val hadithId: String,
+    val note: String,
+    val createdAt: Long,
     val updatedAt: Long
 )
 
@@ -98,6 +109,7 @@ class ExtendedStorage(
     val progressFlow: StateFlow<List<ReadingProgressRecord>> = userRepo.progressFlow
     val bookmarkFlow: StateFlow<List<BookmarkRecord>> = userRepo.bookmarksFlow
     val notesFlow: StateFlow<List<NoteRecord>> = userRepo.notesFlow
+    val hadithNotesFlow: StateFlow<List<HadithNoteEntry>> = userRepo.hadithNotesFlow
     val scheduleFlow: StateFlow<List<NotificationScheduleRecord>> = userRepo.scheduleFlow
     val historyFlow: StateFlow<List<SavedHadithRecord>> = userRepo.historyFlow
     val prefsFlow: StateFlow<AppPreferences> = userRepo.prefsFlow
@@ -135,6 +147,18 @@ class ExtendedStorage(
     fun getNote(hadithId: String): String? {
         return notesFlow.value.find { it.hadithId == hadithId }?.note
     }
+
+    fun addHadithNote(hadithId: String, note: String): HadithNoteEntry? =
+        userRepo.addHadithNoteDb(hadithId, note)
+
+    fun updateHadithNote(noteId: String, newText: String): Boolean =
+        userRepo.updateHadithNoteDb(noteId, newText)
+
+    fun deleteHadithNote(noteId: String): Boolean =
+        userRepo.deleteHadithNoteDb(noteId)
+
+    fun getNotesForHadith(hadithId: String): List<HadithNoteEntry> =
+        hadithNotesFlow.value.filter { it.hadithId == hadithId }
 
     fun saveSchedule(schedule: NotificationScheduleRecord) {
         userRepo.saveScheduleDb(schedule)

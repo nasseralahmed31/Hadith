@@ -3,7 +3,7 @@ package com.example.mishkat
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
@@ -11,26 +11,55 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,7 +67,11 @@ import com.example.R
 import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.GlossesOfflineStatusBanner
+import com.example.mishkat.ui.components.LocalActiveSharedHadithUid
+import com.example.mishkat.ui.components.LocalAnimatedVisibilityScope
 import com.example.mishkat.ui.components.LocalReducedMotion
+import com.example.mishkat.ui.components.LocalSharedTransitionScope
+import com.example.mishkat.ui.components.MishkatMotion
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.screens.audit.AuditCenterScreen
 import com.example.mishkat.ui.screens.userdata.*
@@ -46,6 +79,7 @@ import com.example.mishkat.ui.screens.wird.WirdScreen
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.MishkatTheme
 import com.example.mishkat.util.NotificationHelper
+import kotlinx.coroutines.CancellationException
 
 class MainActivity : ComponentActivity() {
 
@@ -117,13 +151,20 @@ class MainActivity : ComponentActivity() {
                     setOf("personal_collections", "tags", "memorization", "backup", "user_data")
                 }
 
-                BackHandler(
-                    enabled = detailContext != null ||
-                        viewModel.selectedNarrator != null ||
-                        viewModel.selectedTopic != null ||
-                        viewModel.selectedCategory != null ||
-                        viewModel.currentTab != "home"
-                ) {
+                val canNavigateBack = detailContext != null ||
+                    viewModel.selectedNarrator != null ||
+                    viewModel.selectedTopic != null ||
+                    viewModel.selectedCategory != null ||
+                    viewModel.currentTab != "home"
+
+                var backSwipeProgress by remember { mutableFloatStateOf(0f) }
+                val smoothedBackProgress by animateFloatAsState(
+                    targetValue = if (reducedMotion) 0f else backSwipeProgress,
+                    animationSpec = MishkatMotion.boundsSpring,
+                    label = "PredictiveBackScale"
+                )
+
+                fun handleBackNavigation() {
                     when {
                         detailContext != null -> viewModel.closeHadithDetail()
                         viewModel.currentTab == "wird" && viewModel.wirdSubScreen != "overview" -> {
@@ -149,22 +190,66 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                PredictiveBackHandler(enabled = canNavigateBack) { progressFlow ->
+                    try {
+                        progressFlow.collect { backEvent ->
+                            backSwipeProgress = backEvent.progress.coerceIn(0f, 1f)
+                        }
+                        backSwipeProgress = 0f
+                        handleBackNavigation()
+                    } catch (_: CancellationException) {
+                        backSwipeProgress = 0f
+                    }
+                }
+
                 val showBottomBar = detailContext == null && viewModel.currentTab !in secondaryTabs
                 val tabStateHolder = rememberSaveableStateHolder()
+                val activeSharedUid = detailContext?.hadith?.uniqueId ?: viewModel.lastSharedHadithUid
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    snackbarHost = {
+                        AnimatedContent(
+                            targetState = snackbarHostState.currentSnackbarData,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (slideInVertically(MishkatMotion.standardTween()) { it } +
+                                        fadeIn(MishkatMotion.standardTween())) togetherWith
+                                        (slideOutVertically(MishkatMotion.standardTween(MishkatMotion.FAST_MS)) { it } +
+                                            fadeOut(MishkatMotion.standardTween(MishkatMotion.FAST_MS)))
+                                }
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("mishkat_snackbar_host"),
+                            label = "MishkatSnackbarSlide"
+                        ) { data ->
+                            if (data != null) {
+                                Snackbar(
+                                    snackbarData = data,
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                    actionColor = MaterialTheme.colorScheme.inversePrimary
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth().height(0.dp))
+                            }
+                        }
+                    },
                     bottomBar = {
                         AnimatedVisibility(
                             visible = showBottomBar,
                             enter = if (reducedMotion) EnterTransition.None
-                            else expandVertically(tween(180)) + fadeIn(tween(160)),
+                            else expandVertically(MishkatMotion.standardTween(180)) + fadeIn(MishkatMotion.standardTween(160)),
                             exit = if (reducedMotion) ExitTransition.None
-                            else shrinkVertically(tween(150)) + fadeOut(tween(120))
+                            else shrinkVertically(MishkatMotion.standardTween(150)) + fadeOut(MishkatMotion.standardTween(120))
                         ) {
                             MishkatBottomBar(
                                 currentTab = viewModel.currentTab,
+                                reducedMotion = reducedMotion,
                                 onSelectTab = { viewModel.navigateToTab(it) }
                             )
                         }
@@ -178,76 +263,112 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             GlossesOfflineStatusBanner()
-                            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
-                            // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = detailContext == null,
-                                enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(180)),
-                                exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(150)),
-                                label = "TabHostVisibility"
-                            ) {
-                                AnimatedContent(
-                                    targetState = viewModel.currentTab,
-                                    transitionSpec = {
-                                        if (reducedMotion) {
-                                            EnterTransition.None togetherWith ExitTransition.None
-                                        } else {
-                                            fadeIn(tween(170)) togetherWith fadeOut(tween(120))
+                            @OptIn(ExperimentalSharedTransitionApi::class)
+                            SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                CompositionLocalProvider(
+                                    LocalSharedTransitionScope provides this,
+                                    LocalActiveSharedHadithUid provides activeSharedUid
+                                ) {
+                                    val screenScale = 1f - (smoothedBackProgress * 0.08f)
+                                    val cornerDp = (smoothedBackProgress * 22f).dp
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
+                                        // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = detailContext == null,
+                                            enter = if (reducedMotion) EnterTransition.None else fadeIn(MishkatMotion.standardTween(180)),
+                                            exit = if (reducedMotion) ExitTransition.None else fadeOut(MishkatMotion.standardTween(150)),
+                                            label = "TabHostVisibility"
+                                        ) {
+                                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                                AnimatedContent(
+                                                    targetState = viewModel.currentTab,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer {
+                                                            if (detailContext == null && smoothedBackProgress > 0f) {
+                                                                scaleX = screenScale
+                                                                scaleY = screenScale
+                                                                shape = RoundedCornerShape(cornerDp)
+                                                                clip = true
+                                                            }
+                                                        },
+                                                    transitionSpec = {
+                                                        if (reducedMotion) {
+                                                            EnterTransition.None togetherWith ExitTransition.None
+                                                        } else {
+                                                            fadeIn(MishkatMotion.standardTween(170)) togetherWith
+                                                                fadeOut(MishkatMotion.standardTween(120))
+                                                        }
+                                                    },
+                                                    label = "TabTransition"
+                                                ) { tab ->
+                                                    tabStateHolder.SaveableStateProvider(key = tab) {
+                                                        when (tab) {
+                                                            "home" -> HomeScreen(viewModel)
+                                                            "search" -> SearchScreen(viewModel)
+                                                            "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                                            "collections" -> CollectionsScreen(viewModel)
+                                                            "book" -> BookScreen(viewModel)
+                                                            "qudsi" -> QudsiScreen(viewModel)
+                                                            "narrators" -> NarratorsScreen(viewModel)
+                                                            "random" -> RandomHadithScreen(viewModel)
+                                                            "saved" -> SavedScreen(viewModel)
+                                                            "personal_collections" -> PersonalCollectionsScreen(viewModel)
+                                                            "tags" -> TagsScreen(viewModel)
+                                                            "memorization" -> MemorizationScreen(viewModel)
+                                                            "backup" -> BackupRestoreScreen(viewModel)
+                                                            "user_data" -> UserDataOverviewScreen(viewModel)
+                                                            "more" -> MoreScreen(viewModel)
+                                                            "wird" -> WirdScreen(viewModel)
+                                                            "settings" -> SettingsScreen(viewModel)
+                                                            "audit_center" -> AuditCenterScreen(viewModel)
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
-                                    },
-                                    label = "TabTransition"
-                                ) { tab ->
-                                    tabStateHolder.SaveableStateProvider(key = tab) {
-                                        when (tab) {
-                                            "home" -> HomeScreen(viewModel)
-                                            "search" -> SearchScreen(viewModel)
-                                            "encyclopedia" -> EncyclopediaScreen(viewModel)
-                                            "collections" -> CollectionsScreen(viewModel)
-                                            "book" -> BookScreen(viewModel)
-                                            "qudsi" -> QudsiScreen(viewModel)
-                                            "narrators" -> NarratorsScreen(viewModel)
-                                            "random" -> RandomHadithScreen(viewModel)
-                                            "saved" -> SavedScreen(viewModel)
-                                            "personal_collections" -> PersonalCollectionsScreen(viewModel)
-                                            "tags" -> TagsScreen(viewModel)
-                                            "memorization" -> MemorizationScreen(viewModel)
-                                            "backup" -> BackupRestoreScreen(viewModel)
-                                            "user_data" -> UserDataOverviewScreen(viewModel)
-                                            "more" -> MoreScreen(viewModel)
-                                            "wird" -> WirdScreen(viewModel)
-                                            "settings" -> SettingsScreen(viewModel)
-                                            "audit_center" -> AuditCenterScreen(viewModel)
-                                        }
-                                    }
-                                }
-                            }
 
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = detailContext != null,
-                                enter = if (reducedMotion) {
-                                    EnterTransition.None
-                                } else {
-                                    slideInHorizontally(tween(240)) { -it / 5 } + fadeIn(tween(200))
-                                },
-                                exit = if (reducedMotion) {
-                                    ExitTransition.None
-                                } else {
-                                    slideOutHorizontally(tween(200)) { -it / 5 } + fadeOut(tween(160))
-                                },
-                                label = "DetailOverlayTransition"
-                            ) {
-                                val activeDetail = detailContext ?: cachedDetailContext
-                                if (activeDetail != null) {
-                                    Surface(
-                                        modifier = Modifier.fillMaxSize(),
-                                        color = MaterialTheme.colorScheme.background
-                                    ) {
-                                        HadithDetailScreen(detail = activeDetail, viewModel = viewModel)
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = detailContext != null,
+                                            enter = if (reducedMotion) {
+                                                EnterTransition.None
+                                            } else {
+                                                slideInHorizontally(MishkatMotion.standardTween(MishkatMotion.EMPHASIZED_MS)) { -it / 6 } +
+                                                    fadeIn(MishkatMotion.standardTween(MishkatMotion.STANDARD_MS))
+                                            },
+                                            exit = if (reducedMotion) {
+                                                ExitTransition.None
+                                            } else {
+                                                slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 6 } +
+                                                    fadeOut(MishkatMotion.standardTween(160))
+                                            },
+                                            label = "DetailOverlayTransition"
+                                        ) {
+                                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                                val activeDetail = detailContext ?: cachedDetailContext
+                                                if (activeDetail != null) {
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .graphicsLayer {
+                                                                if (smoothedBackProgress > 0f) {
+                                                                    scaleX = screenScale
+                                                                    scaleY = screenScale
+                                                                    shape = RoundedCornerShape(cornerDp)
+                                                                    clip = true
+                                                                }
+                                                            },
+                                                        color = MaterialTheme.colorScheme.background
+                                                    ) {
+                                                        HadithDetailScreen(detail = activeDetail, viewModel = viewModel)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
 
                         HadithReferenceBottomSheet(viewModel)
@@ -285,6 +406,7 @@ private data class NavTabItem(
 @Composable
 private fun MishkatBottomBar(
     currentTab: String,
+    reducedMotion: Boolean,
     onSelectTab: (String) -> Unit
 ) {
     val extColors = LocalMishkatColors.current
@@ -298,44 +420,111 @@ private fun MishkatBottomBar(
         )
     }
 
+    val selectedIndex = items.indexOfFirst { item ->
+        currentTab == item.key ||
+            (item.key == "encyclopedia" && currentTab in setOf("collections", "book", "qudsi")) ||
+            (item.key == "saved" && currentTab in setOf("personal_collections", "tags", "memorization", "backup", "user_data")) ||
+            (item.key == "more" && currentTab in setOf("settings", "random", "narrators"))
+    }.coerceAtLeast(0)
+
     Column {
         HorizontalDivider(color = extColors.cardBorder)
-        NavigationBar(
-            containerColor = extColors.surfaceBright,
-            tonalElevation = 0.dp
+        Surface(
+            color = extColors.surfaceBright,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            items.forEach { item ->
-                val selected = currentTab == item.key ||
-                    (item.key == "encyclopedia" && currentTab in setOf("collections", "book", "qudsi")) ||
-                    (item.key == "saved" && currentTab in setOf("personal_collections", "tags", "memorization", "backup", "user_data")) ||
-                    (item.key == "more" && currentTab in setOf("settings", "random", "narrators"))
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onSelectTab(item.key) },
-                    modifier = Modifier.testTag("nav_tab_${item.key}"),
-                    icon = {
-                        Icon(
-                            painter = painterResource(id = item.iconRes),
-                            contentDescription = item.label,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                val itemWidth = maxWidth / items.size
+                val targetX = itemWidth * selectedIndex
+                val animatedX by animateDpAsState(
+                    targetValue = targetX,
+                    animationSpec = MishkatMotion.indicatorSpringDp,
+                    label = "BottomNavIndicatorX"
                 )
+                val finalX = if (reducedMotion) targetX else animatedX
+
+                // Single smooth sliding active indicator behind the icon slot (RTL-aware via offset(x = ...))
+                Box(
+                    modifier = Modifier
+                        .offset(x = finalX)
+                        .width(itemWidth)
+                        .padding(top = 6.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(30.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    items.forEachIndexed { idx, item ->
+                        val isSelected = idx == selectedIndex
+                        val iconColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.FAST_MS),
+                            label = "BottomNavIconColor_$idx"
+                        )
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.FAST_MS),
+                            label = "BottomNavTextColor_$idx"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(
+                                    role = Role.Tab,
+                                    onClick = { onSelectTab(item.key) }
+                                )
+                                .semantics { selected = isSelected }
+                                .testTag("nav_tab_${item.key}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier.height(30.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = item.iconRes),
+                                    contentDescription = item.label,
+                                    tint = iconColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

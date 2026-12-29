@@ -31,6 +31,7 @@ data class BackupPayload(
     val favorites: List<SavedHadithRecord> = emptyList(),
     val bookmarks: List<BookmarkRecord> = emptyList(),
     val notes: List<NoteRecord> = emptyList(),
+    val hadithNotes: List<HadithNoteEntry> = emptyList(),
     val tags: List<BackupTagRecord> = emptyList(),
     val tagLinks: List<HadithTagLink> = emptyList(),
     val collections: List<BackupCollectionRecord> = emptyList(),

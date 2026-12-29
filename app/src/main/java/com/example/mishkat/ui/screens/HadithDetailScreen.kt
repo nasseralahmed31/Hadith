@@ -15,12 +15,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +67,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-@OptIn(ExperimentalLayoutApi::class, FlowPreview::class)
+@OptIn(ExperimentalLayoutApi::class, FlowPreview::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HadithDetailScreen(
     detail: HadithDetailContext,
@@ -78,7 +80,7 @@ fun HadithDetailScreen(
     val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val savedList = viewModel.savedHadithsFlow.collectAsState().value
     val bookmarks = viewModel.bookmarkFlow.collectAsState().value
-    val notes = viewModel.notesFlow.collectAsState().value
+    val allHadithNotes = viewModel.hadithNotesFlow.collectAsState().value
     val userTags = viewModel.userTagsFlow.collectAsState().value
     val hadithTagsMap = viewModel.hadithTagsMapFlow.collectAsState().value
     val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
@@ -129,6 +131,11 @@ fun HadithDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .mishkatSharedHadithBounds(
+                hadithUid = hadith.uniqueId,
+                reducedMotion = reducedMotion,
+                isDetailDestination = true
+            )
             .testTag("hadith_detail_screen")
     ) {
         // 1. Contextual Reader Top Bar
@@ -160,7 +167,8 @@ fun HadithDetailScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.mishkatSharedHadithTitle(hadith.uniqueId, reducedMotion)
                         )
                         val sub = listOfNotNull(
                             hadith.bookNameAr,
@@ -287,33 +295,83 @@ fun HadithDetailScreen(
 
         HorizontalDivider(color = extColors.cardBorder)
 
-        // 3. Focused Reading Canvas (with RTL horizontal swipe between sibling hadiths + subtle transition)
+        // Smooth top sibling reading progress indicator
+        if (detail.siblings.size > 1) {
+            val targetProgress = ((detail.currentIndex + 1f) / detail.siblings.size.toFloat()).coerceIn(0f, 1f)
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = MishkatMotion.standardTween(if (reducedMotion) 0 else MishkatMotion.STANDARD_MS),
+                label = "DetailReadingProgress"
+            )
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .testTag("detail_progress_bar"),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = extColors.surfaceContainer
+            )
+        }
+
+        // 3. Focused Reading Canvas (smooth HorizontalPager swipe between sibling hadiths, zero vertical scroll conflict)
         val readingFont = LocalReadingFontFamily.current
-        AnimatedContent(
-            targetState = detail,
-            contentKey = { it.currentIndex to it.hadith.uniqueId },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
+        val pagerState = rememberPagerState(
+            initialPage = detail.currentIndex.coerceIn(0, (detail.siblings.size - 1).coerceAtLeast(0)),
+            pageCount = { detail.siblings.size.coerceAtLeast(1) }
+        )
+
+        LaunchedEffect(detail.currentIndex, detail.siblings.size) {
+            val target = detail.currentIndex.coerceIn(0, (detail.siblings.size - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
                 if (reducedMotion) {
-                    EnterTransition.None togetherWith ExitTransition.None
+                    pagerState.scrollToPage(target)
                 } else {
-                    val forward = targetState.currentIndex >= initialState.currentIndex
-                    val enter = slideInHorizontally(tween(220)) { width ->
-                        if (forward) -width / 6 else width / 6
-                    } + fadeIn(tween(200))
-                    val exit = slideOutHorizontally(tween(180)) { width ->
-                        if (forward) width / 8 else -width / 8
-                    } + fadeOut(tween(150))
-                    enter togetherWith exit
+                    pagerState.animateScrollToPage(
+                        page = target,
+                        animationSpec = MishkatMotion.standardTween(MishkatMotion.STANDARD_MS)
+                    )
                 }
+            }
+        }
+
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPage }
+                .distinctUntilChanged()
+                .collect { settled ->
+                    if (settled in detail.siblings.indices && settled != detail.currentIndex) {
+                        viewModel.selectDetailSiblingIndex(settled)
+                    }
+                }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = detail.siblings.size > 1,
+            key = { idx ->
+                detail.siblings.getOrNull(idx)?.first?.uniqueId ?: "${hadith.uniqueId}_$idx"
             },
-            label = "HadithDetailSwap"
-        ) { pageDetail ->
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("detail_horizontal_pager")
+        ) { pageIdx ->
+            val pair = detail.siblings.getOrNull(pageIdx) ?: (hadith to collectionName)
+            val pageDetail = if (pageIdx == detail.currentIndex) {
+                detail
+            } else {
+                detail.copy(
+                    hadith = pair.first,
+                    collectionName = pair.second,
+                    currentIndex = pageIdx,
+                    highlightQueryTerms = emptyList()
+                )
+            }
             val pageHadith = pageDetail.hadith
             val pageCollectionName = pageDetail.collectionName
-            val pageIsSaved = savedList.any { it.id == pageHadith.uniqueId }
-            val pageExistingNote = notes.find { it.hadithId == pageHadith.uniqueId }?.note ?: ""
-            var pageNoteText by remember(pageHadith.uniqueId, pageExistingNote) { mutableStateOf(pageExistingNote) }
+            val pageNotes = remember(allHadithNotes, pageHadith.uniqueId) {
+                allHadithNotes.filter { it.hadithId == pageHadith.uniqueId }
+            }
             var pageShowIsnadPanel by remember(pageHadith.uniqueId) { mutableStateOf(false) }
 
             val pageAssignedTagIds = remember(pageHadith.uniqueId, hadithTagsMap) {
@@ -431,29 +489,9 @@ fun HadithDetailScreen(
                 )
             }
 
-            var cumulativeDrag by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(pageHadith.uniqueId, pageDetail.siblings.size, pageDetail.currentIndex) {
-                        if (pageDetail.siblings.size <= 1) return@pointerInput
-                        detectHorizontalDragGestures(
-                            onDragStart = { cumulativeDrag = 0f },
-                            onHorizontalDrag = { _, dragAmount ->
-                                cumulativeDrag += dragAmount
-                            },
-                            onDragEnd = {
-                                if (cumulativeDrag < -140f && pageDetail.currentIndex < pageDetail.siblings.lastIndex) {
-                                    viewModel.navigateDetailSibling(1)
-                                } else if (cumulativeDrag > 140f && pageDetail.currentIndex > 0) {
-                                    viewModel.navigateDetailSibling(-1)
-                                }
-                                cumulativeDrag = 0f
-                            },
-                            onDragCancel = { cumulativeDrag = 0f }
-                        )
-                    }
                     .verticalScroll(pageScrollState)
                     .padding(horizontal = 16.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -781,34 +819,15 @@ fun HadithDetailScreen(
                     }
                 }
 
-                // Personal Note Card
-                MishkatCard(reduceMotion = reducedMotion) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "فائدتي وملاحظتي على الحديث",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        OutlinedTextField(
-                            value = pageNoteText,
-                            onValueChange = { pageNoteText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("اكتب فائدة أو تأملاً شخصياً للحفظ محلياً...") },
-                            minLines = 2,
-                            maxLines = 4,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        MishkatPrimaryButton(
-                            text = "حفظ الملاحظة",
-                            icon = Icons.Rounded.Save,
-                            pillShape = true,
-                            onClick = { viewModel.saveHadithNote(pageHadith.uniqueId, pageNoteText) },
-                            modifier = Modifier.fillMaxWidth(),
-                            reduceMotion = reducedMotion
-                        )
-                    }
-                }
+                // Multiple Personal Notes Section
+                HadithNotesSection(
+                    hadithUid = pageHadith.uniqueId,
+                    notes = pageNotes,
+                    reduceMotion = reducedMotion,
+                    onAddNote = { text -> viewModel.addHadithNote(pageHadith.uniqueId, text) },
+                    onUpdateNote = { noteId, newText -> viewModel.updateHadithNote(noteId, newText) },
+                    onDeleteNote = { noteId -> viewModel.deleteHadithNote(noteId) }
+                )
 
                 // Reviewed Offline Vocabulary Meanings (shown only when trusted entries exist)
                 if (pageHadith.uniqueId == hadith.uniqueId && approvedVocabEntries.isNotEmpty()) {
@@ -1018,7 +1037,7 @@ fun HadithDetailScreen(
                     }
                 }
             }
-        } // end AnimatedContent
+        } // end HorizontalPager
 
         // 4. Pinned Previous / Next Hadith Footer
         if (detail.siblings.size > 1) {

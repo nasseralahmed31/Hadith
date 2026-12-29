@@ -15,6 +15,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +28,7 @@ import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import kotlin.math.roundToInt
 
 @Composable
 fun BookScreen(viewModel: MainViewModel) {
@@ -34,12 +39,19 @@ fun BookScreen(viewModel: MainViewModel) {
     val prefs = viewModel.prefsFlow.collectAsState().value
     val readStates = viewModel.readStatesFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
 
     // 0 = Current Book Reading, 1 = All Books in Collection
     var levelTab by remember(collection?.id) { mutableStateOf(0) }
     var quickJumpVisible by remember { mutableStateOf(false) }
     var bookSearchQuery by remember(collection?.id) { mutableStateOf("") }
     var unreadOnly by remember(collection?.id, selectedBook?.key) { mutableStateOf(false) }
+
+    val headerState = rememberCollapsibleHeaderState(maxCollapseDp = 56.dp)
+    LaunchedEffect(levelTab, collection?.id, selectedBook?.key) {
+        headerState.reset()
+    }
+    val collapseFraction = if (reducedMotion) 0f else headerState.collapseFraction
 
     val readCountInSelectedBook = remember(readStates, collection?.id, selectedBook?.key) {
         val colId = collection?.id ?: return@remember 0
@@ -64,6 +76,10 @@ fun BookScreen(viewModel: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (reducedMotion) Modifier
+                else Modifier.nestedScroll(headerState.nestedScrollConnection)
+            )
             .testTag("book_screen")
     ) {
         // 1. Contextual Header + Breadcrumb Path
@@ -116,12 +132,26 @@ fun BookScreen(viewModel: MainViewModel) {
                 }
             }
 
-            // Navigation Breadcrumb Path Box
+            // Navigation Breadcrumb Path Box (smoothly collapses on scroll down)
             Surface(
                 color = extColors.surfaceContainerLow,
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, extColors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val collapsedH = (placeable.height * (1f - collapseFraction)).roundToInt().coerceAtLeast(0)
+                        layout(placeable.width, collapsedH) {
+                            if (collapsedH > 0) {
+                                placeable.placeRelative(0, collapsedH - placeable.height)
+                            }
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = (1f - collapseFraction * 1.25f).coerceIn(0f, 1f)
+                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -256,12 +286,15 @@ fun BookScreen(viewModel: MainViewModel) {
                         ) {
                             itemsIndexed(books, key = { _, bk -> bk.key }) { idx, book ->
                             val isSelected = book.key == selectedBook?.key
+                            Box(
+                                modifier = if (reducedMotion) Modifier else Modifier.animateItem()
+                            ) {
                             MishkatCard(
                                 onClick = {
                                     viewModel.openBook(book)
                                     levelTab = 0
                                 },
-                                reduceMotion = prefs.reduceMotion,
+                                reduceMotion = reducedMotion,
                                 cornerRadius = 16.dp,
                                 borderColor = if (isSelected) MaterialTheme.colorScheme.primary else extColors.cardBorder
                             ) {
@@ -324,6 +357,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                     )
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -356,6 +390,9 @@ fun BookScreen(viewModel: MainViewModel) {
                         val siblings = remember(displayedHadiths, colName) { displayedHadiths.map { it to colName } }
                         val ratio = if (totalInBook > 0) (readCountInSelectedBook.toFloat() / totalInBook.toFloat()).coerceIn(0f, 1f) else 0f
                         val pct = (ratio * 100f).toInt().coerceIn(0, 100)
+                        val entranceTracker = rememberStaggeredEntranceTracker(
+                            scopeKey = "${collection?.id}_${selectedBook?.key}_${viewModel.currentPageIndex}_$unreadOnly"
+                        )
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("book_hadiths_list"),
@@ -434,13 +471,24 @@ fun BookScreen(viewModel: MainViewModel) {
                                     )
                                 }
                             } else {
-                                items(displayedHadiths, key = { it.uniqueId }) { h ->
-                                    HadithCard(
-                                        hadith = h,
-                                        collectionName = colName,
-                                        viewModel = viewModel,
-                                        onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings, sourceLabel = selectedBook?.displayName) }
-                                    )
+                                itemsIndexed(displayedHadiths, key = { _, h -> h.uniqueId }) { idx, h ->
+                                    Box(
+                                        modifier = Modifier
+                                            .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                            .staggeredEntrance(
+                                                key = h.uniqueId,
+                                                index = idx,
+                                                tracker = entranceTracker,
+                                                reducedMotion = reducedMotion
+                                            )
+                                    ) {
+                                        HadithCard(
+                                            hadith = h,
+                                            collectionName = colName,
+                                            viewModel = viewModel,
+                                            onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings, sourceLabel = selectedBook?.displayName) }
+                                        )
+                                    }
                                 }
                             }
                         }

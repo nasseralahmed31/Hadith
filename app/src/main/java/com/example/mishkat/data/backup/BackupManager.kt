@@ -38,6 +38,7 @@ class BackupManager(
             favorites = if (includeAll || scope == BackupScope.FAVORITES) userRepo.favoritesFlow.value else emptyList(),
             bookmarks = if (includeAll) userRepo.bookmarksFlow.value else emptyList(),
             notes = if (includeAll || scope == BackupScope.NOTES) userRepo.notesFlow.value else emptyList(),
+            hadithNotes = if (includeAll || scope == BackupScope.NOTES) userRepo.hadithNotesFlow.value else emptyList(),
             tags = if (includeAll || scope == BackupScope.TAGS) {
                 userRepo.tagsFlow.value.map {
                     BackupTagRecord(
@@ -556,10 +557,55 @@ class BackupManager(
                     }
                 }
 
-                // 3. Notes (newer updatedAt wins!)
+                // 3. Notes (multi-note aware + legacy single-note compatible; newer updatedAt wins!)
                 if (includeAll || scope == BackupScope.NOTES) {
+                    val safeMultiNotes = p.hadithNotes.orEmpty()
+                    val maxMultiUpdatedByUid = mutableMapOf<String, Long>()
+                    val touchedNoteUids = mutableSetOf<String>()
+                    safeMultiNotes.forEach { rec ->
+                        if (rec.noteId.isBlank() || rec.hadithId.isBlank() || rec.note.isBlank()) {
+                            skipped++
+                            return@forEach
+                        }
+                        val prevMax = maxMultiUpdatedByUid[rec.hadithId] ?: Long.MIN_VALUE
+                        if (rec.updatedAt > prevMax) {
+                            maxMultiUpdatedByUid[rec.hadithId] = rec.updatedAt
+                        }
+                        if (knownValidHadithUids != null && rec.hadithId !in knownValidHadithUids) unlinkedOrphans++
+                        val existingAt = queryLong(
+                            db,
+                            "SELECT updated_at FROM hadith_notes WHERE note_id = ?",
+                            arrayOf(rec.noteId)
+                        )
+                        val existingText = if (existingAt != null) {
+                            queryString(
+                                db,
+                                "SELECT note_text FROM hadith_notes WHERE note_id = ?",
+                                arrayOf(rec.noteId)
+                            )
+                        } else null
+                        when {
+                            existingAt == null -> {
+                                insertHadithNote(db, rec.noteId, rec.hadithId, rec.note, rec.createdAt, rec.updatedAt)
+                                touchedNoteUids.add(rec.hadithId)
+                                added++
+                            }
+                            existingText == rec.note -> skipped++
+                            rec.updatedAt > existingAt -> {
+                                insertHadithNote(db, rec.noteId, rec.hadithId, rec.note, rec.createdAt, rec.updatedAt)
+                                touchedNoteUids.add(rec.hadithId)
+                                updated++
+                            }
+                            else -> {
+                                keptLocalConflicts++
+                                skipped++
+                            }
+                        }
+                    }
+                    // Also restore legacy single-note records if not superseded by a newer/equal hadithNotes entry
                     p.notes.forEach { rec ->
-                        if (rec.note.isBlank()) {
+                        val maxMultiAt = maxMultiUpdatedByUid[rec.hadithId]
+                        if (rec.note.isBlank() || (maxMultiAt != null && maxMultiAt >= rec.updatedAt)) {
                             skipped++
                             return@forEach
                         }
@@ -578,6 +624,31 @@ class BackupManager(
                             else -> {
                                 keptLocalConflicts++
                                 skipped++
+                            }
+                        }
+                    }
+                    // Keep legacy notes table synced with the latest restored hadith_notes entry per UID
+                    touchedNoteUids.forEach { uid ->
+                        db.rawQuery(
+                            "SELECT note_text, updated_at FROM hadith_notes WHERE hadith_uid = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+                            arrayOf(uid)
+                        ).use { c ->
+                            if (c.moveToFirst()) {
+                                val text = c.getString(0)
+                                val ts = c.getLong(1)
+                                val existingLegacyAt = queryLong(
+                                    db,
+                                    "SELECT updated_at FROM notes WHERE hadith_uid = ?",
+                                    arrayOf(uid)
+                                )
+                                if (existingLegacyAt == null || ts >= existingLegacyAt) {
+                                    val cv = android.content.ContentValues().apply {
+                                        put("hadith_uid", uid)
+                                        put("note_text", text)
+                                        put("updated_at", ts)
+                                    }
+                                    db.insertWithOnConflict("notes", null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+                                }
                             }
                         }
                     }
@@ -879,6 +950,7 @@ class BackupManager(
                 db.delete("favorites", null, null)
                 db.delete("bookmarks", null, null)
                 db.delete("notes", null, null)
+                db.delete("hadith_notes", null, null)
                 db.delete("hadith_tags", null, null)
                 db.delete("tags", null, null)
                 db.delete("collection_hadiths", null, null)
@@ -893,7 +965,10 @@ class BackupManager(
                 db.delete("notification_schedules", null, null)
             }
             BackupScope.FAVORITES -> db.delete("favorites", null, null)
-            BackupScope.NOTES -> db.delete("notes", null, null)
+            BackupScope.NOTES -> {
+                db.delete("notes", null, null)
+                db.delete("hadith_notes", null, null)
+            }
             BackupScope.TAGS -> {
                 db.delete("hadith_tags", null, null)
                 db.delete("tags", null, null)
