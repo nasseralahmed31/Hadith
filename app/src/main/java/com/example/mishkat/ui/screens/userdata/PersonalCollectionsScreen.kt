@@ -472,6 +472,15 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                     overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                HorizontalDivider(
+                                    thickness = 0.7.dp,
+                                    color = ext.cardBorder.copy(alpha = 0.55f)
+                                )
+                                HadithActionsGrid(
+                                    hadith = hadith,
+                                    collectionName = colName,
+                                    viewModel = viewModel
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -193,12 +193,21 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                                     progress = { (item.masteryLevel / 100f).coerceIn(0f, 1f) },
                                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                                 )
-                                resolved?.first?.let { h ->
+                                resolved?.let { (h, col) ->
                                     Text(
                                         text = if (prefs.showTashkeel) h.fullText else ArabicNormalizer.stripTashkeelForDisplay(h.fullText),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = readingFont),
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                    HorizontalDivider(
+                                        thickness = 0.7.dp,
+                                        color = ext.cardBorder.copy(alpha = 0.55f)
+                                    )
+                                    HadithActionsGrid(
+                                        hadith = h,
+                                        collectionName = col,
+                                        viewModel = viewModel
                                     )
                                 }
                                 Text(

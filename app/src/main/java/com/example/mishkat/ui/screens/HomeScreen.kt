@@ -785,20 +785,31 @@ fun HomeScreen(viewModel: MainViewModel) {
                         ) { current ->
                             val text = if (prefs.showTashkeel) current.first.fullText
                             else ArabicNormalizer.stripTashkeelForDisplay(current.first.fullText)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = text,
-                                    style = snippetStyle,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = current.second + (current.first.displayNumber?.let { " · حديث $it" } ?: ""),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = text,
+                                            style = snippetStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = current.second + (current.first.displayNumber?.let { " · حديث $it" } ?: ""),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        thickness = 0.7.dp,
+                                        color = extColors.cardBorder.copy(alpha = 0.6f)
+                                    )
+                                    HadithActionsGrid(
+                                        hadith = current.first,
+                                        collectionName = current.second,
+                                        viewModel = viewModel
+                                    )
+                                }
                         }
                     }
                 }

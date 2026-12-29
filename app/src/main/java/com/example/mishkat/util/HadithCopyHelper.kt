@@ -3,12 +3,37 @@ package com.example.mishkat.util
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.example.mishkat.data.model.Hadith
 
 /**
  * Helper utilities for copying Hadith text with or without Arabic diacritics (tashkeel)
  * and Quranic annotation marks, without ever modifying the source text displayed in the UI.
  */
 object HadithCopyHelper {
+
+    /**
+     * Returns the full Hadith text including BOTH isnad and matn whenever available,
+     * without duplicating isnad if [Hadith.textAr] already contains it.
+     */
+    fun buildFullHadithCopyText(hadith: Hadith): String {
+        val isnad = hadith.resolvedIsnad?.trim().orEmpty()
+        val matn = hadith.resolvedMatn?.trim().orEmpty()
+        val rawText = hadith.textAr?.trim()?.takeIf { it.isNotBlank() && it != "النص غير متاح" }
+
+        return when {
+            isnad.isNotBlank() && matn.isNotBlank() -> {
+                when {
+                    rawText != null && (rawText.startsWith(isnad) || (rawText.contains(isnad) && rawText.contains(matn))) -> rawText
+                    isnad == matn -> isnad
+                    else -> "$isnad $matn"
+                }
+            }
+            rawText != null -> rawText
+            matn.isNotBlank() -> matn
+            isnad.isNotBlank() -> isnad
+            else -> hadith.fullText
+        }
+    }
 
     /**
      * Strips ONLY Arabic diacritics (fatha, damma, kasra, sukun, shadda, tanween, maddah,
@@ -65,9 +90,8 @@ object HadithCopyHelper {
 
     fun copyMessage(withTashkeel: Boolean, shortVariant: Boolean = false): String {
         return when {
-            withTashkeel && shortVariant -> "تم نسخ الحديث"
-            withTashkeel -> "تم نسخ نص الحديث"
-            else -> "تم نسخ الحديث بدون تشكيل"
+            withTashkeel -> "تم نسخ الحديث بالتشكيل"
+            else -> "تم نسخ الحديث دون تشكيل"
         }
     }
 }

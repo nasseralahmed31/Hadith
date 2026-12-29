@@ -310,14 +310,20 @@ fun InteractiveHadithCopyControl(
                         }
                     } finally {
                         isPressed = false
-                        setMenuOpen(open = false)
+                        if (!lastPointerUp || lastOption != null) {
+                            setMenuOpen(open = false)
+                        } else {
+                            // Keep menu open in tap-interactive mode when user lifts in place after long press
+                            tapInteractiveMode = true
+                            selectedOption = null
+                        }
                     }
 
                     if (lastPointerUp && lastOption != null) {
                         currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         currentOnCopy(lastOption == HadithCopyOption.WITH_TASHKEEL)
                     }
-                    // If lastOption == null or gesture cancelled -> silently cancel with NO copy!
+                    // If gesture cancelled -> silently close with NO copy!
                 }
             },
         contentAlignment = Alignment.Center
@@ -402,7 +408,7 @@ private fun CopyOptionsMenuCard(
     Surface(
         modifier = Modifier
             .testTag("copy_options_popup")
-            .width(236.dp)
+            .width(248.dp)
             .shadow(
                 elevation = 14.dp,
                 shape = shape,
@@ -442,7 +448,7 @@ private fun CopyOptionsMenuCard(
             }
 
             CopyOptionRow(
-                title = "نسخ الحديث مع التشكيل",
+                title = "نسخ الحديث بالتشكيل",
                 glyphPreview = "بِـ",
                 selected = selectedOption == HadithCopyOption.WITH_TASHKEEL,
                 reduceMotion = reduceMotion,
@@ -459,7 +465,7 @@ private fun CopyOptionsMenuCard(
             )
 
             CopyOptionRow(
-                title = "نسخ الحديث بدون تشكيل",
+                title = "نسخ الحديث دون تشكيل",
                 glyphPreview = "بـ",
                 selected = selectedOption == HadithCopyOption.WITHOUT_TASHKEEL,
                 reduceMotion = reduceMotion,
@@ -471,7 +477,7 @@ private fun CopyOptionsMenuCard(
 
             if (!tapInteractiveMode) {
                 Text(
-                    text = if (selectedOption != null) "أفلت للنسخ" else "أفلت خارج القائمة للإلغاء",
+                    text = if (selectedOption != null) "أفلت للنسخ" else "اسحب للاختيار أو ارفع إصبعك للنقر",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = if (selectedOption != null) {
                         MaterialTheme.colorScheme.primary

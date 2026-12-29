@@ -78,7 +78,8 @@ fun InteractiveCollectionActionButton(
     onSingleTapOpenSheet: () -> Unit,
     onSwipeCreateNew: () -> Unit,
     onSwipeAddToCollection: (PersonalCollection) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    labelText: String = "مجموعة"
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -299,25 +300,44 @@ fun InteractiveCollectionActionButton(
                 }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = if (isInAnyCollection) Icons.Rounded.CreateNewFolder else Icons.Rounded.FolderOpen,
-                    contentDescription = "مجموعات",
+                    contentDescription = labelText,
                     tint = fg,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = if (assignedCollectionIds.isNotEmpty()) "مجموعة (${assignedCollectionIds.size})" else "مجموعة",
+                    text = labelText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = fg,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (assignedCollectionIds.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = assignedCollectionIds.size.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = fg
+                        )
+                    }
+                }
             }
         }
 

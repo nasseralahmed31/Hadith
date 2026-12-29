@@ -16,10 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,30 +65,12 @@ fun HadithCard(
     val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
-    val isSaved by remember(hadith.uniqueId) {
-        viewModel.savedHadithsFlow.map { list -> list.any { it.id == hadith.uniqueId } }.distinctUntilChanged()
-    }.collectAsState(initial = viewModel.savedHadithsFlow.value.any { it.id == hadith.uniqueId })
     val isRead by remember(hadith.uniqueId) {
         viewModel.readStatesFlow.map { it.containsKey(hadith.uniqueId) }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.readStatesFlow.value.containsKey(hadith.uniqueId))
-    val isMemorizing by remember(hadith.uniqueId) {
-        viewModel.memorizationFlow.map { list -> list.any { it.hadithUid == hadith.uniqueId } }.distinctUntilChanged()
-    }.collectAsState(initial = viewModel.memorizationFlow.value.any { it.hadithUid == hadith.uniqueId })
 
     val debouncedOpenDetail = rememberDebouncedAction(cooldownMs = 300L) {
         onOpenDetail?.invoke()
-    }
-    val debouncedShare = rememberDebouncedAction(cooldownMs = 350L) {
-        val shareIntent = Intent().apply {
-            action = Intent.ACTION_SEND
-            type = "text/plain"
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName" +
-                    (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
-            )
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
     }
     val debouncedOpenCardDialog = rememberDebouncedAction(cooldownMs = 300L) {
         viewModel.openCardDialog(hadith, collectionName)
@@ -104,9 +83,6 @@ fun HadithCard(
     val isLongText = displayBodyText.length > 360
     var expanded by remember(hadith.uniqueId) { mutableStateOf(!isLongText) }
     var moreMenuExpanded by remember(hadith.uniqueId) { mutableStateOf(false) }
-    var showCollectionsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
-    var showCreateColDialog by remember(hadith.uniqueId) { mutableStateOf(false) }
-    var createColError by remember(hadith.uniqueId) { mutableStateOf<String?>(null) }
     var showTagsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
 
     val accentColor = when {
@@ -438,225 +414,91 @@ fun HadithCard(
                         color = extColors.cardBorder.copy(alpha = if (isDarkSurface) 0.55f else 0.45f)
                     )
 
-                    // 6. Quiet, borderless ghost action bar + refined Read pill CTA
+                    // 6. Unified 3x2 Hadith Actions Grid
+                    HadithActionsGrid(
+                        hadith = hadith,
+                        collectionName = collectionName,
+                        viewModel = viewModel
+                    )
+
+                    // Secondary row: Overflow extras (non-duplicated) + Read pill CTA
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(0.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InteractiveHadithCopyControl(
-                                contentDescription = "نسخ الحديث",
-                                reduceMotion = reducedMotion,
-                                modifier = Modifier.testTag("copy_hadith_btn"),
-                                onCopy = { withTashkeel ->
-                                    val attribution = buildString {
-                                        append("\n\n— ")
-                                        append(collectionName)
-                                        hadith.displayNumber?.let { append(" (#$it)") }
-                                    }
-                                    HadithCopyHelper.copyHadithToClipboard(
-                                        context = context,
-                                        hadithBody = hadith.fullText,
-                                        withTashkeel = withTashkeel,
-                                        attributionSuffix = attribution,
-                                        clipLabel = "Hadith"
-                                    )
-                                    viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
-                                }
-                            ) { isPressed, isMenuActive ->
-                                val copyTint = if (isMenuActive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                val copyScale by animateFloatAsState(
-                                    targetValue = if (isPressed && !reducedMotion) 0.84f else 1f,
-                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
-                                    label = "CopyGhostScale"
-                                )
-                                val copyBg by animateColorAsState(
-                                    targetValue = when {
-                                        isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                        isPressed -> copyTint.copy(alpha = 0.14f)
-                                        else -> Color.Transparent
-                                    },
-                                    animationSpec = tween(durationMillis = 120),
-                                    label = "CopyGhostBg"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(48.dp)
-                                        .graphicsLayer {
-                                            scaleX = copyScale
-                                            scaleY = copyScale
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(copyBg),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_lucide_copy),
-                                            contentDescription = "نسخ الحديث",
-                                            tint = copyTint,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-                            }
-
+                        Box {
                             HadithGhostActionButton(
-                                iconRes = R.drawable.ic_lucide_share_2,
-                                contentDescription = "مشاركة الحديث",
+                                iconRes = R.drawable.ic_lucide_ellipsis,
+                                contentDescription = "المزيد",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 reduceMotion = reducedMotion,
-                                modifier = Modifier.testTag("share_hadith_btn"),
-                                onClick = debouncedShare
+                                modifier = Modifier.testTag("more_hadith_btn"),
+                                onClick = { moreMenuExpanded = true }
                             )
-
-                            HadithGhostActionButton(
-                                iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
-                                contentDescription = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
-                                tint = if (isSaved) extColors.warmGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                activeBg = if (isSaved) extColors.warmGoldAccent.copy(alpha = 0.14f) else Color.Transparent,
-                                reduceMotion = reducedMotion,
-                                modifier = Modifier.testTag("save_hadith_btn"),
-                                onClick = { viewModel.toggleSaveHadith(hadith, collectionName) }
-                            )
-
-                            Box {
-                                HadithGhostActionButton(
-                                    iconRes = R.drawable.ic_lucide_ellipsis,
-                                    contentDescription = "المزيد",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    reduceMotion = reducedMotion,
-                                    modifier = Modifier.testTag("more_hadith_btn"),
-                                    onClick = { moreMenuExpanded = true }
-                                )
-                                DropdownMenu(
-                                    expanded = moreMenuExpanded,
-                                    onDismissRequest = { moreMenuExpanded = false }
-                                ) {
-                                    if (onOpenDetail != null) {
-                                        DropdownMenuItem(
-                                            text = { Text("فتح صفحة الحديث المستقلة") },
-                                            leadingIcon = {
-                                                Icon(
-                                                    painterResource(R.drawable.ic_lucide_book_open),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                debouncedOpenDetail()
-                                            }
-                                        )
-                                    }
+                            DropdownMenu(
+                                expanded = moreMenuExpanded,
+                                onDismissRequest = { moreMenuExpanded = false }
+                            ) {
+                                if (onOpenDetail != null) {
                                     DropdownMenuItem(
-                                        text = { Text("إضافة إلى مجموعة") },
+                                        text = { Text("فتح صفحة الحديث المستقلة") },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Rounded.CreateNewFolder,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("menu_add_to_collection_btn"),
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            showCollectionsSheet = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("إدارة الوسوم") },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.AutoMirrored.Rounded.Label,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("menu_manage_tags_btn"),
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            showTagsSheet = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(if (isMemorizing) "إزالة من الحفظ" else "إضافة للحفظ") },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.Psychology,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("menu_memorize_btn"),
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            if (isMemorizing) {
-                                                viewModel.userDataRepo.removeMemorizationItem(hadith.uniqueId)
-                                                viewModel.showMessage("أُزيل الحديث من الحفظ")
-                                            } else {
-                                                viewModel.userDataRepo.addOrUpdateMemorization(hadith.uniqueId, collectionName)
-                                                viewModel.showMessage("أُضيف الحديث للحفظ والمراجعة")
-                                            }
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("التخريج والمعلومات") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painterResource(R.drawable.ic_lucide_sliders),
+                                                painterResource(R.drawable.ic_lucide_book_open),
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
                                         onClick = {
                                             moreMenuExpanded = false
-                                            viewModel.openHadithReference(hadith, collectionName)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("حفظ كصورة") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painterResource(R.drawable.ic_lucide_image),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("menu_save_hadith_image_btn"),
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            debouncedOpenCardDialog()
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("تصميم بطاقة حديث") },
-                                        leadingIcon = {
-                                            Icon(
-                                                painterResource(R.drawable.ic_lucide_bookmark),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            moreMenuExpanded = false
-                                            debouncedOpenCardDialog()
+                                            debouncedOpenDetail()
                                         }
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("إدارة الوسوم") },
+                                    leadingIcon = {
+                                        Icon(
+                                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Label,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("menu_manage_tags_btn"),
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        showTagsSheet = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("التخريج والمعلومات") },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(R.drawable.ic_lucide_sliders),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        viewModel.openHadithReference(hadith, collectionName)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("تصميم بطاقة حديث") },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(R.drawable.ic_lucide_bookmark),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        debouncedOpenCardDialog()
+                                    }
+                                )
                             }
                         }
 
@@ -718,49 +560,6 @@ fun HadithCard(
                 }
             }
         }
-    }
-
-    if (showCollectionsSheet) {
-        val personalCollections = viewModel.personalCollectionsFlow.collectAsState().value
-        val assignedCollectionIds = viewModel.hadithCollectionsMapFlow.collectAsState().value[hadith.uniqueId].orEmpty().toSet()
-        QuickCollectionBottomSheet(
-            hadithUid = hadith.uniqueId,
-            collections = personalCollections,
-            assignedCollectionIds = assignedCollectionIds,
-            onToggleCollection = { col, shouldAdd ->
-                if (shouldAdd) {
-                    val res = viewModel.userDataRepo.addHadithToCollection(col.collectionId, hadith.uniqueId)
-                    if (res.added) viewModel.showMessage("أُضيف إلى «${col.name}»")
-                } else {
-                    viewModel.userDataRepo.removeHadithFromCollection(col.collectionId, hadith.uniqueId)
-                    viewModel.showMessage("أُزيل من «${col.name}»")
-                }
-            },
-            onCreateNewClicked = {
-                createColError = null
-                showCreateColDialog = true
-            },
-            onDismiss = { showCollectionsSheet = false }
-        )
-    }
-
-    if (showCreateColDialog) {
-        PersonalCollectionEditorDialog(
-            title = "إنشاء مجموعة شخصية جديدة",
-            confirmLabel = "إنشاء وإضافة الحديث",
-            autoAddNote = "سيُضاف هذا الحديث تلقائياً إلى المجموعة الجديدة فور حفظها.",
-            errorMessage = createColError,
-            onConfirm = { name, desc, iconKey, colorKey ->
-                when (val res = viewModel.userDataRepo.createPersonalCollection(name, desc, iconKey, colorKey, autoAddHadithUid = hadith.uniqueId)) {
-                    is CollectionMutationResult.Success -> {
-                        showCreateColDialog = false
-                        viewModel.showMessage("تم إنشاء «${res.collection.name}» وإضافة الحديث إليها")
-                    }
-                    is CollectionMutationResult.Error -> createColError = res.messageAr
-                }
-            },
-            onDismiss = { showCreateColDialog = false }
-        )
     }
 
     if (showTagsSheet) {

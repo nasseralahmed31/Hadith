@@ -201,123 +201,18 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
 
                             HorizontalDivider(color = extColors.cardBorder)
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = hadith.bookNameAr ?: collectionName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    InteractiveHadithCopyControl(
-                                        contentDescription = "نسخ",
-                                        reduceMotion = prefs.reduceMotion,
-                                        modifier = Modifier.testTag("random_copy_hadith_btn"),
-                                        onCopy = { withTashkeel ->
-                                            HadithCopyHelper.copyHadithToClipboard(
-                                                context = context,
-                                                hadithBody = hadith.fullText,
-                                                withTashkeel = withTashkeel,
-                                                clipLabel = "Hadith"
-                                            )
-                                            viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
-                                        }
-                                    ) { isPressed, isMenuActive ->
-                                        val scale by animateFloatAsState(
-                                            targetValue = if (isPressed && !prefs.reduceMotion) 0.87f else 1f,
-                                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
-                                            label = "RandomCopyScale"
-                                        )
-                                        val bgColor by animateColorAsState(
-                                            targetValue = when {
-                                                isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                                isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                                else -> extColors.surfaceContainerLow
-                                            },
-                                            animationSpec = tween(durationMillis = 140),
-                                            label = "RandomCopyBg"
-                                        )
-                                        val borderCol by animateColorAsState(
-                                            targetValue = when {
-                                                isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                                                isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                                else -> extColors.cardBorder.copy(alpha = 0.8f)
-                                            },
-                                            animationSpec = tween(durationMillis = 140),
-                                            label = "RandomCopyBorder"
-                                        )
-                                        val tint by animateColorAsState(
-                                            targetValue = when {
-                                                isMenuActive || isPressed -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            animationSpec = tween(durationMillis = 120),
-                                            label = "RandomCopyTint"
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .size(48.dp)
-                                                .graphicsLayer {
-                                                    scaleX = scale
-                                                    scaleY = scale
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Surface(
-                                                color = bgColor,
-                                                shape = CircleShape,
-                                                border = BorderStroke(1.dp, borderCol),
-                                                shadowElevation = if (isPressed || isMenuActive) 0.dp else 1.dp,
-                                                modifier = Modifier.size(40.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        painter = painterResource(id = R.drawable.ic_lucide_copy),
-                                                        contentDescription = "نسخ",
-                                                        tint = tint,
-                                                        modifier = Modifier.size(19.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    MishkatIconBoxButton(
-                                        iconRes = R.drawable.ic_lucide_share_2,
-                                        contentDescription = "مشاركة",
-                                        circular = true,
-                                        reduceMotion = prefs.reduceMotion,
-                                        onClick = {
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName")
-                                            }
-                                            context.startActivity(Intent.createChooser(shareIntent, "مشاركة الحديث"))
-                                        }
-                                    )
-                                    MishkatIconBoxButton(
-                                        iconRes = R.drawable.ic_lucide_image,
-                                        contentDescription = "حفظ كصورة",
-                                        circular = true,
-                                        reduceMotion = prefs.reduceMotion,
-                                        modifier = Modifier.testTag("random_save_image_btn"),
-                                        onClick = { viewModel.openCardDialog(hadith, collectionName) }
-                                    )
-                                    MishkatIconBoxButton(
-                                        iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
-                                        contentDescription = "حفظ",
-                                        circular = true,
-                                        selected = isSaved,
-                                        activeTint = extColors.warmGoldAccent,
-                                        reduceMotion = prefs.reduceMotion,
-                                        onClick = { viewModel.toggleSaveHadith(hadith, collectionName) }
-                                    )
-                                }
-                            }
+                            Text(
+                                text = hadith.bookNameAr ?: collectionName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            HadithActionsGrid(
+                                hadith = hadith,
+                                collectionName = collectionName,
+                                viewModel = viewModel
+                            )
                         }
                     }
                 }

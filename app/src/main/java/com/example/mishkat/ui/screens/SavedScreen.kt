@@ -291,6 +291,16 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         )
                                     }
 
+                                    HorizontalDivider(
+                                        thickness = 0.7.dp,
+                                        color = extColors.cardBorder.copy(alpha = 0.55f)
+                                    )
+                                    HadithActionsGrid(
+                                        hadith = hadith,
+                                        collectionName = colName,
+                                        viewModel = viewModel
+                                    )
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -376,6 +386,15 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    HorizontalDivider(
+                                        thickness = 0.7.dp,
+                                        color = extColors.cardBorder.copy(alpha = 0.55f)
+                                    )
+                                    HadithActionsGrid(
+                                        hadith = hadith,
+                                        collectionName = colName,
+                                        viewModel = viewModel
+                                    )
                                 }
                             }
                         }
@@ -454,6 +473,15 @@ fun SavedScreen(viewModel: MainViewModel) {
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        HorizontalDivider(
+                                            thickness = 0.7.dp,
+                                            color = extColors.cardBorder.copy(alpha = 0.55f)
+                                        )
+                                        HadithActionsGrid(
+                                            hadith = hadith,
+                                            collectionName = colName,
+                                            viewModel = viewModel
+                                        )
                                     }
                                 }
                             }
@@ -567,7 +595,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             modifier = Modifier.padding(12.dp)
                                         )
                                     }
-                                    resolved?.first?.let { h ->
+                                    resolved?.let { (h, col) ->
                                         val snippet = if (prefs.showTashkeel) h.fullText
                                         else ArabicNormalizer.stripTashkeelForDisplay(h.fullText)
                                         Text(
@@ -576,6 +604,15 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                        HorizontalDivider(
+                                            thickness = 0.7.dp,
+                                            color = extColors.cardBorder.copy(alpha = 0.55f)
+                                        )
+                                        HadithActionsGrid(
+                                            hadith = h,
+                                            collectionName = col,
+                                            viewModel = viewModel
                                         )
                                     }
                                 }

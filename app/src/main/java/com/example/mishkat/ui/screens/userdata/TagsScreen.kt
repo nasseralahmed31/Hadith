@@ -228,6 +228,15 @@ fun TagsScreen(viewModel: MainViewModel) {
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                HorizontalDivider(
+                                    thickness = 0.7.dp,
+                                    color = ext.cardBorder.copy(alpha = 0.55f)
+                                )
+                                HadithActionsGrid(
+                                    hadith = hadith,
+                                    collectionName = colName,
+                                    viewModel = viewModel
+                                )
                             }
                         }
                     }
