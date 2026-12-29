@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material3.*
@@ -99,6 +100,14 @@ fun HadithCardDialog(
     val exportInFlight = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val reducedMotion = LocalReducedMotion.current
     var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
+    LaunchedEffect(statusBanner) {
+        val current = statusBanner ?: return@LaunchedEffect
+        val timeoutMs = if (current.first) 6000L else 3500L
+        kotlinx.coroutines.delay(timeoutMs)
+        if (statusBanner == current) {
+            statusBanner = null
+        }
+    }
     var pendingSafBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val safCreateLauncher = rememberLauncherForActivityResult(
@@ -676,6 +685,18 @@ fun HadithCardDialog(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
                             )
+                            IconButton(
+                                onClick = { statusBanner = null },
+                                modifier = Modifier.testTag("image_export_status_dismiss_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "إغلاق التنبيه",
+                                    tint = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

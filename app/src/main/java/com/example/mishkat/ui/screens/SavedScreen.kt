@@ -288,6 +288,23 @@ fun SavedScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // Clear 1-line helper description clarifying each tab's distinct role
+        val tabDescription = when (activeTab) {
+            0 -> "الأحاديث التي أضفتها للمفضلة للرجوع السريع في أي وقت."
+            1 -> "مواضع القراءة التي ثبّتّها بعلامة مرجعية لمتابعة المراجعة."
+            2 -> "آخر الأحاديث التي فتحتها تلقائياً أثناء التصفح."
+            else -> "جميع فوائدك وملاحظاتك الشخصية المرتبة من الأحدث."
+        }
+        Text(
+            text = tabDescription,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .padding(bottom = 8.dp)
+                .testTag("saved_tab_description")
+        )
+
         AnimatedContent(
             targetState = activeTab,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -331,12 +348,24 @@ fun SavedScreen(viewModel: MainViewModel) {
                             val displayText = if (prefs.showTashkeel) hadith.fullText
                             else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                             MishkatCard(
-                                onClick = { viewModel.openHadithDetail(hadith, colName, parsed) },
+                                onClick = {
+                                    viewModel.openHadithDetail(
+                                        hadith = hadith,
+                                        collectionName = colName,
+                                        siblings = parsed,
+                                        sharedSourceKey = SharedHadithSource.SAVED_FAVORITES
+                                    )
+                                },
                                 reduceMotion = reducedMotion,
                                 cornerRadius = 20.dp,
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                    .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
+                                    .mishkatSharedHadithBounds(
+                                        hadithUid = hadith.uniqueId,
+                                        reducedMotion = reducedMotion,
+                                        sourceKey = SharedHadithSource.SAVED_FAVORITES,
+                                        cornerRadius = 20.dp
+                                    )
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -354,7 +383,13 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             },
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .mishkatSharedHadithTitle(
+                                                    hadithUid = hadith.uniqueId,
+                                                    reducedMotion = reducedMotion,
+                                                    sourceKey = SharedHadithSource.SAVED_FAVORITES
+                                                )
                                         )
                                         MishkatTextIconButton(
                                             text = "إزالة",
@@ -364,7 +399,15 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         )
                                     }
 
-                                    MatnSurfaceBox(cornerRadius = 12.dp) {
+                                    MatnSurfaceBox(
+                                        cornerRadius = 12.dp,
+                                        modifier = Modifier.mishkatSharedHadithMatn(
+                                            hadithUid = hadith.uniqueId,
+                                            reducedMotion = reducedMotion,
+                                            sourceKey = SharedHadithSource.SAVED_FAVORITES,
+                                            cornerRadius = 12.dp
+                                        )
+                                    ) {
                                         Text(
                                             text = displayText,
                                             style = previewTextStyle,
@@ -398,7 +441,14 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         MishkatTextIconButton(
                                             text = "فتح الحديث",
                                             iconRes = R.drawable.ic_lucide_book_open,
-                                            onClick = { viewModel.openHadithDetail(hadith, colName, parsed) }
+                                            onClick = {
+                                                viewModel.openHadithDetail(
+                                                    hadith = hadith,
+                                                    collectionName = colName,
+                                                    siblings = parsed,
+                                                    sharedSourceKey = SharedHadithSource.SAVED_FAVORITES
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -436,11 +486,23 @@ fun SavedScreen(viewModel: MainViewModel) {
                             val displayText = if (prefs.showTashkeel) hadith.fullText
                             else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                             MishkatCard(
-                                onClick = { viewModel.openHadithDetail(hadith, colName, siblings) },
+                                onClick = {
+                                    viewModel.openHadithDetail(
+                                        hadith = hadith,
+                                        collectionName = colName,
+                                        siblings = siblings,
+                                        sharedSourceKey = SharedHadithSource.SAVED_BOOKMARKS
+                                    )
+                                },
                                 reduceMotion = reducedMotion,
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                    .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
+                                    .mishkatSharedHadithBounds(
+                                        hadithUid = hadith.uniqueId,
+                                        reducedMotion = reducedMotion,
+                                        sourceKey = SharedHadithSource.SAVED_BOOKMARKS,
+                                        cornerRadius = 20.dp
+                                    )
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
@@ -451,7 +513,12 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         Text(
                                             text = "$colName · ${rec.label}",
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.mishkatSharedHadithTitle(
+                                                hadithUid = hadith.uniqueId,
+                                                reducedMotion = reducedMotion,
+                                                sourceKey = SharedHadithSource.SAVED_BOOKMARKS
+                                            )
                                         )
                                         MishkatIconBoxButton(
                                             iconRes = R.drawable.ic_lucide_trash_2,
@@ -463,7 +530,15 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             onClick = { viewModel.toggleBookmarkHadith(hadith, colName, rec.bookName) }
                                         )
                                     }
-                                    MatnSurfaceBox(cornerRadius = 10.dp) {
+                                    MatnSurfaceBox(
+                                        cornerRadius = 10.dp,
+                                        modifier = Modifier.mishkatSharedHadithMatn(
+                                            hadithUid = hadith.uniqueId,
+                                            reducedMotion = reducedMotion,
+                                            sourceKey = SharedHadithSource.SAVED_BOOKMARKS,
+                                            cornerRadius = 10.dp
+                                        )
+                                    ) {
                                         Text(
                                             text = displayText,
                                             style = previewTextStyle,
@@ -533,24 +608,47 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 val displayText = if (prefs.showTashkeel) hadith.fullText
                                 else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
                                 MishkatCard(
-                                    onClick = { viewModel.openHadithDetail(hadith, colName, parsedHistory) },
+                                    onClick = {
+                                        viewModel.openHadithDetail(
+                                            hadith = hadith,
+                                            collectionName = colName,
+                                            siblings = parsedHistory,
+                                            sharedSourceKey = SharedHadithSource.SAVED_HISTORY
+                                        )
+                                    },
                                     reduceMotion = reducedMotion,
                                     modifier = Modifier
                                         .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                        .mishkatSharedHadithBounds(hadith.uniqueId, reducedMotion)
+                                        .mishkatSharedHadithBounds(
+                                            hadithUid = hadith.uniqueId,
+                                            reducedMotion = reducedMotion,
+                                            sourceKey = SharedHadithSource.SAVED_HISTORY,
+                                            cornerRadius = 20.dp
+                                        )
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = colName + (hadith.displayNumber?.let { " · #$it" } ?: ""),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.mishkatSharedHadithTitle(
+                                                hadithUid = hadith.uniqueId,
+                                                reducedMotion = reducedMotion,
+                                                sourceKey = SharedHadithSource.SAVED_HISTORY
+                                            )
                                         )
                                         Text(
                                             text = displayText,
                                             style = previewTextStyle,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.mishkatSharedHadithMatn(
+                                                hadithUid = hadith.uniqueId,
+                                                reducedMotion = reducedMotion,
+                                                sourceKey = SharedHadithSource.SAVED_HISTORY,
+                                                cornerRadius = 8.dp
+                                            )
                                         )
                                         if (!note.isNullOrBlank()) {
                                             HorizontalDivider(color = extColors.cardBorder)
@@ -657,7 +755,11 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 onClick = {
                                     if (!isEditing) {
                                         if (resolved != null) {
-                                            viewModel.openHadithDetail(resolved.first, resolved.second)
+                                            viewModel.openHadithDetail(
+                                                hadith = resolved.first,
+                                                collectionName = resolved.second,
+                                                sharedSourceKey = SharedHadithSource.SAVED_NOTES
+                                            )
                                         } else {
                                             viewModel.openHadithByUid(noteRec.hadithId)
                                         }
@@ -667,6 +769,16 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
                                     .then(if (reducedMotion) Modifier else Modifier.animateContentSize(MishkatMotion.contentSpring))
+                                    .let { base ->
+                                        if (resolved != null) {
+                                            base.mishkatSharedHadithBounds(
+                                                hadithUid = resolved.first.uniqueId,
+                                                reducedMotion = reducedMotion,
+                                                sourceKey = SharedHadithSource.SAVED_NOTES,
+                                                cornerRadius = 20.dp
+                                            )
+                                        } else base
+                                    }
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),

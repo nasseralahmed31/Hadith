@@ -160,8 +160,14 @@ fun QudsiScreen(viewModel: MainViewModel) {
                                 viewModel = viewModel,
                                 matchBadge = "قدسي",
                                 accentStartBar = true,
+                                sharedSourceKey = SharedHadithSource.QUDSI,
                                 onOpenDetail = {
-                                    viewModel.openHadithDetail(item.hadith, item.collectionName, siblings)
+                                    viewModel.openHadithDetail(
+                                        hadith = item.hadith,
+                                        collectionName = item.collectionName,
+                                        siblings = siblings,
+                                        sharedSourceKey = SharedHadithSource.QUDSI
+                                    )
                                 }
                             )
                         }

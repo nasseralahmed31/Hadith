@@ -486,7 +486,16 @@ fun BookScreen(viewModel: MainViewModel) {
                                             hadith = h,
                                             collectionName = colName,
                                             viewModel = viewModel,
-                                            onOpenDetail = { viewModel.openHadithDetail(h, colName, siblings, sourceLabel = selectedBook?.displayName) }
+                                            sharedSourceKey = SharedHadithSource.BOOK,
+                                            onOpenDetail = {
+                                                viewModel.openHadithDetail(
+                                                    hadith = h,
+                                                    collectionName = colName,
+                                                    siblings = siblings,
+                                                    sourceLabel = selectedBook?.displayName,
+                                                    sharedSourceKey = SharedHadithSource.BOOK
+                                                )
+                                            }
                                         )
                                     }
                                 }

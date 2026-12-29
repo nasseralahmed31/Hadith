@@ -539,12 +539,19 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                 ) {
                                     items(topicHadiths, key = { it.hadith.uniqueId }) { item ->
                                         Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
+                                            val topicSourceKey = SharedHadithSource.encyclopediaTopic(topic.id)
                                             HadithCard(
                                                 hadith = item.hadith,
                                                 collectionName = item.collectionName,
                                                 viewModel = viewModel,
+                                                sharedSourceKey = topicSourceKey,
                                                 onOpenDetail = {
-                                                    viewModel.openHadithDetail(item.hadith, item.collectionName, siblings)
+                                                    viewModel.openHadithDetail(
+                                                        hadith = item.hadith,
+                                                        collectionName = item.collectionName,
+                                                        siblings = siblings,
+                                                        sharedSourceKey = topicSourceKey
+                                                    )
                                                 }
                                             )
                                         }

@@ -535,13 +535,15 @@ fun SearchScreen(viewModel: MainViewModel) {
                                     viewModel = viewModel,
                                     matchBadge = res.matchType,
                                     highlightQueryTerms = viewModel.highlightTokens,
+                                    sharedSourceKey = SharedHadithSource.SEARCH,
                                     onOpenDetail = {
                                         viewModel.openHadithDetail(
                                             hadith = res.hadith,
                                             collectionName = res.collectionName,
                                             siblings = siblingList,
                                             highlightQueryTerms = viewModel.highlightTokens,
-                                            sourceLabel = "نتائج البحث"
+                                            sourceLabel = "نتائج البحث",
+                                            sharedSourceKey = SharedHadithSource.SEARCH
                                         )
                                     }
                                 )

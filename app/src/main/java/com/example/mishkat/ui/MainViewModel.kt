@@ -23,10 +23,24 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import androidx.compose.material3.SnackbarDuration
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
+
+data class MishkatSnackbarEvent(
+    val id: Long,
+    val message: String,
+    val duration: SnackbarDuration = SnackbarDuration.Short,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
 
 data class HadithDetailContext(
     val hadith: Hadith,
@@ -34,7 +48,9 @@ data class HadithDetailContext(
     val siblings: List<Pair<Hadith, String>>,
     val currentIndex: Int,
     val highlightQueryTerms: List<String> = emptyList(),
-    val sourceLabel: String? = null
+    val sourceLabel: String? = null,
+    val sharedSourceKey: String? = null,
+    val originHadithUid: String = hadith.uniqueId
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -91,6 +107,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var detailContext by mutableStateOf<HadithDetailContext?>(null)
         private set
     var lastSharedHadithUid by mutableStateOf<String?>(null)
+        private set
+    var lastSharedSourceKey by mutableStateOf<String?>(null)
         private set
     var detailRelatedTopics by mutableStateOf<List<TopicItem>>(emptyList())
         private set
@@ -251,7 +269,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     private val wirdLoadMutex = Mutex()
 
-    // Snackbar feedback
+    // Centralized Snackbar feedback (replay = 0 prevents stale re-display on navigation/recomposition)
+    private val snackbarIdGenerator = AtomicLong(0L)
+    private val _snackbarEvents = MutableSharedFlow<MishkatSnackbarEvent>(
+        replay = 0,
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val snackbarEvents: SharedFlow<MishkatSnackbarEvent> = _snackbarEvents.asSharedFlow()
+
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
 
@@ -285,8 +311,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun showMessage(msg: String) {
-        snackbarMessage = msg
+    fun showMessage(
+        msg: String,
+        duration: SnackbarDuration = SnackbarDuration.Short,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        val clean = msg.trim()
+        if (clean.isEmpty()) return
+        snackbarMessage = clean
+        _snackbarEvents.tryEmit(
+            MishkatSnackbarEvent(
+                id = snackbarIdGenerator.incrementAndGet(),
+                message = clean,
+                duration = duration,
+                actionLabel = actionLabel,
+                onAction = onAction
+            )
+        )
     }
 
     fun clearMessage() {
@@ -651,19 +693,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         siblings: List<Pair<Hadith, String>> = listOf(hadith to collectionName),
         highlightQueryTerms: List<String> = emptyList(),
         sourceLabel: String? = null,
-        initialScrollOffset: Int = 0
+        initialScrollOffset: Int = 0,
+        sharedSourceKey: String? = null
     ) {
         val list = if (siblings.isEmpty()) listOf(hadith to collectionName) else siblings
         val idx = list.indexOfFirst { it.first.uniqueId == hadith.uniqueId }.coerceAtLeast(0)
         pendingDetailScrollOffset = initialScrollOffset
         lastSharedHadithUid = hadith.uniqueId
+        lastSharedSourceKey = sharedSourceKey
         detailContext = HadithDetailContext(
             hadith = hadith,
             collectionName = collectionName,
             siblings = list,
             currentIndex = idx,
             highlightQueryTerms = highlightQueryTerms,
-            sourceLabel = sourceLabel
+            sourceLabel = sourceLabel,
+            sharedSourceKey = sharedSourceKey,
+            originHadithUid = hadith.uniqueId
         )
         repository.recordHistory(hadith, collectionName)
         extendedStorage.recordHadithRead(hadith.uniqueId, hadith.collectionId)
@@ -710,7 +756,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newIdx == ctx.currentIndex || newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
         pendingDetailScrollOffset = 0
-        lastSharedHadithUid = h.uniqueId
+        // Keep lastSharedHadithUid/SourceKey pointed to the origin card unless swiped away;
+        // if user swipes to another hadith, returning cleanly falls back to smooth fade+scale.
         detailContext = ctx.copy(
             hadith = h,
             collectionName = col,

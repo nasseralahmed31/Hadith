@@ -393,13 +393,15 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                         val displayBody = if (prefs.showTashkeel) hadith.fullText
                         else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
 
+                        val collectionSourceKey = SharedHadithSource.personalCollection(activeCollection.collectionId)
                         MishkatCard(
                             onClick = {
                                 viewModel.openHadithDetail(
                                     hadith = hadith,
                                     collectionName = colName,
                                     siblings = resolvedHadiths,
-                                    sourceLabel = activeCollection.name
+                                    sourceLabel = activeCollection.name,
+                                    sharedSourceKey = collectionSourceKey
                                 )
                             },
                             reduceMotion = reducedMotion,
@@ -407,6 +409,12 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                             borderColor = if (isDragging) MaterialTheme.colorScheme.primary else ext.cardBorder,
                             modifier = Modifier
                                 .then(if (reducedMotion || isDragging) Modifier else Modifier.animateItem())
+                                .mishkatSharedHadithBounds(
+                                    hadithUid = hadith.uniqueId,
+                                    reducedMotion = reducedMotion,
+                                    sourceKey = collectionSourceKey,
+                                    cornerRadius = 18.dp
+                                )
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                                 .pointerInput(resolvedHadiths) {

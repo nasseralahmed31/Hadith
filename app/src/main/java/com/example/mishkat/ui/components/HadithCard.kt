@@ -59,6 +59,7 @@ fun HadithCard(
     matchBadge: String? = null,
     highlightQueryTerms: List<String> = emptyList(),
     accentStartBar: Boolean = false,
+    sharedSourceKey: String? = null,
     onOpenDetail: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -153,7 +154,9 @@ fun HadithCard(
             .mishkatSharedHadithBounds(
                 hadithUid = hadith.uniqueId,
                 reducedMotion = reducedMotion,
-                isDetailDestination = false
+                isDetailDestination = false,
+                sourceKey = sharedSourceKey,
+                cornerRadius = 22.dp
             )
             .graphicsLayer {
                 scaleX = scale
@@ -251,14 +254,23 @@ fun HadithCard(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.mishkatSharedHadithTitle(hadith.uniqueId, reducedMotion)
+                                modifier = Modifier.mishkatSharedHadithTitle(
+                                    hadithUid = hadith.uniqueId,
+                                    reducedMotion = reducedMotion,
+                                    sourceKey = sharedSourceKey
+                                )
                             )
                         }
 
                         hadith.displayNumber?.let { num ->
                             Surface(
                                 color = accentColor.copy(alpha = if (isDarkSurface) 0.18f else 0.09f),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.mishkatSharedHadithNumber(
+                                    hadithUid = hadith.uniqueId,
+                                    reducedMotion = reducedMotion,
+                                    sourceKey = sharedSourceKey
+                                )
                             ) {
                                 Text(
                                     text = "# $num",
@@ -354,6 +366,12 @@ fun HadithCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .mishkatSharedHadithMatn(
+                                hadithUid = hadith.uniqueId,
+                                reducedMotion = reducedMotion,
+                                sourceKey = sharedSourceKey,
+                                cornerRadius = 12.dp
+                            )
                             .padding(vertical = 4.dp)
                     ) {
                         if (hadith.hasMissingMatn) {

@@ -53,6 +53,7 @@ fun HomeScreen(viewModel: MainViewModel) {
     val notes = viewModel.notesFlow.collectAsState().value
     val planStats = viewModel.readingPlanFlow.collectAsState().value
     val prefs = viewModel.prefsFlow.collectAsState().value
+    val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val daily = viewModel.dailyHadith
     val randomPair = viewModel.randomHadith
     val extColors = LocalMishkatColors.current
@@ -379,8 +380,19 @@ fun HomeScreen(viewModel: MainViewModel) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .mishkatSharedHadithBounds(
+                                                hadithUid = hadith.uniqueId,
+                                                reducedMotion = reducedMotion,
+                                                sourceKey = SharedHadithSource.HOME_RECENT,
+                                                cornerRadius = 12.dp
+                                            )
                                             .clickable {
-                                                viewModel.openHadithDetail(hadith, colName, recentViewedPairs)
+                                                viewModel.openHadithDetail(
+                                                    hadith = hadith,
+                                                    collectionName = colName,
+                                                    siblings = recentViewedPairs,
+                                                    sharedSourceKey = SharedHadithSource.HOME_RECENT
+                                                )
                                             }
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -559,8 +571,13 @@ fun HomeScreen(viewModel: MainViewModel) {
                         collectionName = daily.second,
                         viewModel = viewModel,
                         matchBadge = "ورد اليوم",
+                        sharedSourceKey = SharedHadithSource.HOME_DAILY,
                         onOpenDetail = {
-                            viewModel.openHadithDetail(daily.first, daily.second)
+                            viewModel.openHadithDetail(
+                                hadith = daily.first,
+                                collectionName = daily.second,
+                                sharedSourceKey = SharedHadithSource.HOME_DAILY
+                            )
                         }
                     )
                 }
@@ -718,8 +735,27 @@ fun HomeScreen(viewModel: MainViewModel) {
                 border = BorderStroke(1.dp, extColors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .let { base ->
+                        val rp = randomPair
+                        if (rp != null) {
+                            base.mishkatSharedHadithBounds(
+                                hadithUid = rp.first.uniqueId,
+                                reducedMotion = reducedMotion,
+                                sourceKey = SharedHadithSource.HOME_RANDOM,
+                                cornerRadius = 18.dp
+                            )
+                        } else {
+                            base
+                        }
+                    }
                     .clickable(enabled = randomPair != null) {
-                        randomPair?.let { viewModel.openHadithDetail(it.first, it.second) }
+                        randomPair?.let {
+                            viewModel.openHadithDetail(
+                                hadith = it.first,
+                                collectionName = it.second,
+                                sharedSourceKey = SharedHadithSource.HOME_RANDOM
+                            )
+                        }
                     }
             ) {
                 Column(

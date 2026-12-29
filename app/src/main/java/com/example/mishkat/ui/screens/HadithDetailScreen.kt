@@ -128,13 +128,18 @@ fun HadithDetailScreen(
         }.getOrDefault(emptyList())
     }
 
+    val isOriginSelected = detail.hadith.uniqueId == detail.originHadithUid && !detail.sharedSourceKey.isNullOrBlank()
+    val activeDetailSourceKey = if (isOriginSelected) detail.sharedSourceKey else null
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .mishkatSharedHadithBounds(
                 hadithUid = hadith.uniqueId,
                 reducedMotion = reducedMotion,
-                isDetailDestination = true
+                isDetailDestination = true,
+                sourceKey = activeDetailSourceKey,
+                cornerRadius = 0.dp
             )
             .testTag("hadith_detail_screen")
     ) {
@@ -168,7 +173,11 @@ fun HadithDetailScreen(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.mishkatSharedHadithTitle(hadith.uniqueId, reducedMotion)
+                            modifier = Modifier.mishkatSharedHadithTitle(
+                                hadithUid = hadith.uniqueId,
+                                reducedMotion = reducedMotion,
+                                sourceKey = activeDetailSourceKey
+                            )
                         )
                         val sub = listOfNotNull(
                             hadith.bookNameAr,
@@ -216,24 +225,54 @@ fun HadithDetailScreen(
 
         HorizontalDivider(color = extColors.cardBorder)
 
-        // 2. Font Size Quick Control Strip (أ- / size / أ+)
+        // 2. Compact Reading Control Bar (quick Tashkeel/Isnad toggles + font size أ- / size / أ+)
         Surface(color = extColors.surfaceContainerLow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "حجم خط القراءة",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = prefs.showTashkeel,
+                        onClick = { viewModel.setShowTashkeel(!prefs.showTashkeel) },
+                        label = {
+                            Text(
+                                text = "تشكيل",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_toggle_tashkeel_chip")
+                    )
+                    FilterChip(
+                        selected = prefs.showIsnad,
+                        onClick = { viewModel.setShowIsnad(!prefs.showIsnad) },
+                        label = {
+                            Text(
+                                text = "السند",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_toggle_isnad_chip")
+                    )
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         onClick = {
@@ -245,10 +284,13 @@ fun HadithDetailScreen(
                         color = extColors.surfaceBright,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, extColors.cardBorder),
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_font_minus_btn")
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -276,10 +318,13 @@ fun HadithDetailScreen(
                         color = extColors.surfaceBright,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, extColors.cardBorder),
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_font_plus_btn")
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -369,6 +414,9 @@ fun HadithDetailScreen(
             }
             val pageHadith = pageDetail.hadith
             val pageCollectionName = pageDetail.collectionName
+            val isOriginPage = pageHadith.uniqueId == detail.originHadithUid && !detail.sharedSourceKey.isNullOrBlank()
+            val pageSourceKey = if (isOriginPage) detail.sharedSourceKey else null
+            val staggerReduced = reducedMotion || !isOriginPage
             val pageNotes = remember(allHadithNotes, pageHadith.uniqueId) {
                 allHadithNotes.filter { it.hadithId == pageHadith.uniqueId }
             }
@@ -505,7 +553,12 @@ fun HadithDetailScreen(
                     Text(
                         text = pageHadith.displayNumber?.let { "الحديث رقم $it" } ?: pageCollectionName,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.mishkatSharedHadithNumber(
+                            hadithUid = pageHadith.uniqueId,
+                            reducedMotion = reducedMotion,
+                            sourceKey = pageSourceKey
+                        )
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -573,7 +626,9 @@ fun HadithDetailScreen(
                     val displayIsnad = if (prefs.showTashkeel) narratorLine else ArabicNormalizer.stripTashkeelForDisplay(narratorLine)
                     Column(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.testTag("detail_isnad_section")
+                        modifier = Modifier
+                            .detailSectionReveal(key = pageHadith.uniqueId, index = 0, reducedMotion = staggerReduced)
+                            .testTag("detail_isnad_section")
                     ) {
                         Text(
                             text = "الإسناد والراوي",
@@ -598,6 +653,12 @@ fun HadithDetailScreen(
                     cornerRadius = 18.dp,
                     contentPadding = PaddingValues(20.dp),
                     modifier = Modifier
+                        .mishkatSharedHadithMatn(
+                            hadithUid = pageHadith.uniqueId,
+                            reducedMotion = reducedMotion,
+                            sourceKey = pageSourceKey,
+                            cornerRadius = 18.dp
+                        )
                         .onGloballyPositioned { matnBoxTopY = it.positionInParent().y }
                         .testTag("detail_matn_box")
                 ) {
@@ -646,29 +707,78 @@ fun HadithDetailScreen(
                     }
                 }
                 if (pageDetail.siblings.size > 1) {
-                    Text(
-                        text = "اسحب يميناً أو يساراً للتنقل بين الأحاديث (${pageDetail.currentIndex + 1} / ${pageDetail.siblings.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .detailSectionReveal(key = pageHadith.uniqueId, index = 0, reducedMotion = staggerReduced),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MishkatIconBoxButton(
+                            iconRes = R.drawable.ic_lucide_arrow_right,
+                            contentDescription = "الحديث السابق",
+                            circular = true,
+                            reduceMotion = reducedMotion,
+                            modifier = Modifier.testTag("detail_inline_prev_btn"),
+                            onClick = {
+                                if (detail.currentIndex > 0) viewModel.navigateDetailSibling(-1)
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = extColors.surfaceContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(0.7.dp, extColors.cardBorder)
+                        ) {
+                            Text(
+                                text = "${pageDetail.currentIndex + 1} / ${pageDetail.siblings.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        MishkatIconBoxButton(
+                            iconRes = R.drawable.ic_lucide_arrow_left,
+                            contentDescription = "الحديث التالي",
+                            circular = true,
+                            reduceMotion = reducedMotion,
+                            modifier = Modifier.testTag("detail_inline_next_btn"),
+                            onClick = {
+                                if (detail.currentIndex < detail.siblings.lastIndex) viewModel.navigateDetailSibling(1)
+                            }
+                        )
+                    }
                 }
 
                 // Unified 3x2 Hadith Actions Grid
-                HadithActionsGrid(
-                    hadith = pageHadith,
-                    collectionName = pageCollectionName,
-                    viewModel = viewModel
-                )
-
-                if (!pageHadith.hasMissingMatn && !pageHadith.isChapterHeadingOnly) {
-                    HadithGlossAccordion(
-                        hadithUid = pageGlossUid,
-                        fillWidth = true
+                Box(
+                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 1, reducedMotion = staggerReduced)
+                ) {
+                    HadithActionsGrid(
+                        hadith = pageHadith,
+                        collectionName = pageCollectionName,
+                        viewModel = viewModel
                     )
                 }
 
+                if (!pageHadith.hasMissingMatn && !pageHadith.isChapterHeadingOnly) {
+                    Box(
+                        modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 2, reducedMotion = staggerReduced)
+                    ) {
+                        HadithGlossAccordion(
+                            hadithUid = pageGlossUid,
+                            fillWidth = true
+                        )
+                    }
+                }
+
                 // Personal Collections & Tags Card (clickable colored chips + inline add/remove)
-                MishkatCard(reduceMotion = reducedMotion) {
+                MishkatCard(
+                    reduceMotion = reducedMotion,
+                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 3, reducedMotion = staggerReduced)
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -742,7 +852,10 @@ fun HadithDetailScreen(
                 }
 
                 // Metadata & Takhrij Card
-                MishkatCard(reduceMotion = reducedMotion) {
+                MishkatCard(
+                    reduceMotion = reducedMotion,
+                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 4, reducedMotion = staggerReduced)
+                ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pageHadith.cleanNarrator?.let { DetailMetaRow("الراوي الأعلى", it) }
                         DetailMetaRow("المصنف", pageCollectionName)
@@ -826,7 +939,8 @@ fun HadithDetailScreen(
                     reduceMotion = reducedMotion,
                     onAddNote = { text -> viewModel.addHadithNote(pageHadith.uniqueId, text) },
                     onUpdateNote = { noteId, newText -> viewModel.updateHadithNote(noteId, newText) },
-                    onDeleteNote = { noteId -> viewModel.deleteHadithNote(noteId) }
+                    onDeleteNote = { noteId -> viewModel.deleteHadithNote(noteId) },
+                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 5, reducedMotion = staggerReduced)
                 )
 
                 // Reviewed Offline Vocabulary Meanings (shown only when trusted entries exist)
@@ -900,6 +1014,7 @@ fun HadithDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .detailSectionReveal(key = pageHadith.uniqueId, index = 6, reducedMotion = staggerReduced)
                                 .testTag("related_hadiths_section"),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {

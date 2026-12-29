@@ -72,6 +72,12 @@ import com.example.mishkat.ui.components.LocalAnimatedVisibilityScope
 import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.components.LocalSharedTransitionScope
 import com.example.mishkat.ui.components.MishkatMotion
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import com.example.mishkat.ui.components.LocalActiveSharedHadithKey
+import com.example.mishkat.ui.components.SharedHadithSource
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.screens.audit.AuditCenterScreen
 import com.example.mishkat.ui.screens.userdata.*
@@ -80,6 +86,8 @@ import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.MishkatTheme
 import com.example.mishkat.util.NotificationHelper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -113,11 +121,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(viewModel.snackbarMessage) {
-                val msg = viewModel.snackbarMessage
-                if (!msg.isNullOrBlank()) {
-                    snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-                    viewModel.clearMessage()
+            LaunchedEffect(viewModel, snackbarHostState) {
+                var activeJob: Job? = null
+                viewModel.snackbarEvents.collect { event ->
+                    activeJob?.cancel()
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    activeJob = launch {
+                        try {
+                            val result = snackbarHostState.showSnackbar(
+                                message = event.message,
+                                actionLabel = event.actionLabel,
+                                duration = event.duration,
+                                withDismissAction = false
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                event.onAction?.invoke()
+                            }
+                        } finally {
+                            viewModel.clearMessage()
+                        }
+                    }
                 }
             }
 
@@ -204,38 +227,84 @@ class MainActivity : ComponentActivity() {
 
                 val showBottomBar = detailContext == null && viewModel.currentTab !in secondaryTabs
                 val tabStateHolder = rememberSaveableStateHolder()
-                val activeSharedUid = detailContext?.hadith?.uniqueId ?: viewModel.lastSharedHadithUid
+                val activeDetailForKey = detailContext ?: cachedDetailContext
+                val canRunSharedReturn = activeDetailForKey != null &&
+                    activeDetailForKey.sharedSourceKey != null &&
+                    activeDetailForKey.hadith.uniqueId == activeDetailForKey.originHadithUid
+                val activeSharedUid = when {
+                    detailContext != null && detailContext.hadith.uniqueId == detailContext.originHadithUid -> detailContext.originHadithUid
+                    detailContext == null -> viewModel.lastSharedHadithUid
+                    else -> null
+                }
+                val activeSharedKey = if (canRunSharedReturn && activeSharedUid != null) {
+                    SharedHadithSource.buildKey(activeDetailForKey?.sharedSourceKey, activeSharedUid)
+                } else {
+                    null
+                }
+                val isSharedTransitionActive = !reducedMotion && activeSharedKey != null
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     snackbarHost = {
-                        AnimatedContent(
-                            targetState = snackbarHostState.currentSnackbarData,
-                            transitionSpec = {
-                                if (reducedMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    (slideInVertically(MishkatMotion.standardTween()) { it } +
-                                        fadeIn(MishkatMotion.standardTween())) togetherWith
-                                        (slideOutVertically(MishkatMotion.standardTween(MishkatMotion.FAST_MS)) { it } +
-                                            fadeOut(MishkatMotion.standardTween(MishkatMotion.FAST_MS)))
-                                }
-                            },
+                        SnackbarHost(
+                            hostState = snackbarHostState,
                             modifier = Modifier
+                                .imePadding()
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                                .testTag("mishkat_snackbar_host"),
-                            label = "MishkatSnackbarSlide"
+                                .testTag("mishkat_snackbar_host")
                         ) { data ->
-                            if (data != null) {
-                                Snackbar(
-                                    snackbarData = data,
-                                    shape = RoundedCornerShape(16.dp),
-                                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                    actionColor = MaterialTheme.colorScheme.inversePrimary
+                            val slideY = remember(data) { Animatable(if (reducedMotion) 0f else 28f) }
+                            val alphaAnim = remember(data) { Animatable(if (reducedMotion) 1f else 0f) }
+                            LaunchedEffect(data) {
+                                if (!reducedMotion) {
+                                    launch {
+                                        slideY.animateTo(0f, animationSpec = MishkatMotion.emphasizedTween(220))
+                                    }
+                                    launch {
+                                        alphaAnim.animateTo(1f, animationSpec = MishkatMotion.standardTween(180))
+                                    }
+                                }
+                            }
+                            Snackbar(
+                                modifier = Modifier.graphicsLayer {
+                                    translationY = slideY.value
+                                    alpha = alphaAnim.value
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                actionContentColor = MaterialTheme.colorScheme.inversePrimary,
+                                action = data.visuals.actionLabel?.let { label ->
+                                    {
+                                        TextButton(onClick = { data.performAction() }) {
+                                            Text(
+                                                text = label,
+                                                color = MaterialTheme.colorScheme.inversePrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                },
+                                dismissAction = {
+                                    IconButton(
+                                        onClick = { data.dismiss() },
+                                        modifier = Modifier.testTag("snackbar_dismiss_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "إغلاق التنبيه",
+                                            tint = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = data.visuals.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            } else {
-                                Box(modifier = Modifier.fillMaxWidth().height(0.dp))
                             }
                         }
                     },
@@ -267,7 +336,8 @@ class MainActivity : ComponentActivity() {
                             SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
                                 CompositionLocalProvider(
                                     LocalSharedTransitionScope provides this,
-                                    LocalActiveSharedHadithUid provides activeSharedUid
+                                    LocalActiveSharedHadithUid provides activeSharedUid,
+                                    LocalActiveSharedHadithKey provides activeSharedKey
                                 ) {
                                     val screenScale = 1f - (smoothedBackProgress * 0.08f)
                                     val cornerDp = (smoothedBackProgress * 22f).dp
@@ -276,8 +346,16 @@ class MainActivity : ComponentActivity() {
                                         // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
                                         androidx.compose.animation.AnimatedVisibility(
                                             visible = detailContext == null,
-                                            enter = if (reducedMotion) EnterTransition.None else fadeIn(MishkatMotion.standardTween(180)),
-                                            exit = if (reducedMotion) ExitTransition.None else fadeOut(MishkatMotion.standardTween(150)),
+                                            enter = when {
+                                                reducedMotion -> EnterTransition.None
+                                                isSharedTransitionActive -> fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_RETURN_MS))
+                                                else -> fadeIn(MishkatMotion.standardTween(190))
+                                            },
+                                            exit = when {
+                                                reducedMotion -> ExitTransition.None
+                                                isSharedTransitionActive -> fadeOut(MishkatMotion.emphasizedTween(220))
+                                                else -> fadeOut(MishkatMotion.standardTween(160))
+                                            },
                                             label = "TabHostVisibility"
                                         ) {
                                             CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
@@ -331,16 +409,16 @@ class MainActivity : ComponentActivity() {
 
                                         androidx.compose.animation.AnimatedVisibility(
                                             visible = detailContext != null,
-                                            enter = if (reducedMotion) {
-                                                EnterTransition.None
-                                            } else {
-                                                slideInHorizontally(MishkatMotion.standardTween(MishkatMotion.EMPHASIZED_MS)) { -it / 6 } +
-                                                    fadeIn(MishkatMotion.standardTween(MishkatMotion.STANDARD_MS))
+                                            enter = when {
+                                                reducedMotion -> EnterTransition.None
+                                                isSharedTransitionActive -> fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_TRANSFORM_MS))
+                                                else -> slideInHorizontally(MishkatMotion.emphasizedTween(MishkatMotion.EMPHASIZED_MS)) { -it / 8 } +
+                                                    fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.STANDARD_MS))
                                             },
-                                            exit = if (reducedMotion) {
-                                                ExitTransition.None
-                                            } else {
-                                                slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 6 } +
+                                            exit = when {
+                                                reducedMotion -> ExitTransition.None
+                                                isSharedTransitionActive -> fadeOut(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_RETURN_MS))
+                                                else -> slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 8 } +
                                                     fadeOut(MishkatMotion.standardTween(160))
                                             },
                                             label = "DetailOverlayTransition"

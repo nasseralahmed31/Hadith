@@ -206,10 +206,17 @@ fun TagsScreen(viewModel: MainViewModel) {
                                     hadith = hadith,
                                     collectionName = colName,
                                     siblings = filteredHadiths,
-                                    sourceLabel = "الوسوم"
+                                    sourceLabel = "الوسوم",
+                                    sharedSourceKey = SharedHadithSource.TAGS
                                 )
                             },
-                            reduceMotion = reducedMotion
+                            reduceMotion = reducedMotion,
+                            modifier = Modifier.mishkatSharedHadithBounds(
+                                hadithUid = hadith.uniqueId,
+                                reducedMotion = reducedMotion,
+                                sourceKey = SharedHadithSource.TAGS,
+                                cornerRadius = 20.dp
+                            )
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(

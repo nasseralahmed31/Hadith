@@ -165,10 +165,25 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                         MishkatCard(
                             onClick = {
                                 if (resolved != null) {
-                                    viewModel.openHadithDetail(resolved.first, resolved.second, sourceLabel = "الحفظ والمراجعة")
+                                    viewModel.openHadithDetail(
+                                        hadith = resolved.first,
+                                        collectionName = resolved.second,
+                                        sourceLabel = "الحفظ والمراجعة",
+                                        sharedSourceKey = SharedHadithSource.MEMORIZATION
+                                    )
                                 }
                             },
-                            reduceMotion = reducedMotion
+                            reduceMotion = reducedMotion,
+                            modifier = Modifier.let { base ->
+                                if (resolved != null) {
+                                    base.mishkatSharedHadithBounds(
+                                        hadithUid = resolved.first.uniqueId,
+                                        reducedMotion = reducedMotion,
+                                        sourceKey = SharedHadithSource.MEMORIZATION,
+                                        cornerRadius = 20.dp
+                                    )
+                                } else base
+                            }
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(

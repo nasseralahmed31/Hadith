@@ -134,6 +134,21 @@ fun HadithNotesSection(
                             )
                         }
                     }
+                    if ((!sectionExpanded || !showAddComposer) && newNoteDraft.isNotBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("unsaved_note_draft_badge")
+                        ) {
+                            Text(
+                                text = "مسودة غير محفوظة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 Icon(
                     imageVector = Icons.Rounded.ExpandMore,
