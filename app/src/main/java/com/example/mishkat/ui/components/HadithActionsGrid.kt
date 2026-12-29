@@ -2,35 +2,37 @@ package com.example.mishkat.ui.components
 
 import android.content.Intent
 import android.view.HapticFeedbackConstants
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.mishkat.data.local.userdb.CollectionMutationResult
@@ -45,17 +47,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * Unified 3x2 Hadith actions component used across EVERY hadith card in Mishkat:
- *   Row 1: «نسخ الحديث» | «مشاركة»
- *   Row 2: «المفضلة»    | «المجموعات الشخصية»
- *   Row 3: «إضافة للحفظ» | «حفظ كصورة»
- *
- * - Normal tap on «نسخ الحديث» copies the full hadith (isnad + matn) WITH tashkeel.
- * - Long press on «نسخ الحديث» opens a menu with «نسخ الحديث بالتشكيل» and «نسخ الحديث دون تشكيل»
- *   without executing normal copy first.
- * - «المفضلة» and «إضافة للحفظ» are strictly separate features with independent data/state.
- * - Personal collections bottom sheet & create dialog are hosted locally here so every screen
- *   gets full working functionality with zero duplicated boilerplate.
+ * Unified compact pill-shaped Hadith action bar matching the Mishkat design spec:
+ * Single shared container with 6 horizontal outline icons (no labels beside icons):
+ *   1. نسخ الحديث — Copy (tap: full hadith with tashkeel; long-press + drag: «نسخ بالتشكيل» / «نسخ دون تشكيل»)
+ *   2. مشاركة — Share
+ *   3. المفضلة — Heart (independent favorite toggle, active filled red token)
+ *   4. المجموعات الشخصية — Folder (tap: existing collections sheet; long-press + drag: real collections popup)
+ *   5. إضافة للحفظ — Bookmark (independent memorization toggle, active filled emerald primary token)
+ *   6. حفظ كصورة — Image Download
  */
 @Composable
 fun HadithActionsGrid(
@@ -75,9 +74,9 @@ fun HadithActionsGrid(
         viewModel.savedHadithsFlow.map { list -> list.any { it.id == uid } }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.savedHadithsFlow.value.any { it.id == uid })
 
-    val memItem by remember(uid) {
-        viewModel.memorizationFlow.map { list -> list.firstOrNull { it.hadithUid == uid } }.distinctUntilChanged()
-    }.collectAsState(initial = viewModel.memorizationFlow.value.firstOrNull { it.hadithUid == uid })
+    val isMemorizing by remember(uid) {
+        viewModel.memorizationFlow.map { list -> list.any { it.hadithUid == uid } }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.memorizationFlow.value.any { it.hadithUid == uid })
 
     val personalCollections by viewModel.personalCollectionsFlow.collectAsState()
     val assignedCollectionIds by remember(uid) {
@@ -108,22 +107,34 @@ fun HadithActionsGrid(
         viewModel.openCardDialog(hadith, collectionName)
     }
 
-    Column(
+    val defaultIconTint = MaterialTheme.colorScheme.onSurfaceVariant
+    val activeIconBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+
+    Surface(
+        shape = CircleShape,
+        color = extColors.surfaceContainerLow,
+        border = BorderStroke(1.dp, extColors.cardBorder.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
-            .testTag("hadith_actions_grid_$uid"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .height(48.dp)
+            .testTag("hadith_actions_grid_$uid")
     ) {
-        // Row 1: نسخ الحديث | مشاركة
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // 1. نسخ الحديث — Copy (tap: full hadith with tashkeel; long-press + drag: options)
             InteractiveHadithCopyControl(
                 contentDescription = "نسخ الحديث",
+                gestureKey = uid,
                 reduceMotion = reducedMotion,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
+                    .minimumInteractiveComponentSize()
                     .testTag("action_copy_$uid"),
                 onCopy = { withTashkeel ->
                     val fullBody = HadithCopyHelper.buildFullHadithCopyText(hadith)
@@ -144,113 +155,52 @@ fun HadithActionsGrid(
                     viewModel.showMessage(HadithCopyHelper.copyMessage(withTashkeel))
                 }
             ) { isPressed, isMenuActive ->
-                val scale by animateFloatAsState(
-                    targetValue = if (isPressed && !reducedMotion) 0.95f else 1f,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
-                    label = "UnifiedCopyScale"
+                PillActionIconVisual(
+                    iconRes = R.drawable.ic_lucide_copy,
+                    contentDescription = "نسخ الحديث",
+                    tint = if (isMenuActive || isPressed) MaterialTheme.colorScheme.primary else defaultIconTint,
+                    isPressed = isPressed,
+                    isHighlighted = isMenuActive,
+                    highlightBg = if (isMenuActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else activeIconBg,
+                    reduceMotion = reducedMotion
                 )
-                val bgColor by animateColorAsState(
-                    targetValue = when {
-                        isMenuActive -> MaterialTheme.colorScheme.secondaryContainer
-                        isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else -> extColors.surfaceContainerLow
-                    },
-                    animationSpec = tween(durationMillis = 140),
-                    label = "UnifiedCopyBg"
-                )
-                val fgColor by animateColorAsState(
-                    targetValue = when {
-                        isMenuActive -> MaterialTheme.colorScheme.onSecondaryContainer
-                        isPressed -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    animationSpec = tween(durationMillis = 120),
-                    label = "UnifiedCopyFg"
-                )
-                val borderCol by animateColorAsState(
-                    targetValue = when {
-                        isMenuActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        else -> extColors.cardBorder
-                    },
-                    animationSpec = tween(durationMillis = 140),
-                    label = "UnifiedCopyBorder"
-                )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = bgColor,
-                    contentColor = fgColor,
-                    border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_lucide_copy),
-                            contentDescription = null,
-                            tint = fgColor,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "نسخ الحديث",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = fgColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
             }
 
-            UnifiedActionButton(
-                label = "مشاركة",
+            // 2. مشاركة — Share
+            PillActionIconButton(
                 iconRes = R.drawable.ic_lucide_share_2,
-                accessibilityLabel = "مشاركة الحديث",
+                contentDescription = "مشاركة",
+                tint = defaultIconTint,
                 reduceMotion = reducedMotion,
                 onClick = debouncedShare,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("action_share_$uid")
             )
-        }
 
-        // Row 2: المفضلة | المجموعات الشخصية
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            UnifiedActionButton(
-                label = "المفضلة",
+            // 3. المفضلة — Heart (independent from Memorization/Bookmark)
+            PillActionIconButton(
                 iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
-                accessibilityLabel = if (isSaved) "إزالة من المفضلة" else "إضافة إلى المفضلة",
-                active = isSaved,
-                activeContainerColor = extColors.warmGoldAccent.copy(alpha = 0.14f),
-                activeContentColor = extColors.warmGoldAccent,
-                activeBorderColor = extColors.warmGoldAccent.copy(alpha = 0.55f),
+                contentDescription = if (isSaved) "إزالة من المفضلة" else "المفضلة",
+                tint = if (isSaved) extColors.favoriteActive else defaultIconTint,
                 reduceMotion = reducedMotion,
                 onClick = { viewModel.toggleSaveHadith(hadith, collectionName) },
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("action_favorite_$uid")
             )
 
+            // 4. المجموعات الشخصية — Folder (tap: sheet; long-press + drag: real collections popup)
+            val isInAnyCollection = assignedCollectionIds.isNotEmpty()
             InteractiveCollectionActionButton(
                 hadithUid = uid,
                 collections = personalCollections,
                 assignedCollectionIds = assignedCollectionIds,
                 reduceMotion = reducedMotion,
                 labelText = "المجموعات الشخصية",
+                showAllCollectionsInPopup = true,
                 onSingleTapOpenSheet = { showQuickCollectionsSheet = true },
                 onSwipeCreateNew = {
                     createCollectionError = null
@@ -266,20 +216,32 @@ fun HadithActionsGrid(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("action_collections_$uid")
+                    .fillMaxHeight()
+                    .minimumInteractiveComponentSize()
+                    .testTag("action_collections_$uid"),
+                customContent = { isPressed, isMenuActive ->
+                    val folderTint = when {
+                        isMenuActive || isInAnyCollection -> MaterialTheme.colorScheme.primary
+                        isPressed -> MaterialTheme.colorScheme.onSurface
+                        else -> defaultIconTint
+                    }
+                    PillActionIconVisual(
+                        iconRes = if (isInAnyCollection) R.drawable.ic_lucide_folder_filled else R.drawable.ic_lucide_folder,
+                        contentDescription = "المجموعات الشخصية",
+                        tint = folderTint,
+                        isPressed = isPressed,
+                        isHighlighted = isMenuActive,
+                        highlightBg = if (isMenuActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else activeIconBg,
+                        reduceMotion = reducedMotion
+                    )
+                }
             )
-        }
 
-        // Row 3: إضافة للحفظ | حفظ كصورة
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val isMemorizing = memItem != null
-            UnifiedActionVectorButton(
-                label = if (isMemorizing) memItem!!.status.labelAr else "إضافة للحفظ",
-                accessibilityLabel = if (isMemorizing) "إزالة من قائمة الحفظ" else "إضافة للحفظ",
-                active = isMemorizing,
+            // 5. إضافة للحفظ — Bookmark (independent memorization toggle)
+            PillActionIconButton(
+                iconRes = if (isMemorizing) R.drawable.ic_lucide_bookmark_filled else R.drawable.ic_lucide_bookmark,
+                contentDescription = if (isMemorizing) "إزالة من قائمة الحفظ" else "إضافة للحفظ",
+                tint = if (isMemorizing) MaterialTheme.colorScheme.primary else defaultIconTint,
                 reduceMotion = reducedMotion,
                 onClick = {
                     if (isMemorizing) {
@@ -296,17 +258,20 @@ fun HadithActionsGrid(
                 },
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("action_memorize_$uid")
             )
 
-            UnifiedActionButton(
-                label = "حفظ كصورة",
-                iconRes = R.drawable.ic_lucide_image,
-                accessibilityLabel = "حفظ الحديث كصورة",
+            // 6. حفظ كصورة — Image Download
+            PillActionIconButton(
+                iconRes = R.drawable.ic_lucide_image_down,
+                contentDescription = "حفظ كصورة",
+                tint = defaultIconTint,
                 reduceMotion = reducedMotion,
                 onClick = debouncedOpenCardDialog,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("action_image_$uid")
             )
         }
@@ -363,185 +328,93 @@ fun HadithActionsGrid(
 }
 
 @Composable
-private fun UnifiedActionButton(
-    label: String,
-    iconRes: Int,
-    accessibilityLabel: String,
+private fun PillActionIconButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    active: Boolean = false,
-    activeContainerColor: Color? = null,
-    activeContentColor: Color? = null,
-    activeBorderColor: Color? = null,
     reduceMotion: Boolean = false
 ) {
     val view = LocalView.current
-    val extColors = LocalMishkatColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val highlightBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
-        label = "UnifiedActScale"
-    )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            active -> activeContainerColor ?: MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-            else -> extColors.surfaceContainerLow
-        },
-        animationSpec = tween(140),
-        label = "UnifiedActBg"
-    )
-    val fgColor by animateColorAsState(
-        targetValue = when {
-            active -> activeContentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
-            isPressed -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(120),
-        label = "UnifiedActFg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            active -> activeBorderColor ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-            else -> extColors.cardBorder
-        },
-        animationSpec = tween(140),
-        label = "UnifiedActBorder"
-    )
-
-    Surface(
-        onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor,
-        contentColor = fgColor,
-        border = BorderStroke(1.dp, borderColor),
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .semantics { contentDescription = accessibilityLabel }
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = 22.dp, color = tint.copy(alpha = 0.2f)),
+                role = Role.Button,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                }
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = fgColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        PillActionIconVisual(
+            iconRes = iconRes,
+            contentDescription = contentDescription,
+            tint = tint,
+            isPressed = isPressed,
+            isHighlighted = false,
+            highlightBg = highlightBg,
+            reduceMotion = reduceMotion
+        )
     }
 }
 
 @Composable
-private fun UnifiedActionVectorButton(
-    label: String,
-    accessibilityLabel: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    reduceMotion: Boolean = false
+private fun PillActionIconVisual(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    isPressed: Boolean,
+    isHighlighted: Boolean,
+    highlightBg: Color,
+    reduceMotion: Boolean
 ) {
-    val view = LocalView.current
-    val extColors = LocalMishkatColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
-        label = "UnifiedVecScale"
+        targetValue = if (isPressed && !reduceMotion) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 560f),
+        label = "PillIconScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            active -> MaterialTheme.colorScheme.secondaryContainer
-            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-            else -> extColors.surfaceContainerLow
-        },
-        animationSpec = tween(140),
-        label = "UnifiedVecBg"
+    val animTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(durationMillis = 120),
+        label = "PillIconTint"
     )
-    val fgColor by animateColorAsState(
+    val bg by animateColorAsState(
         targetValue = when {
-            active -> MaterialTheme.colorScheme.onSecondaryContainer
-            isPressed -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurface
+            isHighlighted -> highlightBg
+            isPressed -> highlightBg.copy(alpha = 0.7f)
+            else -> Color.Transparent
         },
-        animationSpec = tween(120),
-        label = "UnifiedVecFg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            active -> MaterialTheme.colorScheme.secondary
-            isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-            else -> extColors.cardBorder
-        },
-        animationSpec = tween(140),
-        label = "UnifiedVecBorder"
+        animationSpec = tween(durationMillis = 120),
+        label = "PillIconBg"
     )
 
-    Surface(
-        onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor,
-        contentColor = fgColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
+    Box(
+        modifier = Modifier
+            .size(36.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .semantics { contentDescription = accessibilityLabel }
+            .clip(CircleShape)
+            .background(bg),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Psychology,
-                contentDescription = null,
-                tint = if (active) fgColor else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = fgColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = contentDescription,
+            tint = animTint,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

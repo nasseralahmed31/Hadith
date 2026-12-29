@@ -137,6 +137,7 @@ fun InteractiveHadithCopyControl(
     onCopy: (withTashkeel: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String = "نسخ الحديث",
+    gestureKey: String = "",
     reduceMotion: Boolean = false,
     content: @Composable (isPressed: Boolean, isMenuActive: Boolean) -> Unit
 ) {
@@ -223,7 +224,7 @@ fun InteractiveHadithCopyControl(
                     true
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(gestureKey) {
                 val touchSlop = viewConfiguration.touchSlop
                 val longPressTimeout = viewConfiguration.longPressTimeoutMillis
 
@@ -281,9 +282,10 @@ fun InteractiveHadithCopyControl(
                     currentView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     setMenuOpen(open = true, tapMode = false)
 
-                    // Track drag smoothly across the entire screen until pointer lifts or cancels
+                    // Track drag smoothly across the screen until pointer lifts or cancels
                     var lastOption: HadithCopyOption? = null
                     var lastPointerUp = false
+                    var copyDispatched = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -310,20 +312,16 @@ fun InteractiveHadithCopyControl(
                         }
                     } finally {
                         isPressed = false
-                        if (!lastPointerUp || lastOption != null) {
-                            setMenuOpen(open = false)
-                        } else {
-                            // Keep menu open in tap-interactive mode when user lifts in place after long press
-                            tapInteractiveMode = true
-                            selectedOption = null
-                        }
+                        setMenuOpen(open = false)
                     }
 
-                    if (lastPointerUp && lastOption != null) {
+                    // Strict swipe-to-select: execute ONCE only if lifted directly over an option.
+                    // Lifting outside both options or cancelling closes cleanly with ZERO copy.
+                    if (lastPointerUp && lastOption != null && !copyDispatched) {
+                        copyDispatched = true
                         currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         currentOnCopy(lastOption == HadithCopyOption.WITH_TASHKEEL)
                     }
-                    // If gesture cancelled -> silently close with NO copy!
                 }
             },
         contentAlignment = Alignment.Center
@@ -408,47 +406,25 @@ private fun CopyOptionsMenuCard(
     Surface(
         modifier = Modifier
             .testTag("copy_options_popup")
-            .width(248.dp)
+            .width(196.dp)
             .shadow(
-                elevation = 14.dp,
+                elevation = 12.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.18f),
-                spotColor = Color.Black.copy(alpha = 0.22f)
+                ambientColor = Color.Black.copy(alpha = 0.16f),
+                spotColor = Color.Black.copy(alpha = 0.20f)
             ),
         shape = shape,
-        color = extColors.surfaceContainerLow,
-        border = BorderStroke(1.dp, extColors.cardBorder.copy(alpha = 0.95f))
+        color = extColors.surfaceBright,
+        border = BorderStroke(1.dp, extColors.cardBorder.copy(alpha = 0.85f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Subtle header hint
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (tapInteractiveMode) "اختر طريقة النسخ" else "اسحب للاختيار",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_lucide_copy),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-
             CopyOptionRow(
-                title = "نسخ الحديث بالتشكيل",
+                title = "نسخ بالتشكيل",
                 glyphPreview = "بِـ",
                 selected = selectedOption == HadithCopyOption.WITH_TASHKEEL,
                 reduceMotion = reduceMotion,
@@ -459,13 +435,13 @@ private fun CopyOptionsMenuCard(
             )
 
             HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 10.dp),
+                modifier = Modifier.padding(horizontal = 8.dp),
                 thickness = 0.6.dp,
-                color = extColors.cardBorder.copy(alpha = 0.45f)
+                color = extColors.cardBorder.copy(alpha = 0.4f)
             )
 
             CopyOptionRow(
-                title = "نسخ الحديث دون تشكيل",
+                title = "نسخ دون تشكيل",
                 glyphPreview = "بـ",
                 selected = selectedOption == HadithCopyOption.WITHOUT_TASHKEEL,
                 reduceMotion = reduceMotion,
@@ -474,22 +450,6 @@ private fun CopyOptionsMenuCard(
                 onBoundsChanged = onWithoutTashkeelBounds,
                 onTap = { onOptionTap(HadithCopyOption.WITHOUT_TASHKEEL) }
             )
-
-            if (!tapInteractiveMode) {
-                Text(
-                    text = if (selectedOption != null) "أفلت للنسخ" else "اسحب للاختيار أو ارفع إصبعك للنقر",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (selectedOption != null) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                    },
-                    fontWeight = if (selectedOption != null) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 2.dp, bottom = 1.dp)
-                )
-            }
         }
     }
 }

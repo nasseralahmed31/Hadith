@@ -38,9 +38,14 @@ class UserDataUiRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Visible Collection Action Button in primary action row
-        composeTestRule.onNodeWithTag("detail_collection_action_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_collection_action_btn").performClick()
+        // Visible unified pill bar Collection Action Icon
+        composeTestRule.onNodeWithTag("action_copy_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_share_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_favorite_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_collections_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_memorize_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_image_ui_test:col:1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_collections_ui_test:col:1").performClick()
         composeTestRule.waitForIdle()
 
         // Quick Collections Sheet displays "إنشاء مجموعة شخصية جديدة" FIRST
@@ -153,11 +158,21 @@ class UserDataUiRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hadith_detail_screen").assertIsDisplayed()
 
-        // Accessibility/long-press fallback triggers swipe popup
-        composeTestRule.onNodeWithTag("detail_collection_action_btn").performSemanticsAction(
+        // Accessibility/long-press fallback triggers swipe popup with real collections
+        composeTestRule.onNodeWithTag("action_collections_ui_sib:2").performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.OnLongClick
         )
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("collection_swipe_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithText("مجموعة سريعة").assertIsDisplayed()
+
+        // Verify copy long-press popup exposes exact two options
+        composeTestRule.onNodeWithTag("action_copy_ui_sib:2").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.OnLongClick
+        )
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("copy_options_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithText("نسخ بالتشكيل").assertIsDisplayed()
+        composeTestRule.onNodeWithText("نسخ دون تشكيل").assertIsDisplayed()
     }
 }

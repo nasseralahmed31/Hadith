@@ -17,11 +17,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -79,7 +82,9 @@ fun InteractiveCollectionActionButton(
     onSwipeCreateNew: () -> Unit,
     onSwipeAddToCollection: (PersonalCollection) -> Unit,
     modifier: Modifier = Modifier,
-    labelText: String = "مجموعة"
+    labelText: String = "مجموعة",
+    showAllCollectionsInPopup: Boolean = false,
+    customContent: (@Composable (isPressed: Boolean, isMenuActive: Boolean) -> Unit)? = null
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -89,6 +94,8 @@ fun InteractiveCollectionActionButton(
     val gapPx = with(density) { 10.dp.roundToPx() }
     val marginHPx = with(density) { 12.dp.roundToPx() }
     val hitSlopPx = with(density) { 5.dp.toPx() }
+    val edgeScrollZonePx = with(density) { 36.dp.toPx() }
+    val maxScrollStepPx = with(density) { 9.dp.toPx() }
     val safeTopPx = WindowInsets.safeDrawing.getTop(density) + with(density) { 8.dp.roundToPx() }
     val safeBottomPx = WindowInsets.safeDrawing.getBottom(density) + with(density) { 8.dp.roundToPx() }
 
@@ -101,7 +108,11 @@ fun InteractiveCollectionActionButton(
     var menuVisible by remember { mutableStateOf(false) }
     var tapInteractiveMode by remember { mutableStateOf(false) }
     var highlightedOptionKey by remember { mutableStateOf<String?>(null) }
+    var listViewportBounds by remember { mutableStateOf<Rect?>(null) }
+    var lastFingerInPopup by remember { mutableStateOf<Offset?>(null) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
     val optionBoundsMap = remember { mutableStateMapOf<String, Rect>() }
+    val popupScrollState = rememberScrollState()
 
     val currentOnTap by rememberUpdatedState(onSingleTapOpenSheet)
     val currentOnCreateNew by rememberUpdatedState(onSwipeCreateNew)
@@ -110,13 +121,17 @@ fun InteractiveCollectionActionButton(
     val currentView by rememberUpdatedState(view)
 
     val menuTransition = remember { MutableTransitionState(false) }
-    val visiblePopupCollections = remember(collections) { collections.take(6) }
+    val visiblePopupCollections = remember(collections, showAllCollectionsInPopup) {
+        if (showAllCollectionsInPopup) collections else collections.take(6)
+    }
     val isInAnyCollection = assignedCollectionIds.isNotEmpty()
 
     fun setMenuOpen(open: Boolean, tapMode: Boolean = false) {
         if (open) {
             tapInteractiveMode = tapMode
             highlightedOptionKey = null
+            autoScrollSpeed = 0f
+            lastFingerInPopup = null
             menuVisible = true
             menuTransition.targetState = true
         } else {
@@ -124,16 +139,51 @@ fun InteractiveCollectionActionButton(
             menuTransition.targetState = false
             highlightedOptionKey = null
             tapInteractiveMode = false
+            autoScrollSpeed = 0f
+            lastFingerInPopup = null
+            listViewportBounds = null
         }
     }
 
-    fun hitTest(fingerInHostWindow: Offset): String? {
-        val origin = positionProvider.lastPopupOffset
-        val p = Offset(fingerInHostWindow.x - origin.x, fingerInHostWindow.y - origin.y)
-        optionBoundsMap.forEach { (key, rect) ->
-            if (rect.inflate(hitSlopPx).contains(p)) return key
+    fun hitTestInPopup(fingerInPopup: Offset): String? {
+        val viewport = listViewportBounds
+        if (showAllCollectionsInPopup && viewport != null) {
+            val paddedViewport = viewport.inflate(hitSlopPx)
+            if (!paddedViewport.contains(fingerInPopup)) return null
+        }
+        optionBoundsMap.forEach { (key, rawRect) ->
+            val effectiveRect = if (showAllCollectionsInPopup && viewport != null) {
+                rawRect.intersect(viewport)
+            } else {
+                rawRect
+            }
+            if (!effectiveRect.isEmpty && effectiveRect.inflate(hitSlopPx).contains(fingerInPopup)) {
+                return key
+            }
         }
         return null
+    }
+
+    LaunchedEffect(menuVisible, autoScrollSpeed) {
+        if (menuVisible && autoScrollSpeed != 0f) {
+            while (true) {
+                withFrameNanos { }
+                val delta = autoScrollSpeed
+                val consumed = popupScrollState.scrollBy(delta)
+                if (consumed != 0f) {
+                    val p = lastFingerInPopup
+                    if (p != null) {
+                        val hovered = hitTestInPopup(p)
+                        if (hovered != highlightedOptionKey) {
+                            highlightedOptionKey = hovered
+                            if (hovered != null) {
+                                currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val shouldMountPopup = menuVisible || menuTransition.currentState || menuTransition.targetState
@@ -209,6 +259,8 @@ fun InteractiveCollectionActionButton(
 
                     var lastKey: String? = null
                     var pointerLifted = false
+                    var actionDispatched = false
+                    var finalSelectedKey: String? = null
                     try {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -218,7 +270,29 @@ fun InteractiveCollectionActionButton(
                             val coords = buttonCoords
                             if (coords != null && coords.isAttached) {
                                 val fingerWindow = coords.localToWindow(change.position)
-                                val hovered = hitTest(fingerWindow)
+                                val origin = positionProvider.lastPopupOffset
+                                val fingerInPopup = Offset(
+                                    x = fingerWindow.x - origin.x.toFloat(),
+                                    y = fingerWindow.y - origin.y.toFloat()
+                                )
+                                lastFingerInPopup = fingerInPopup
+
+                                val viewport = listViewportBounds
+                                if (showAllCollectionsInPopup && viewport != null &&
+                                    fingerInPopup.x in (viewport.left - hitSlopPx)..(viewport.right + hitSlopPx)
+                                ) {
+                                    autoScrollSpeed = when {
+                                        fingerInPopup.y < viewport.top + edgeScrollZonePx &&
+                                            fingerInPopup.y >= viewport.top - edgeScrollZonePx -> -maxScrollStepPx
+                                        fingerInPopup.y > viewport.bottom - edgeScrollZonePx &&
+                                            fingerInPopup.y <= viewport.bottom + edgeScrollZonePx -> maxScrollStepPx
+                                        else -> 0f
+                                    }
+                                } else {
+                                    autoScrollSpeed = 0f
+                                }
+
+                                val hovered = hitTestInPopup(fingerInPopup)
                                 if (hovered != lastKey) {
                                     lastKey = hovered
                                     highlightedOptionKey = hovered
@@ -229,6 +303,7 @@ fun InteractiveCollectionActionButton(
                             }
                             if (!change.pressed) {
                                 pointerLifted = true
+                                finalSelectedKey = highlightedOptionKey
                                 break
                             }
                         }
@@ -237,12 +312,15 @@ fun InteractiveCollectionActionButton(
                         setMenuOpen(open = false)
                     }
 
-                    if (pointerLifted && lastKey != null) {
+                    // Strict swipe-to-select: execute ONCE only when lifted directly over an option.
+                    // Lifting outside all options or cancelling executes nothing.
+                    if (pointerLifted && finalSelectedKey != null && !actionDispatched) {
+                        actionDispatched = true
                         currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        if (lastKey == OPTION_CREATE_NEW) {
+                        if (finalSelectedKey == OPTION_CREATE_NEW) {
                             currentOnCreateNew()
                         } else {
-                            currentCollections.find { it.collectionId == lastKey }?.let { col ->
+                            currentCollections.find { it.collectionId == finalSelectedKey }?.let { col ->
                                 currentOnAdd(col)
                             }
                         }
@@ -251,6 +329,9 @@ fun InteractiveCollectionActionButton(
             },
         contentAlignment = Alignment.Center
     ) {
+        if (customContent != null) {
+            customContent(isPressed, menuVisible)
+        } else {
         val scale by animateFloatAsState(
             targetValue = if (isPressed && !reduceMotion) 0.94f else 1f,
             animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
@@ -340,6 +421,7 @@ fun InteractiveCollectionActionButton(
                 }
             }
         }
+        }
 
         if (shouldMountPopup) {
             Popup(
@@ -370,6 +452,9 @@ fun InteractiveCollectionActionButton(
                             assignedIds = assignedCollectionIds,
                             highlightedKey = highlightedOptionKey,
                             tapInteractive = tapInteractiveMode,
+                            collectionsOnlyMode = showAllCollectionsInPopup,
+                            scrollState = popupScrollState,
+                            onViewportBoundsUpdated = { listViewportBounds = it },
                             onBoundsUpdated = { k, rect -> optionBoundsMap[k] = rect },
                             onTapOption = { key ->
                                 if (tapInteractiveMode) {
@@ -393,6 +478,9 @@ private fun CollectionSwipeMenuCard(
     assignedIds: Set<String>,
     highlightedKey: String?,
     tapInteractive: Boolean,
+    collectionsOnlyMode: Boolean,
+    scrollState: androidx.compose.foundation.ScrollState,
+    onViewportBoundsUpdated: (Rect) -> Unit,
     onBoundsUpdated: (String, Rect) -> Unit,
     onTapOption: (String) -> Unit
 ) {
@@ -402,68 +490,75 @@ private fun CollectionSwipeMenuCard(
     Surface(
         modifier = Modifier
             .testTag("collection_swipe_popup")
-            .widthIn(min = 240.dp, max = 290.dp)
-            .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f)),
+            .widthIn(min = 216.dp, max = 276.dp)
+            .shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.20f)),
         shape = shape,
-        color = extColors.surfaceContainerLow,
-        border = BorderStroke(1.dp, extColors.cardBorder)
+        color = extColors.surfaceBright,
+        border = BorderStroke(1.dp, extColors.cardBorder.copy(alpha = 0.85f))
     ) {
         Column(
-            modifier = Modifier.padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = if (tapInteractive) "اختر مجموعة شخصية" else "اسحب نحو المجموعة المطلوبة",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-
-            // FIRST option: Create new collection
-            CollectionSwipeOptionRow(
-                label = "إنشاء مجموعة شخصية جديدة",
-                subtitle = "مع إضافة الحديث تلقائياً",
-                icon = Icons.Rounded.CreateNewFolder,
-                accentColor = MaterialTheme.colorScheme.primary,
-                highlighted = highlightedKey == OPTION_CREATE_NEW,
-                alreadyAdded = false,
-                tapInteractive = tapInteractive,
-                testTag = "swipe_opt_create_new",
-                onBoundsChanged = { onBoundsUpdated(OPTION_CREATE_NEW, it) },
-                onTap = { onTapOption(OPTION_CREATE_NEW) }
-            )
-
-            if (collections.isNotEmpty()) {
-                HorizontalDivider(color = extColors.cardBorder.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 8.dp))
-                collections.forEach { col ->
-                    val accent = resolveUserAccentColors(col.colorKey)
-                    val isAdded = col.collectionId in assignedIds
-                    CollectionSwipeOptionRow(
-                        label = col.name,
-                        subtitle = if (isAdded) "مضاف بالفعل" else "${col.hadithCount} حديثاً",
-                        icon = resolveUserIconVector(col.iconKey),
-                        accentColor = accent.content,
-                        highlighted = highlightedKey == col.collectionId,
-                        alreadyAdded = isAdded,
-                        tapInteractive = tapInteractive,
-                        testTag = "swipe_opt_${col.collectionId}",
-                        onBoundsChanged = { onBoundsUpdated(col.collectionId, it) },
-                        onTap = { onTapOption(col.collectionId) }
-                    )
-                }
+            if (!collectionsOnlyMode) {
+                CollectionSwipeOptionRow(
+                    label = "إنشاء مجموعة شخصية جديدة",
+                    subtitle = "مع إضافة الحديث تلقائياً",
+                    icon = Icons.Rounded.CreateNewFolder,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    highlighted = highlightedKey == OPTION_CREATE_NEW,
+                    alreadyAdded = false,
+                    tapInteractive = tapInteractive,
+                    testTag = "swipe_opt_create_new",
+                    onBoundsChanged = { onBoundsUpdated(OPTION_CREATE_NEW, it) },
+                    onTap = { onTapOption(OPTION_CREATE_NEW) }
+                )
             }
 
-            if (!tapInteractive) {
+            if (collections.isEmpty()) {
                 Text(
-                    text = if (highlightedKey != null) "أفلت للتنفيذ" else "أفلت خارج القائمة للإلغاء",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (highlightedKey != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (highlightedKey != null) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 2.dp)
+                    text = "لا توجد مجموعات شخصية بعد.\nاضغط ضغطة عادية لإنشاء مجموعة.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                 )
+            } else {
+                if (!collectionsOnlyMode) {
+                    HorizontalDivider(
+                        color = extColors.cardBorder.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .onGloballyPositioned { onViewportBoundsUpdated(it.boundsInWindow()) }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        collections.forEach { col ->
+                            val accent = resolveUserAccentColors(col.colorKey)
+                            val isAdded = col.collectionId in assignedIds
+                            CollectionSwipeOptionRow(
+                                label = col.name,
+                                subtitle = if (isAdded) "مضاف بالفعل" else "${col.hadithCount} حديثاً",
+                                icon = resolveUserIconVector(col.iconKey),
+                                accentColor = accent.content,
+                                highlighted = highlightedKey == col.collectionId,
+                                alreadyAdded = isAdded,
+                                tapInteractive = tapInteractive,
+                                testTag = "swipe_opt_${col.collectionId}",
+                                onBoundsChanged = { onBoundsUpdated(col.collectionId, it) },
+                                onTap = { onTapOption(col.collectionId) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
