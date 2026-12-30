@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.MishkatSnackbarEvent
-import com.example.mishkat.ui.components.SharedHadithSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -144,23 +143,7 @@ class SnackbarAndSharedTransitionTest {
     }
 
     @Test
-    fun `sharedSourceKey generates unique keys per source for identical hadith uid`() {
-        val uid = "bukhari:1"
-        val homeKey = SharedHadithSource.buildKey(SharedHadithSource.HOME_DAILY, uid)
-        val searchKey = SharedHadithSource.buildKey(SharedHadithSource.SEARCH, uid)
-        val favKey = SharedHadithSource.buildKey(SharedHadithSource.SAVED_FAVORITES, uid)
-        val colAKey = SharedHadithSource.buildKey(SharedHadithSource.personalCollection("a"), uid)
-        val colBKey = SharedHadithSource.buildKey(SharedHadithSource.personalCollection("b"), uid)
-
-        val keys = setOf(homeKey, searchKey, favKey, colAKey, colBKey)
-        assertEquals("Every source must produce a unique composite shared key", 5, keys.size)
-        assertNull(SharedHadithSource.buildKey(null, uid))
-        assertNull(SharedHadithSource.buildKey("", uid))
-        assertNull(SharedHadithSource.buildKey(SharedHadithSource.SEARCH, ""))
-    }
-
-    @Test
-    fun `swiping detail sibling preserves originHadithUid and exposes inline reading controls`() {
+    fun `swiping detail sibling updates detailContext and exposes inline reading controls`() {
         val h1 = Hadith(
             uid = "shared_test:1",
             hadithNumber = "1",
@@ -183,29 +166,25 @@ class SnackbarAndSharedTransitionTest {
             vm.openHadithDetail(
                 hadith = h1,
                 collectionName = "صحيح البخاري",
-                siblings = siblings,
-                sharedSourceKey = SharedHadithSource.SEARCH
+                siblings = siblings
             )
         }
         composeTestRule.waitForIdle()
 
-        // Verify new compact reading bar controls & inline sibling nav buttons
+        // Verify compact reading bar controls & inline sibling nav buttons
         composeTestRule.onNodeWithTag("detail_toggle_tashkeel_chip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_toggle_isnad_chip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_inline_prev_btn").assertExists()
         composeTestRule.onNodeWithTag("detail_inline_next_btn").assertExists()
 
-        // Switch to sibling 1 and verify originHadithUid stays locked to h1
+        // Switch to sibling 1 and verify detailContext updates cleanly
         composeTestRule.runOnUiThread {
             val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
             vm.selectDetailSiblingIndex(1)
             val detail = vm.detailContext
             assertNotNull(detail)
             assertEquals("shared_test:2", detail!!.hadith.uniqueId)
-            assertEquals("shared_test:1", detail.originHadithUid)
-            assertEquals(SharedHadithSource.SEARCH, detail.sharedSourceKey)
-            assertEquals("shared_test:1", vm.lastSharedHadithUid)
-            assertEquals(SharedHadithSource.SEARCH, vm.lastSharedSourceKey)
+            assertEquals(1, detail.currentIndex)
         }
     }
 }

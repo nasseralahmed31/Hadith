@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -67,7 +66,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-@OptIn(ExperimentalLayoutApi::class, FlowPreview::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalLayoutApi::class, FlowPreview::class)
 @Composable
 fun HadithDetailScreen(
     detail: HadithDetailContext,
@@ -128,19 +127,9 @@ fun HadithDetailScreen(
         }.getOrDefault(emptyList())
     }
 
-    val isOriginSelected = detail.hadith.uniqueId == detail.originHadithUid && !detail.sharedSourceKey.isNullOrBlank()
-    val activeDetailSourceKey = if (isOriginSelected) detail.sharedSourceKey else null
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .mishkatSharedHadithBounds(
-                hadithUid = hadith.uniqueId,
-                reducedMotion = reducedMotion,
-                isDetailDestination = true,
-                sourceKey = activeDetailSourceKey,
-                cornerRadius = 0.dp
-            )
             .testTag("hadith_detail_screen")
     ) {
         // 1. Contextual Reader Top Bar
@@ -172,12 +161,7 @@ fun HadithDetailScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.mishkatSharedHadithTitle(
-                                hadithUid = hadith.uniqueId,
-                                reducedMotion = reducedMotion,
-                                sourceKey = activeDetailSourceKey
-                            )
+                            overflow = TextOverflow.Ellipsis
                         )
                         val sub = listOfNotNull(
                             hadith.bookNameAr,
@@ -414,9 +398,7 @@ fun HadithDetailScreen(
             }
             val pageHadith = pageDetail.hadith
             val pageCollectionName = pageDetail.collectionName
-            val isOriginPage = pageHadith.uniqueId == detail.originHadithUid && !detail.sharedSourceKey.isNullOrBlank()
-            val pageSourceKey = if (isOriginPage) detail.sharedSourceKey else null
-            val staggerReduced = reducedMotion || !isOriginPage
+            val staggerReduced = reducedMotion || pageHadith.uniqueId != hadith.uniqueId
             val pageNotes = remember(allHadithNotes, pageHadith.uniqueId) {
                 allHadithNotes.filter { it.hadithId == pageHadith.uniqueId }
             }
@@ -553,12 +535,7 @@ fun HadithDetailScreen(
                     Text(
                         text = pageHadith.displayNumber?.let { "الحديث رقم $it" } ?: pageCollectionName,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.mishkatSharedHadithNumber(
-                            hadithUid = pageHadith.uniqueId,
-                            reducedMotion = reducedMotion,
-                            sourceKey = pageSourceKey
-                        )
+                        color = MaterialTheme.colorScheme.primary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -653,12 +630,6 @@ fun HadithDetailScreen(
                     cornerRadius = 18.dp,
                     contentPadding = PaddingValues(20.dp),
                     modifier = Modifier
-                        .mishkatSharedHadithMatn(
-                            hadithUid = pageHadith.uniqueId,
-                            reducedMotion = reducedMotion,
-                            sourceKey = pageSourceKey,
-                            cornerRadius = 18.dp
-                        )
                         .onGloballyPositioned { matnBoxTopY = it.positionInParent().y }
                         .testTag("detail_matn_box")
                 ) {

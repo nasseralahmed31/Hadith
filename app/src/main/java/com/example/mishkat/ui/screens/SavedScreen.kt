@@ -352,20 +352,13 @@ fun SavedScreen(viewModel: MainViewModel) {
                                     viewModel.openHadithDetail(
                                         hadith = hadith,
                                         collectionName = colName,
-                                        siblings = parsed,
-                                        sharedSourceKey = SharedHadithSource.SAVED_FAVORITES
+                                        siblings = parsed
                                     )
                                 },
                                 reduceMotion = reducedMotion,
                                 cornerRadius = 20.dp,
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                    .mishkatSharedHadithBounds(
-                                        hadithUid = hadith.uniqueId,
-                                        reducedMotion = reducedMotion,
-                                        sourceKey = SharedHadithSource.SAVED_FAVORITES,
-                                        cornerRadius = 20.dp
-                                    )
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -383,13 +376,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                             },
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .mishkatSharedHadithTitle(
-                                                    hadithUid = hadith.uniqueId,
-                                                    reducedMotion = reducedMotion,
-                                                    sourceKey = SharedHadithSource.SAVED_FAVORITES
-                                                )
+                                            modifier = Modifier.weight(1f)
                                         )
                                         MishkatTextIconButton(
                                             text = "إزالة",
@@ -400,13 +387,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                     }
 
                                     MatnSurfaceBox(
-                                        cornerRadius = 12.dp,
-                                        modifier = Modifier.mishkatSharedHadithMatn(
-                                            hadithUid = hadith.uniqueId,
-                                            reducedMotion = reducedMotion,
-                                            sourceKey = SharedHadithSource.SAVED_FAVORITES,
-                                            cornerRadius = 12.dp
-                                        )
+                                        cornerRadius = 12.dp
                                     ) {
                                         Text(
                                             text = displayText,
@@ -445,8 +426,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                                 viewModel.openHadithDetail(
                                                     hadith = hadith,
                                                     collectionName = colName,
-                                                    siblings = parsed,
-                                                    sharedSourceKey = SharedHadithSource.SAVED_FAVORITES
+                                                    siblings = parsed
                                                 )
                                             }
                                         )
@@ -490,19 +470,12 @@ fun SavedScreen(viewModel: MainViewModel) {
                                     viewModel.openHadithDetail(
                                         hadith = hadith,
                                         collectionName = colName,
-                                        siblings = siblings,
-                                        sharedSourceKey = SharedHadithSource.SAVED_BOOKMARKS
+                                        siblings = siblings
                                     )
                                 },
                                 reduceMotion = reducedMotion,
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                    .mishkatSharedHadithBounds(
-                                        hadithUid = hadith.uniqueId,
-                                        reducedMotion = reducedMotion,
-                                        sourceKey = SharedHadithSource.SAVED_BOOKMARKS,
-                                        cornerRadius = 20.dp
-                                    )
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
@@ -513,12 +486,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         Text(
                                             text = "$colName · ${rec.label}",
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.mishkatSharedHadithTitle(
-                                                hadithUid = hadith.uniqueId,
-                                                reducedMotion = reducedMotion,
-                                                sourceKey = SharedHadithSource.SAVED_BOOKMARKS
-                                            )
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                         MishkatIconBoxButton(
                                             iconRes = R.drawable.ic_lucide_trash_2,
@@ -531,13 +499,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         )
                                     }
                                     MatnSurfaceBox(
-                                        cornerRadius = 10.dp,
-                                        modifier = Modifier.mishkatSharedHadithMatn(
-                                            hadithUid = hadith.uniqueId,
-                                            reducedMotion = reducedMotion,
-                                            sourceKey = SharedHadithSource.SAVED_BOOKMARKS,
-                                            cornerRadius = 10.dp
-                                        )
+                                        cornerRadius = 10.dp
                                     ) {
                                         Text(
                                             text = displayText,
@@ -612,43 +574,25 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         viewModel.openHadithDetail(
                                             hadith = hadith,
                                             collectionName = colName,
-                                            siblings = parsedHistory,
-                                            sharedSourceKey = SharedHadithSource.SAVED_HISTORY
+                                            siblings = parsedHistory
                                         )
                                     },
                                     reduceMotion = reducedMotion,
                                     modifier = Modifier
                                         .then(if (reducedMotion) Modifier else Modifier.animateItem())
-                                        .mishkatSharedHadithBounds(
-                                            hadithUid = hadith.uniqueId,
-                                            reducedMotion = reducedMotion,
-                                            sourceKey = SharedHadithSource.SAVED_HISTORY,
-                                            cornerRadius = 20.dp
-                                        )
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = colName + (hadith.displayNumber?.let { " · #$it" } ?: ""),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.mishkatSharedHadithTitle(
-                                                hadithUid = hadith.uniqueId,
-                                                reducedMotion = reducedMotion,
-                                                sourceKey = SharedHadithSource.SAVED_HISTORY
-                                            )
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
                                             text = displayText,
                                             style = previewTextStyle,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.mishkatSharedHadithMatn(
-                                                hadithUid = hadith.uniqueId,
-                                                reducedMotion = reducedMotion,
-                                                sourceKey = SharedHadithSource.SAVED_HISTORY,
-                                                cornerRadius = 8.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (!note.isNullOrBlank()) {
                                             HorizontalDivider(color = extColors.cardBorder)
@@ -757,8 +701,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                         if (resolved != null) {
                                             viewModel.openHadithDetail(
                                                 hadith = resolved.first,
-                                                collectionName = resolved.second,
-                                                sharedSourceKey = SharedHadithSource.SAVED_NOTES
+                                                collectionName = resolved.second
                                             )
                                         } else {
                                             viewModel.openHadithByUid(noteRec.hadithId)
@@ -769,16 +712,6 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
                                     .then(if (reducedMotion) Modifier else Modifier.animateContentSize(MishkatMotion.contentSpring))
-                                    .let { base ->
-                                        if (resolved != null) {
-                                            base.mishkatSharedHadithBounds(
-                                                hadithUid = resolved.first.uniqueId,
-                                                reducedMotion = reducedMotion,
-                                                sourceKey = SharedHadithSource.SAVED_NOTES,
-                                                cornerRadius = 20.dp
-                                            )
-                                        } else base
-                                    }
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),

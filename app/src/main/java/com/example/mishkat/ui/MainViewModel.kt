@@ -48,9 +48,7 @@ data class HadithDetailContext(
     val siblings: List<Pair<Hadith, String>>,
     val currentIndex: Int,
     val highlightQueryTerms: List<String> = emptyList(),
-    val sourceLabel: String? = null,
-    val sharedSourceKey: String? = null,
-    val originHadithUid: String = hadith.uniqueId
+    val sourceLabel: String? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,10 +103,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var currentTab by mutableStateOf("home")
     var previousTab by mutableStateOf("home")
     var detailContext by mutableStateOf<HadithDetailContext?>(null)
-        private set
-    var lastSharedHadithUid by mutableStateOf<String?>(null)
-        private set
-    var lastSharedSourceKey by mutableStateOf<String?>(null)
         private set
     var detailRelatedTopics by mutableStateOf<List<TopicItem>>(emptyList())
         private set
@@ -693,23 +687,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         siblings: List<Pair<Hadith, String>> = listOf(hadith to collectionName),
         highlightQueryTerms: List<String> = emptyList(),
         sourceLabel: String? = null,
-        initialScrollOffset: Int = 0,
-        sharedSourceKey: String? = null
+        initialScrollOffset: Int = 0
     ) {
         val list = if (siblings.isEmpty()) listOf(hadith to collectionName) else siblings
         val idx = list.indexOfFirst { it.first.uniqueId == hadith.uniqueId }.coerceAtLeast(0)
         pendingDetailScrollOffset = initialScrollOffset
-        lastSharedHadithUid = hadith.uniqueId
-        lastSharedSourceKey = sharedSourceKey
         detailContext = HadithDetailContext(
             hadith = hadith,
             collectionName = collectionName,
             siblings = list,
             currentIndex = idx,
             highlightQueryTerms = highlightQueryTerms,
-            sourceLabel = sourceLabel,
-            sharedSourceKey = sharedSourceKey,
-            originHadithUid = hadith.uniqueId
+            sourceLabel = sourceLabel
         )
         repository.recordHistory(hadith, collectionName)
         extendedStorage.recordHadithRead(hadith.uniqueId, hadith.collectionId)
@@ -756,8 +745,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newIdx == ctx.currentIndex || newIdx !in ctx.siblings.indices) return
         val (h, col) = ctx.siblings[newIdx]
         pendingDetailScrollOffset = 0
-        // Keep lastSharedHadithUid/SourceKey pointed to the origin card unless swiped away;
-        // if user swipes to another hadith, returning cleanly falls back to smooth fade+scale.
         detailContext = ctx.copy(
             hadith = h,
             collectionName = col,

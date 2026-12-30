@@ -168,22 +168,11 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                                     viewModel.openHadithDetail(
                                         hadith = resolved.first,
                                         collectionName = resolved.second,
-                                        sourceLabel = "الحفظ والمراجعة",
-                                        sharedSourceKey = SharedHadithSource.MEMORIZATION
+                                        sourceLabel = "الحفظ والمراجعة"
                                     )
                                 }
                             },
-                            reduceMotion = reducedMotion,
-                            modifier = Modifier.let { base ->
-                                if (resolved != null) {
-                                    base.mishkatSharedHadithBounds(
-                                        hadithUid = resolved.first.uniqueId,
-                                        reducedMotion = reducedMotion,
-                                        sourceKey = SharedHadithSource.MEMORIZATION,
-                                        cornerRadius = 20.dp
-                                    )
-                                } else base
-                            }
+                            reduceMotion = reducedMotion
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(

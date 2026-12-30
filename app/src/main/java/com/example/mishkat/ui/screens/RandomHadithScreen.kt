@@ -131,17 +131,10 @@ fun RandomHadithScreen(viewModel: MainViewModel) {
                     MishkatCard(
                         cornerRadius = 24.dp,
                         reduceMotion = prefs.reduceMotion,
-                        modifier = Modifier.mishkatSharedHadithBounds(
-                            hadithUid = hadith.uniqueId,
-                            reducedMotion = LocalReducedMotion.current || prefs.reduceMotion,
-                            sourceKey = SharedHadithSource.RANDOM_SCREEN,
-                            cornerRadius = 24.dp
-                        ),
                         onClick = {
                             viewModel.openHadithDetail(
                                 hadith = hadith,
-                                collectionName = collectionName,
-                                sharedSourceKey = SharedHadithSource.RANDOM_SCREEN
+                                collectionName = collectionName
                             )
                         }
                     ) {

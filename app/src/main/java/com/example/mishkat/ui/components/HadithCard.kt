@@ -3,7 +3,6 @@ package com.example.mishkat.ui.components
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,7 +48,7 @@ import com.example.mishkat.util.HadithCopyHelper
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HadithCard(
     hadith: Hadith,
@@ -59,7 +58,6 @@ fun HadithCard(
     matchBadge: String? = null,
     highlightQueryTerms: List<String> = emptyList(),
     accentStartBar: Boolean = false,
-    sharedSourceKey: String? = null,
     onOpenDetail: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -150,13 +148,6 @@ fun HadithCard(
             .then(
                 if (reducedMotion) Modifier
                 else Modifier.animateContentSize(animationSpec = MishkatMotion.contentSpring)
-            )
-            .mishkatSharedHadithBounds(
-                hadithUid = hadith.uniqueId,
-                reducedMotion = reducedMotion,
-                isDetailDestination = false,
-                sourceKey = sharedSourceKey,
-                cornerRadius = 22.dp
             )
             .graphicsLayer {
                 scaleX = scale
@@ -253,24 +244,14 @@ fun HadithCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.mishkatSharedHadithTitle(
-                                    hadithUid = hadith.uniqueId,
-                                    reducedMotion = reducedMotion,
-                                    sourceKey = sharedSourceKey
-                                )
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         hadith.displayNumber?.let { num ->
                             Surface(
                                 color = accentColor.copy(alpha = if (isDarkSurface) 0.18f else 0.09f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.mishkatSharedHadithNumber(
-                                    hadithUid = hadith.uniqueId,
-                                    reducedMotion = reducedMotion,
-                                    sourceKey = sharedSourceKey
-                                )
+                                shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "# $num",
@@ -366,12 +347,6 @@ fun HadithCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .mishkatSharedHadithMatn(
-                                hadithUid = hadith.uniqueId,
-                                reducedMotion = reducedMotion,
-                                sourceKey = sharedSourceKey,
-                                cornerRadius = 12.dp
-                            )
                             .padding(vertical = 4.dp)
                     ) {
                         if (hadith.hasMissingMatn) {

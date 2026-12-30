@@ -11,8 +11,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,17 +65,12 @@ import com.example.R
 import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.GlossesOfflineStatusBanner
-import com.example.mishkat.ui.components.LocalActiveSharedHadithUid
-import com.example.mishkat.ui.components.LocalAnimatedVisibilityScope
 import com.example.mishkat.ui.components.LocalReducedMotion
-import com.example.mishkat.ui.components.LocalSharedTransitionScope
 import com.example.mishkat.ui.components.MishkatMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import com.example.mishkat.ui.components.LocalActiveSharedHadithKey
-import com.example.mishkat.ui.components.SharedHadithSource
 import com.example.mishkat.ui.screens.*
 import com.example.mishkat.ui.screens.audit.AuditCenterScreen
 import com.example.mishkat.ui.screens.userdata.*
@@ -227,21 +220,6 @@ class MainActivity : ComponentActivity() {
 
                 val showBottomBar = detailContext == null && viewModel.currentTab !in secondaryTabs
                 val tabStateHolder = rememberSaveableStateHolder()
-                val activeDetailForKey = detailContext ?: cachedDetailContext
-                val canRunSharedReturn = activeDetailForKey != null &&
-                    activeDetailForKey.sharedSourceKey != null &&
-                    activeDetailForKey.hadith.uniqueId == activeDetailForKey.originHadithUid
-                val activeSharedUid = when {
-                    detailContext != null && detailContext.hadith.uniqueId == detailContext.originHadithUid -> detailContext.originHadithUid
-                    detailContext == null -> viewModel.lastSharedHadithUid
-                    else -> null
-                }
-                val activeSharedKey = if (canRunSharedReturn && activeSharedUid != null) {
-                    SharedHadithSource.buildKey(activeDetailForKey?.sharedSourceKey, activeSharedUid)
-                } else {
-                    null
-                }
-                val isSharedTransitionActive = !reducedMotion && activeSharedKey != null
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -332,117 +310,92 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             GlossesOfflineStatusBanner()
-                            @OptIn(ExperimentalSharedTransitionApi::class)
-                            SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                CompositionLocalProvider(
-                                    LocalSharedTransitionScope provides this,
-                                    LocalActiveSharedHadithUid provides activeSharedUid,
-                                    LocalActiveSharedHadithKey provides activeSharedKey
+                            val screenScale = 1f - (smoothedBackProgress * 0.08f)
+                            val cornerDp = (smoothedBackProgress * 22f).dp
+                            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
+                                // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = detailContext == null,
+                                    enter = if (reducedMotion) EnterTransition.None
+                                    else fadeIn(MishkatMotion.standardTween(190)),
+                                    exit = if (reducedMotion) ExitTransition.None
+                                    else fadeOut(MishkatMotion.standardTween(160)),
+                                    label = "TabHostVisibility"
                                 ) {
-                                    val screenScale = 1f - (smoothedBackProgress * 0.08f)
-                                    val cornerDp = (smoothedBackProgress * 22f).dp
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        // Unmount background tab once exit transition completes so TalkBack/semantics never see obscured background items,
-                                        // while tabStateHolder.SaveableStateProvider preserves LazyListState and scroll positions across detail navigation.
-                                        androidx.compose.animation.AnimatedVisibility(
-                                            visible = detailContext == null,
-                                            enter = when {
-                                                reducedMotion -> EnterTransition.None
-                                                isSharedTransitionActive -> fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_RETURN_MS))
-                                                else -> fadeIn(MishkatMotion.standardTween(190))
-                                            },
-                                            exit = when {
-                                                reducedMotion -> ExitTransition.None
-                                                isSharedTransitionActive -> fadeOut(MishkatMotion.emphasizedTween(220))
-                                                else -> fadeOut(MishkatMotion.standardTween(160))
-                                            },
-                                            label = "TabHostVisibility"
-                                        ) {
-                                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                                AnimatedContent(
-                                                    targetState = viewModel.currentTab,
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .graphicsLayer {
-                                                            if (detailContext == null && smoothedBackProgress > 0f) {
-                                                                scaleX = screenScale
-                                                                scaleY = screenScale
-                                                                shape = RoundedCornerShape(cornerDp)
-                                                                clip = true
-                                                            }
-                                                        },
-                                                    transitionSpec = {
-                                                        if (reducedMotion) {
-                                                            EnterTransition.None togetherWith ExitTransition.None
-                                                        } else {
-                                                            fadeIn(MishkatMotion.standardTween(170)) togetherWith
-                                                                fadeOut(MishkatMotion.standardTween(120))
-                                                        }
-                                                    },
-                                                    label = "TabTransition"
-                                                ) { tab ->
-                                                    tabStateHolder.SaveableStateProvider(key = tab) {
-                                                        when (tab) {
-                                                            "home" -> HomeScreen(viewModel)
-                                                            "search" -> SearchScreen(viewModel)
-                                                            "encyclopedia" -> EncyclopediaScreen(viewModel)
-                                                            "collections" -> CollectionsScreen(viewModel)
-                                                            "book" -> BookScreen(viewModel)
-                                                            "qudsi" -> QudsiScreen(viewModel)
-                                                            "narrators" -> NarratorsScreen(viewModel)
-                                                            "random" -> RandomHadithScreen(viewModel)
-                                                            "saved" -> SavedScreen(viewModel)
-                                                            "personal_collections" -> PersonalCollectionsScreen(viewModel)
-                                                            "tags" -> TagsScreen(viewModel)
-                                                            "memorization" -> MemorizationScreen(viewModel)
-                                                            "backup" -> BackupRestoreScreen(viewModel)
-                                                            "user_data" -> UserDataOverviewScreen(viewModel)
-                                                            "more" -> MoreScreen(viewModel)
-                                                            "wird" -> WirdScreen(viewModel)
-                                                            "settings" -> SettingsScreen(viewModel)
-                                                            "audit_center" -> AuditCenterScreen(viewModel)
-                                                        }
-                                                    }
+                                    AnimatedContent(
+                                        targetState = viewModel.currentTab,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                if (detailContext == null && smoothedBackProgress > 0f) {
+                                                    scaleX = screenScale
+                                                    scaleY = screenScale
+                                                    shape = RoundedCornerShape(cornerDp)
+                                                    clip = true
                                                 }
+                                            },
+                                        transitionSpec = {
+                                            if (reducedMotion) {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            } else {
+                                                fadeIn(MishkatMotion.standardTween(170)) togetherWith
+                                                    fadeOut(MishkatMotion.standardTween(120))
+                                            }
+                                        },
+                                        label = "TabTransition"
+                                    ) { tab ->
+                                        tabStateHolder.SaveableStateProvider(key = tab) {
+                                            when (tab) {
+                                                "home" -> HomeScreen(viewModel)
+                                                "search" -> SearchScreen(viewModel)
+                                                "encyclopedia" -> EncyclopediaScreen(viewModel)
+                                                "collections" -> CollectionsScreen(viewModel)
+                                                "book" -> BookScreen(viewModel)
+                                                "qudsi" -> QudsiScreen(viewModel)
+                                                "narrators" -> NarratorsScreen(viewModel)
+                                                "random" -> RandomHadithScreen(viewModel)
+                                                "saved" -> SavedScreen(viewModel)
+                                                "personal_collections" -> PersonalCollectionsScreen(viewModel)
+                                                "tags" -> TagsScreen(viewModel)
+                                                "memorization" -> MemorizationScreen(viewModel)
+                                                "backup" -> BackupRestoreScreen(viewModel)
+                                                "user_data" -> UserDataOverviewScreen(viewModel)
+                                                "more" -> MoreScreen(viewModel)
+                                                "wird" -> WirdScreen(viewModel)
+                                                "settings" -> SettingsScreen(viewModel)
+                                                "audit_center" -> AuditCenterScreen(viewModel)
                                             }
                                         }
+                                    }
+                                }
 
-                                        androidx.compose.animation.AnimatedVisibility(
-                                            visible = detailContext != null,
-                                            enter = when {
-                                                reducedMotion -> EnterTransition.None
-                                                isSharedTransitionActive -> fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_TRANSFORM_MS))
-                                                else -> slideInHorizontally(MishkatMotion.emphasizedTween(MishkatMotion.EMPHASIZED_MS)) { -it / 8 } +
-                                                    fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.STANDARD_MS))
-                                            },
-                                            exit = when {
-                                                reducedMotion -> ExitTransition.None
-                                                isSharedTransitionActive -> fadeOut(MishkatMotion.emphasizedTween(MishkatMotion.CONTAINER_RETURN_MS))
-                                                else -> slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 8 } +
-                                                    fadeOut(MishkatMotion.standardTween(160))
-                                            },
-                                            label = "DetailOverlayTransition"
-                                        ) {
-                                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                                val activeDetail = detailContext ?: cachedDetailContext
-                                                if (activeDetail != null) {
-                                                    Surface(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .graphicsLayer {
-                                                                if (smoothedBackProgress > 0f) {
-                                                                    scaleX = screenScale
-                                                                    scaleY = screenScale
-                                                                    shape = RoundedCornerShape(cornerDp)
-                                                                    clip = true
-                                                                }
-                                                            },
-                                                        color = MaterialTheme.colorScheme.background
-                                                    ) {
-                                                        HadithDetailScreen(detail = activeDetail, viewModel = viewModel)
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = detailContext != null,
+                                    enter = if (reducedMotion) EnterTransition.None
+                                    else slideInHorizontally(MishkatMotion.emphasizedTween(MishkatMotion.EMPHASIZED_MS)) { -it / 8 } +
+                                        fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.STANDARD_MS)),
+                                    exit = if (reducedMotion) ExitTransition.None
+                                    else slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 8 } +
+                                        fadeOut(MishkatMotion.standardTween(160)),
+                                    label = "DetailOverlayTransition"
+                                ) {
+                                    val activeDetail = detailContext ?: cachedDetailContext
+                                    if (activeDetail != null) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    if (smoothedBackProgress > 0f) {
+                                                        scaleX = screenScale
+                                                        scaleY = screenScale
+                                                        shape = RoundedCornerShape(cornerDp)
+                                                        clip = true
                                                     }
-                                                }
-                                            }
+                                                },
+                                            color = MaterialTheme.colorScheme.background
+                                        ) {
+                                            HadithDetailScreen(detail = activeDetail, viewModel = viewModel)
                                         }
                                     }
                                 }

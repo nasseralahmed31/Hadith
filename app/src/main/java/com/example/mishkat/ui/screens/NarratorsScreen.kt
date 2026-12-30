@@ -275,13 +275,11 @@ fun NarratorsScreen(viewModel: MainViewModel) {
                                 hadith = item.hadith,
                                 collectionName = item.collectionName,
                                 viewModel = viewModel,
-                                sharedSourceKey = SharedHadithSource.NARRATORS,
                                 onOpenDetail = {
                                     viewModel.openHadithDetail(
                                         hadith = item.hadith,
                                         collectionName = item.collectionName,
-                                        siblings = siblings,
-                                        sharedSourceKey = SharedHadithSource.NARRATORS
+                                        siblings = siblings
                                     )
                                 }
                             )
