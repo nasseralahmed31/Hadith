@@ -24,11 +24,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.mishkat.ui.MainViewModel
+import com.example.mishkat.data.grades.HadithGradeFilters
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -99,7 +103,13 @@ fun SearchScreen(viewModel: MainViewModel) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 2. Prominent Rounded Search Input
+        // 2. Prominent Rounded Search Input + Scope Selector (Spotlight Target 13)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spotlightTarget(SpotlightKeys.SEARCH_BAR_SCOPE, 18f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         MishkatRoundedSearchBar(
             query = viewModel.searchQuery,
             onQueryChange = { viewModel.onSearchQueryChanged(it) },
@@ -107,8 +117,6 @@ fun SearchScreen(viewModel: MainViewModel) {
             focusedBorder = true,
             inputModifier = Modifier.testTag("search_input")
         )
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         // 2.5 Search Scope Selector Row (الكل / المتن / السند / الراوي)
         val scopeItems = remember {
@@ -135,6 +143,16 @@ fun SearchScreen(viewModel: MainViewModel) {
                     Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
+        }
+
+        // Grade Filter Chips (الكل / صحيح / حسن / ضعيف / مختلف فيه / موضوع)
+        HadithGradeFilterChipsRow(
+            selectedFilterKey = viewModel.searchFilterGrade,
+            onSelectFilter = { next ->
+                viewModel.searchFilterGrade = next
+                viewModel.refreshSearchFilters()
+            }
+        )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -290,26 +308,15 @@ fun SearchScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    // Grade row
+                    // Grade row (exact categories matching hadith_grades.jsonl.gz)
                     Text("الدرجة:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf("صحيح", "حسن", "حسن صحيح", "ضعيف").forEach { g ->
-                            MishkatCapsuleButton(
-                                label = g,
-                                selected = viewModel.searchFilterGrade == g,
-                                reduceMotion = prefs.reduceMotion,
-                                onClick = {
-                                    viewModel.searchFilterGrade = if (viewModel.searchFilterGrade == g) null else g
-                                    viewModel.refreshSearchFilters()
-                                }
-                            )
+                    com.example.mishkat.ui.components.HadithGradeFilterChipsRow(
+                        selectedFilterKey = viewModel.searchFilterGrade,
+                        onSelectFilter = { selected ->
+                            viewModel.searchFilterGrade = selected
+                            viewModel.refreshSearchFilters()
                         }
-                    }
+                    )
 
                     // ALL 18 Collections filter row
                     val manifest = viewModel.manifest
@@ -367,18 +374,65 @@ fun SearchScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    // Narrator filter
-                    OutlinedTextField(
-                        value = viewModel.searchFilterNarrator,
-                        onValueChange = {
-                            viewModel.searchFilterNarrator = it
-                            viewModel.refreshSearchFilters()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("تصفية باسم الراوي (مثال: أبو هريرة)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
-                    )
+                    // Narrator filter with clear label and high-contrast hint
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "الراوي:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = viewModel.searchFilterNarrator,
+                            onValueChange = {
+                                viewModel.searchFilterNarrator = it
+                                viewModel.refreshSearchFilters()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_filter_narrator_input"),
+                            label = { Text("اسم الراوي") },
+                            placeholder = {
+                                Text(
+                                    text = "اكتب اسم الراوي، مثل: أبو هريرة...",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+
+                    // Prominent Reset Filters button
+                    OutlinedButton(
+                        onClick = { viewModel.clearAllSearchFilters() },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("search_reset_filters_btn")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lucide_refresh_cw),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "إعادة ضبط الفلاتر",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -426,7 +480,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                         items(4) { MishkatSkeletonCard() }
                     }
                 }
-                viewModel.searchQuery.isBlank() -> {
+                viewModel.searchQuery.isBlank() && viewModel.searchFilterGrade.isNullOrBlank() -> {
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -464,30 +518,37 @@ fun SearchScreen(viewModel: MainViewModel) {
                             }
                         }
 
-                        Text(
-                            text = "اقتراحات البحث الذكي:",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spotlightTarget(SpotlightKeys.SEARCH_SUGGESTIONS, 16f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            listOf(
-                                "حديث عن فضل الصدقة",
-                                "إنما الأعمال بالنيات",
-                                "بر الوالدين",
-                                "آية الكرسي",
-                                "يا عبادي إني حرمت الظلم",
-                                "من غشنا فليس منا"
-                            ).forEach { sample ->
-                                MishkatCapsuleButton(
-                                    label = sample,
-                                    selected = false,
-                                    iconRes = R.drawable.ic_lucide_search,
-                                    reduceMotion = prefs.reduceMotion,
-                                    onClick = { viewModel.onSearchQueryChanged(sample, saveHistory = true) }
-                                )
+                            Text(
+                                text = "اقتراحات البحث الذكي:",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    "حديث عن فضل الصدقة",
+                                    "إنما الأعمال بالنيات",
+                                    "بر الوالدين",
+                                    "آية الكرسي",
+                                    "يا عبادي إني حرمت الظلم",
+                                    "من غشنا فليس منا"
+                                ).forEach { sample ->
+                                    MishkatCapsuleButton(
+                                        label = sample,
+                                        selected = false,
+                                        iconRes = R.drawable.ic_lucide_search,
+                                        reduceMotion = prefs.reduceMotion,
+                                        onClick = { viewModel.onSearchQueryChanged(sample, saveHistory = true) }
+                                    )
+                                }
                             }
                         }
                     }

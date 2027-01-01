@@ -94,7 +94,9 @@ data class AppPreferences(
     val lastVisitedTopicId: String? = null,
     val lastRandomHadithUid: String? = null,
     val favoriteTopicIds: List<String> = emptyList(),
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    val hasSeenSpotlightTour: Boolean = false,
+    val randomHadithGradeFilter: String = com.example.mishkat.data.grades.HadithGradeFilters.SAHIH
 )
 
 /**
@@ -198,6 +200,14 @@ class ExtendedStorage(
         it.copy(reduceMotion = enabled)
     }
 
+    fun setHasSeenSpotlightTour(seen: Boolean) = updatePrefs {
+        it.copy(hasSeenSpotlightTour = seen)
+    }
+
+    fun setRandomHadithGradeFilter(filterKey: String) = updatePrefs {
+        it.copy(randomHadithGradeFilter = filterKey.ifBlank { com.example.mishkat.data.grades.HadithGradeFilters.SAHIH })
+    }
+
     fun setLastVisitedTopicId(topicId: String?) = updatePrefs {
         it.copy(lastVisitedTopicId = topicId)
     }
@@ -269,25 +279,30 @@ class ExtendedStorage(
             else -> 1
         }
 
-        val nextCollections = current.collectionReadUids.toMutableMap()
-        var isNewOverall = false
-        if (!collectionId.isNullOrBlank()) {
-            val colSet = nextCollections[collectionId]?.toMutableList() ?: mutableListOf()
-            if (uid !in colSet) {
-                colSet.add(uid)
-                nextCollections[collectionId] = colSet
-                isNewOverall = true
-            }
-        } else if (isNewToday) {
-            isNewOverall = true
+        val nextCollections = LinkedHashMap<String, List<String>>()
+        current.collectionReadUids.forEach { (k, v) ->
+            if (k.isNotBlank()) nextCollections[k] = v.filter { it.isNotBlank() }.distinct()
         }
+        val alreadyTrackedAnywhere = nextCollections.values.any { uid in it } || uid in current.todayReadUids
+        if (!collectionId.isNullOrBlank()) {
+            val colSet = LinkedHashSet(nextCollections[collectionId].orEmpty())
+            colSet.add(uid)
+            nextCollections[collectionId] = colSet.toList()
+        }
+        val uniqueAllCount = LinkedHashSet<String>().apply {
+            addAll(todayList)
+            nextCollections.values.forEach { addAll(it) }
+        }.size
 
         val updated = current.copy(
             streakDays = nextStreak,
             lastActiveDate = today,
             todayDate = today,
-            todayReadUids = todayList,
-            totalReadCount = current.totalReadCount + if (isNewOverall) 1 else 0,
+            todayReadUids = todayList.distinct(),
+            totalReadCount = maxOf(
+                if (alreadyTrackedAnywhere) current.totalReadCount else current.totalReadCount + 1,
+                uniqueAllCount
+            ),
             collectionReadUids = nextCollections
         )
         userRepo.saveReadingPlanStatsDb(updated)

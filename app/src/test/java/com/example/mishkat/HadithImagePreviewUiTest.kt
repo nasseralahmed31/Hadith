@@ -31,6 +31,12 @@ class HadithImagePreviewUiTest {
     @Before
     fun registerMediaProvider() {
         Robolectric.setupContentProvider(TestMediaProvider::class.java, MediaStore.AUTHORITY)
+        composeTestRule.runOnUiThread {
+            val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
+            vm.setHasSeenSpotlightTour(true)
+            if (vm.spotlightController.isActive) vm.spotlightController.skip()
+        }
+        composeTestRule.waitForIdle()
     }
 
     @Test

@@ -94,4 +94,27 @@ object HadithCopyHelper {
             else -> "تم نسخ الحديث دون تشكيل"
         }
     }
+
+    /**
+     * Builds the standardized Arabic authentication line appended to copied and shared hadiths:
+     * e.g. `الدرجة: صحيح — المُخرِّج: البخاري`
+     */
+    fun buildGradeLine(
+        gradeEntry: com.example.mishkat.data.grades.HadithGradeEntry?,
+        legacyGradeAr: String? = null
+    ): String? {
+        if (gradeEntry != null) return gradeEntry.copyShareLine
+        val legacy = legacyGradeAr?.trim()?.takeIf { it.isNotBlank() && it != "غير محدد" } ?: return null
+        return "الدرجة: $legacy"
+    }
+
+    fun appendGradeToAttribution(
+        baseAttribution: String,
+        gradeEntry: com.example.mishkat.data.grades.HadithGradeEntry?,
+        legacyGradeAr: String? = null
+    ): String {
+        val gradeLine = buildGradeLine(gradeEntry, legacyGradeAr) ?: return baseAttribution
+        return if (baseAttribution.contains("الدرجة:")) baseAttribution
+        else "$baseAttribution\n$gradeLine"
+    }
 }

@@ -38,6 +38,10 @@ import com.example.mishkat.data.model.TopicItem
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.mishkat.ui.components.spotlight.LocalSpotlightController
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import kotlin.math.roundToInt
 
@@ -127,7 +131,11 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.height((12f * (1f - collapseFraction * 0.5f)).dp))
 
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spotlightTarget(SpotlightKeys.ENC_MODE_TOGGLE, 16f)
+                    ) {
                         val labels = listOf(
                             "المصنفات (${viewModel.manifest?.collections?.size ?: 18})",
                             "الموضوعات"
@@ -149,13 +157,26 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     if (hubTab == 0) {
-                        CollectionsScreen(viewModel = viewModel, embedded = true)
+                        val gradeStats = viewModel.gradeStatsFlow.collectAsState().value
+                        CollectionsScreen(
+                            viewModel = viewModel,
+                            embedded = true,
+                            headerContent = {
+                                EncyclopediaStatsCard(
+                                    stats = gradeStats,
+                                    fallbackManifestTotal = viewModel.manifest?.totalHadiths ?: 47159,
+                                    onSelectFilter = { filterKey -> viewModel.openSearchWithGradeFilter(filterKey) },
+                                    modifier = Modifier.spotlightTarget(SpotlightKeys.ENC_STATS, 20f)
+                                )
+                            }
+                        )
                     } else {
                         // Topic Search Input (Rounded Pill)
                         MishkatRoundedSearchBar(
                             query = viewModel.encyclopediaSearchQuery,
                             onQueryChange = { viewModel.encyclopediaSearchQuery = it },
                             placeholder = "ابحث داخل الموضوعات...",
+                            modifier = Modifier.spotlightTarget(SpotlightKeys.ENC_TOPIC_SEARCH_LAST, 18f),
                             inputModifier = Modifier.testTag("encyclopedia_search_input")
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -185,13 +206,41 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
 
                         val featuredCategory = categories.find { it.id == "akhlaq_cat" } ?: categories.firstOrNull()
 
+                        val lastTopic = topics.find { it.id == prefs.lastVisitedTopicId }
+                        val favTopics = topics.filter { it.id in prefs.favoriteTopicIds }
+                        val categoryGridIndex = (if (lastTopic != null && queryNorm.isBlank()) 1 else 0) +
+                            (if (favTopics.isNotEmpty() && queryNorm.isBlank()) 1 else 0)
+
+                        val topicListState = rememberLazyListState()
+                        val spotlight = LocalSpotlightController.current
+                        LaunchedEffect(spotlight?.currentStep?.key, spotlight?.scrollRequestToken, categoryGridIndex) {
+                            val totalItems = topicListState.layoutInfo.totalItemsCount
+                            if (totalItems <= 0) return@LaunchedEffect
+                            val targetIdx = when (spotlight?.currentStep?.key) {
+                                SpotlightKeys.ENC_TOPIC_SEARCH_LAST -> 0
+                                SpotlightKeys.ENC_TOPIC_GRID -> categoryGridIndex.coerceIn(0, totalItems - 1)
+                                else -> null
+                            }
+                            if (targetIdx != null) {
+                                if (reducedMotion) {
+                                    topicListState.scrollToItem(targetIdx)
+                                } else {
+                                    topicListState.animateScrollToItem(targetIdx)
+                                }
+                                withFrameNanos { }
+                                withFrameNanos { }
+                            }
+                        }
+
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize().testTag("encyclopedia_categories_grid"),
+                            state = topicListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("encyclopedia_categories_grid"),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = PaddingValues(bottom = 24.dp)
                         ) {
                             // Last Visited Topic Banner
-                            val lastTopic = topics.find { it.id == prefs.lastVisitedTopicId }
                             if (lastTopic != null && queryNorm.isBlank()) {
                                 item {
                                     MishkatCard(
@@ -235,7 +284,6 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             }
 
                             // Favorite Topics Strip
-                            val favTopics = topics.filter { it.id in prefs.favoriteTopicIds }
                             if (favTopics.isNotEmpty() && queryNorm.isBlank()) {
                                 item {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,27 +312,37 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                 }
                             }
 
-                            // 2-Column Main Category Cards
+                            // 2-Column Main Category Cards (anchored tightly as a unified spotlight target)
                             val chunkedCats = filteredCategories.chunked(2)
-                            items(chunkedCats.size) { rowIdx ->
-                                val pair = chunkedCats[rowIdx]
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    pair.forEachIndexed { colIdx, cat ->
-                                        val usePrimary = ((rowIdx * 2 + colIdx) % 4) < 2
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            CategoryTile(
-                                                category = cat,
-                                                usePrimaryIcon = usePrimary,
-                                                reduceMotion = prefs.reduceMotion
+                            if (chunkedCats.isNotEmpty()) {
+                                item(key = "topic_category_grid") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .spotlightTarget(SpotlightKeys.ENC_TOPIC_GRID, 18f),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        chunkedCats.forEachIndexed { rowIdx, pair ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                viewModel.selectCategory(cat)
+                                                pair.forEachIndexed { colIdx, cat ->
+                                                    val usePrimary = ((rowIdx * 2 + colIdx) % 4) < 2
+                                                    Box(modifier = Modifier.weight(1f)) {
+                                                        CategoryTile(
+                                                            category = cat,
+                                                            usePrimaryIcon = usePrimary,
+                                                            reduceMotion = prefs.reduceMotion
+                                                        ) {
+                                                            viewModel.selectCategory(cat)
+                                                        }
+                                                    }
+                                                }
+                                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
                                     }
-                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
 

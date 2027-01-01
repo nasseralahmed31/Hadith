@@ -265,6 +265,10 @@ internal fun sanitizeAppPreferences(raw: AppPreferences): AppPreferences {
     val safeGoal = if (raw.dailyGoalTarget <= 0) 5 else raw.dailyGoalTarget.coerceIn(1, 50)
     val safeFavTopics = (raw.favoriteTopicIds as List<String?>?).orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
     val safeRecentSearches = (raw.recentSearches as List<String?>?).orEmpty().filterNotNull().filter { it.isNotBlank() }.distinct()
+    val safeRandomGrade = (raw.randomHadithGradeFilter as String?)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: com.example.mishkat.data.grades.HadithGradeFilters.SAHIH
     return raw.copy(
         themeMode = safeTheme,
         notificationHour = raw.notificationHour.coerceIn(0, 23),
@@ -274,7 +278,8 @@ internal fun sanitizeAppPreferences(raw: AppPreferences): AppPreferences {
         readingLineSpacing = safeLineSpacing,
         dailyGoalTarget = safeGoal,
         favoriteTopicIds = safeFavTopics,
-        recentSearches = safeRecentSearches
+        recentSearches = safeRecentSearches,
+        randomHadithGradeFilter = safeRandomGrade
     )
 }
 
@@ -528,10 +533,11 @@ fun UserDataRepository.computeBookReadStats(
     bookHadithUids: Collection<String>
 ): BookReadStats {
     val states = readStatesFlow.value
+    val uniqueValidUids = bookHadithUids.filterTo(LinkedHashSet()) { it.isNotBlank() }
     var readCount = 0
     var lastUid: String? = null
     var lastAt = 0L
-    bookHadithUids.forEach { uid ->
+    uniqueValidUids.forEach { uid ->
         val rs = states[uid]
         if (rs != null) {
             readCount++
@@ -544,8 +550,8 @@ fun UserDataRepository.computeBookReadStats(
     return BookReadStats(
         collectionId = collectionId,
         bookKey = bookKey,
-        totalCount = bookHadithUids.size,
-        readCount = readCount,
+        totalCount = uniqueValidUids.size,
+        readCount = readCount.coerceIn(0, uniqueValidUids.size),
         lastReadHadithUid = lastUid,
         lastReadAt = lastAt
     )

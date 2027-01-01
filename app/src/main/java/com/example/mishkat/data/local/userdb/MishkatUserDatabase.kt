@@ -221,6 +221,17 @@ class MishkatUserDatabase private constructor(
         )
         db.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS book_bookmarks (
+                scope_key TEXT PRIMARY KEY,
+                scope_type TEXT NOT NULL,
+                last_hadith_id TEXT NOT NULL,
+                last_index INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS memorization_items (
                 hadith_uid TEXT PRIMARY KEY,
                 collection_name TEXT NOT NULL DEFAULT '',
@@ -601,13 +612,14 @@ class MishkatUserDatabase private constructor(
 
     companion object {
         const val DATABASE_NAME = "mishkat_user_data.db"
-        const val DATABASE_VERSION = 2
+        const val DATABASE_VERSION = 3
 
         const val META_SCHEMA_VERSION = "schema_version"
         const val META_LAST_UPGRADED_FROM = "last_upgraded_from"
         const val META_LEGACY_JSON_MIGRATED = "legacy_json_migrated_v1"
         const val META_MULTI_NOTES_MIGRATED = "multi_notes_migrated_v2"
         const val META_PRESET_TAGS_SEEDED = "preset_tags_seeded_v1"
+        const val META_READ_STATES_SANITIZED_SIG = "read_states_sanitized_sig_v3"
 
         const val PREF_KEY_APP_PREFS_JSON = "app_preferences_json"
         const val PREF_KEY_READING_PLAN_JSON = "reading_plan_stats_json"

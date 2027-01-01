@@ -38,6 +38,8 @@ import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.search.ArabicNormalizer
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 import com.google.gson.Gson
@@ -173,7 +175,10 @@ fun SavedScreen(viewModel: MainViewModel) {
 
         // Compact 2x2 Quick Access Grid for Local-First User Data Modules
         Spacer(modifier = Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.spotlightTarget(SpotlightKeys.SAVED_QUICK_MODULES, 18f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -226,6 +231,7 @@ fun SavedScreen(viewModel: MainViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
+                .spotlightTarget(SpotlightKeys.SAVED_TABS_BAR, 24f)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -952,10 +958,10 @@ private fun SavedQuickModuleTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(lineHeight = 16.sp),
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    softWrap = true
                 )
                 Text(
                     text = subtitle,

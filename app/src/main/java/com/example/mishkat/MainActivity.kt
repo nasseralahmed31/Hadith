@@ -50,6 +50,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,9 @@ import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.GlossesOfflineStatusBanner
 import com.example.mishkat.ui.components.LocalReducedMotion
 import com.example.mishkat.ui.components.MishkatMotion
+import com.example.mishkat.ui.components.spotlight.LocalSpotlightController
+import com.example.mishkat.ui.components.spotlight.SpotlightScreen
+import com.example.mishkat.ui.components.spotlight.SpotlightTourOverlay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
@@ -151,9 +155,92 @@ class MainActivity : ComponentActivity() {
             ) {
                 val detailContext = viewModel.detailContext
                 val reducedMotion = LocalReducedMotion.current
+                val spotlightController = viewModel.spotlightController
                 var cachedDetailContext by remember { mutableStateOf<HadithDetailContext?>(null) }
                 if (detailContext != null) {
                     cachedDetailContext = detailContext
+                }
+
+                // Bind cross-screen walkthrough navigation & finish handlers
+                DisposableEffect(spotlightController) {
+                    spotlightController.bindCallbacks(
+                        onNavigate = { targetScreen ->
+                            when (targetScreen) {
+                                SpotlightScreen.HOME -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.navigateToTab("home")
+                                }
+                                SpotlightScreen.ENCYCLOPEDIA_COLLECTIONS -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.openEncyclopediaHub(0)
+                                }
+                                SpotlightScreen.ENCYCLOPEDIA_TOPICS -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.openEncyclopediaHub(1)
+                                }
+                                SpotlightScreen.SEARCH -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.navigateToTab("search")
+                                }
+                                SpotlightScreen.SAVED -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.navigateToTab("saved")
+                                }
+                                SpotlightScreen.MORE -> {
+                                    viewModel.closeHadithDetail()
+                                    viewModel.navigateToTab("more")
+                                }
+                                SpotlightScreen.HADITH_DETAIL -> {
+                                    viewModel.openRandomSahihHadithForTour()
+                                }
+                            }
+                        },
+                        onFinish = {
+                            viewModel.setHasSeenSpotlightTour(true)
+                            viewModel.closeHadithDetail()
+                            viewModel.navigateToTab("home")
+                        },
+                        isStepVisible = { step ->
+                            when (step.targetKey) {
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.HOME_CONTINUE ->
+                                    viewModel.lastReadingPositionFlow.value != null ||
+                                        viewModel.progressFlow.value.isNotEmpty() ||
+                                        viewModel.historyFlow.value.isNotEmpty()
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.HOME_DAILY_HADITH ->
+                                    viewModel.dailyHadith != null
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.ENC_FIRST_COLLECTION ->
+                                    viewModel.manifest?.collections?.isNotEmpty() == true
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.ENC_TOPIC_GRID ->
+                                    viewModel.encyclopediaCategories.isNotEmpty()
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.SEARCH_SUGGESTIONS ->
+                                    viewModel.searchQuery.isBlank() && viewModel.searchResults.isEmpty()
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_READING_CONTROLS,
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_ACTION_BAR,
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ,
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_NOTES_RELATED ->
+                                    viewModel.detailContext != null ||
+                                        viewModel.dailyHadith != null ||
+                                        viewModel.randomHadith != null
+                                else -> true
+                            }
+                        }
+                    )
+                    onDispose { }
+                }
+
+                // Start spotlight walkthrough automatically on first launch only when idling on Home
+                LaunchedEffect(prefs.hasSeenSpotlightTour) {
+                    if (!prefs.hasSeenSpotlightTour && !spotlightController.isActive) {
+                        kotlinx.coroutines.delay(550L)
+                        if (
+                            !viewModel.prefsFlow.value.hasSeenSpotlightTour &&
+                            !spotlightController.isActive &&
+                            viewModel.currentTab == "home" &&
+                            viewModel.detailContext == null
+                        ) {
+                            spotlightController.start(fromBeginning = true)
+                        }
+                    }
                 }
 
                 val secondaryTabs = remember {
@@ -221,8 +308,15 @@ class MainActivity : ComponentActivity() {
                 val showBottomBar = detailContext == null && viewModel.currentTab !in secondaryTabs
                 val tabStateHolder = rememberSaveableStateHolder()
 
+                CompositionLocalProvider(LocalSpotlightController provides spotlightController) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                val welcomeBlurActive = spotlightController.isActive &&
+                    spotlightController.currentStep?.requiresTarget == false &&
+                    !reducedMotion
                 Scaffold(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (welcomeBlurActive) Modifier.blur(10.dp) else Modifier),
                     snackbarHost = {
                         SnackbarHost(
                             hostState = snackbarHostState,
@@ -415,6 +509,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+                SpotlightTourOverlay(
+                    controller = spotlightController,
+                    modifier = Modifier.fillMaxSize()
+                )
+                }
                 }
             }
         }

@@ -26,6 +26,16 @@ class MishkatUiRobolectricTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before
+    fun skipSpotlightTour() {
+        composeTestRule.runOnUiThread {
+            val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
+            vm.setHasSeenSpotlightTour(true)
+            if (vm.spotlightController.isActive) vm.spotlightController.skip()
+        }
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun `app launches renders Arabic home navigates all 5 tabs and toggles theme`() {
         composeTestRule.waitForIdle()

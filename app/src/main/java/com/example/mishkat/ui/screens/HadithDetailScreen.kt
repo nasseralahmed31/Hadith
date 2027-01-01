@@ -58,6 +58,11 @@ import com.example.mishkat.data.vocabulary.VocabularyStore
 import com.example.mishkat.ui.HadithDetailContext
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.data.grades.HadithGradeCategory
+import com.example.mishkat.data.grades.HadithGradeEntry
+import com.example.mishkat.ui.components.spotlight.LocalSpotlightController
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.HadithLargeStyle
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
@@ -65,6 +70,7 @@ import com.example.mishkat.util.HadithCopyHelper
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalLayoutApi::class, FlowPreview::class)
 @Composable
@@ -87,10 +93,21 @@ fun HadithDetailScreen(
     val readStates = viewModel.readStatesFlow.collectAsState().value
     val memorizationList = viewModel.memorizationFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
+    val spotlight = LocalSpotlightController.current
+    val currentGradeEntry by remember(hadith.uniqueId) {
+        viewModel.gradesMapFlow.map { it[hadith.uniqueId] }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.gradesMapFlow.value[hadith.uniqueId])
+    var activeGradeDialogEntry by remember(hadith.uniqueId) { mutableStateOf<HadithGradeEntry?>(null) }
     val debouncedShare = rememberDebouncedAction(cooldownMs = 350L) {
+        val baseSource = "\n\nالمصدر: $collectionName" + (hadith.displayNumber?.let { " (حديث $it)" } ?: "")
+        val sourceWithGrade = HadithCopyHelper.appendGradeToAttribution(
+            baseAttribution = baseSource,
+            gradeEntry = currentGradeEntry,
+            legacyGradeAr = hadith.cleanGrade
+        )
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "من مكتبة مِشكاة:\n\n${hadith.fullText}\n\nالمصدر: $collectionName")
+            putExtra(Intent.EXTRA_TEXT, "من مكتبة مِشكاة:\n\n${HadithCopyHelper.buildFullHadithCopyText(hadith)}$sourceWithGrade")
         }
         context.startActivity(Intent.createChooser(intent, "مشاركة الحديث"))
     }
@@ -146,14 +163,16 @@ fun HadithDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_arrow_right,
-                        contentDescription = "رجوع",
-                        circular = true,
-                        reduceMotion = reducedMotion,
-                        onClick = { viewModel.closeHadithDetail() },
-                        modifier = Modifier.testTag("detail_back_btn")
-                    )
+                    MishkatTooltip(text = "رجوع") {
+                        MishkatIconBoxButton(
+                            iconRes = R.drawable.ic_lucide_arrow_right,
+                            contentDescription = "رجوع",
+                            circular = true,
+                            reduceMotion = reducedMotion,
+                            onClick = { viewModel.closeHadithDetail() },
+                            modifier = Modifier.testTag("detail_back_btn")
+                        )
+                    }
                     Column {
                         Text(
                             text = collectionName,
@@ -180,29 +199,33 @@ fun HadithDetailScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MishkatIconBoxButton(
-                        iconRes = if (currentlyDark) R.drawable.ic_lucide_sun else R.drawable.ic_lucide_moon,
-                        contentDescription = if (currentlyDark) "الوضع الفاتح" else "الوضع الليلي",
-                        circular = true,
-                        reduceMotion = reducedMotion,
-                        modifier = Modifier.testTag("detail_theme_toggle_btn"),
-                        onClick = { viewModel.setTheme(if (currentlyDark) "light" else "dark") }
-                    )
-                    MishkatIconBoxButton(
-                        iconRes = R.drawable.ic_lucide_bookmark,
-                        contentDescription = "علامة مرجعية",
-                        circular = true,
-                        selected = isBookmarked,
-                        activeTint = MaterialTheme.colorScheme.primary,
-                        reduceMotion = reducedMotion,
-                        onClick = {
-                            viewModel.toggleBookmarkHadith(
-                                hadith,
-                                collectionName,
-                                hadith.bookNameAr ?: ""
-                            )
-                        }
-                    )
+                    MishkatTooltip(text = if (currentlyDark) "التبديل للوضع الفاتح" else "التبديل للوضع الليلي") {
+                        MishkatIconBoxButton(
+                            iconRes = if (currentlyDark) R.drawable.ic_lucide_sun else R.drawable.ic_lucide_moon,
+                            contentDescription = if (currentlyDark) "الوضع الفاتح" else "الوضع الليلي",
+                            circular = true,
+                            reduceMotion = reducedMotion,
+                            modifier = Modifier.testTag("detail_theme_toggle_btn"),
+                            onClick = { viewModel.setTheme(if (currentlyDark) "light" else "dark") }
+                        )
+                    }
+                    MishkatTooltip(text = if (isBookmarked) "إزالة العلامة المرجعية" else "إضافة علامة مرجعية") {
+                        MishkatIconBoxButton(
+                            iconRes = R.drawable.ic_lucide_bookmark,
+                            contentDescription = "علامة مرجعية",
+                            circular = true,
+                            selected = isBookmarked,
+                            activeTint = MaterialTheme.colorScheme.primary,
+                            reduceMotion = reducedMotion,
+                            onClick = {
+                                viewModel.toggleBookmarkHadith(
+                                    hadith,
+                                    collectionName,
+                                    hadith.bookNameAr ?: ""
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -210,7 +233,12 @@ fun HadithDetailScreen(
         HorizontalDivider(color = extColors.cardBorder)
 
         // 2. Compact Reading Control Bar (quick Tashkeel/Isnad toggles + font size أ- / size / أ+)
-        Surface(color = extColors.surfaceContainerLow) {
+        Surface(
+            color = extColors.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .spotlightTarget(SpotlightKeys.DETAIL_READING_CONTROLS, 16f)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -222,66 +250,72 @@ fun HadithDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChip(
-                        selected = prefs.showTashkeel,
-                        onClick = { viewModel.setShowTashkeel(!prefs.showTashkeel) },
-                        label = {
-                            Text(
-                                text = "تشكيل",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("detail_toggle_tashkeel_chip")
-                    )
-                    FilterChip(
-                        selected = prefs.showIsnad,
-                        onClick = { viewModel.setShowIsnad(!prefs.showIsnad) },
-                        label = {
-                            Text(
-                                text = "السند",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("detail_toggle_isnad_chip")
-                    )
+                    MishkatTooltip(text = if (prefs.showTashkeel) "إخفاء التشكيل" else "إظهار التشكيل") {
+                        FilterChip(
+                            selected = prefs.showTashkeel,
+                            onClick = { viewModel.setShowTashkeel(!prefs.showTashkeel) },
+                            label = {
+                                Text(
+                                    text = "تشكيل",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_toggle_tashkeel_chip")
+                        )
+                    }
+                    MishkatTooltip(text = if (prefs.showIsnad) "إخفاء السند" else "إظهار السند") {
+                        FilterChip(
+                            selected = prefs.showIsnad,
+                            onClick = { viewModel.setShowIsnad(!prefs.showIsnad) },
+                            label = {
+                                Text(
+                                    text = "السند",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_toggle_isnad_chip")
+                        )
+                    }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        onClick = {
-                            if (prefs.readingFontSize > 14f) {
-                                viewModel.setReadingFontSize(prefs.readingFontSize - 1f)
-                            }
-                        },
-                        enabled = prefs.readingFontSize > 14f,
-                        color = extColors.surfaceBright,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, extColors.cardBorder),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .testTag("detail_font_minus_btn")
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                    MishkatTooltip(text = "تصغير حجم الخط") {
+                        Surface(
+                            onClick = {
+                                if (prefs.readingFontSize > 14f) {
+                                    viewModel.setReadingFontSize(prefs.readingFontSize - 1f)
+                                }
+                            },
+                            enabled = prefs.readingFontSize > 14f,
+                            color = extColors.surfaceBright,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, extColors.cardBorder),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_font_minus_btn")
                         ) {
-                            Text(
-                                text = "أ-",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "أ-",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
 
@@ -292,30 +326,32 @@ fun HadithDetailScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Surface(
-                        onClick = {
-                            if (prefs.readingFontSize < 26f) {
-                                viewModel.setReadingFontSize(prefs.readingFontSize + 1f)
-                            }
-                        },
-                        enabled = prefs.readingFontSize < 26f,
-                        color = extColors.surfaceBright,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, extColors.cardBorder),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .testTag("detail_font_plus_btn")
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                    MishkatTooltip(text = "تكبير حجم الخط") {
+                        Surface(
+                            onClick = {
+                                if (prefs.readingFontSize < 26f) {
+                                    viewModel.setReadingFontSize(prefs.readingFontSize + 1f)
+                                }
+                            },
+                            enabled = prefs.readingFontSize < 26f,
+                            color = extColors.surfaceBright,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, extColors.cardBorder),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_font_plus_btn")
                         ) {
-                            Text(
-                                text = "أ+",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "أ+",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -424,10 +460,35 @@ fun HadithDetailScreen(
             }
 
             val pageScrollState = rememberScrollState()
+            val pageGradeEntry by remember(pageHadith.uniqueId) {
+                viewModel.gradesMapFlow.map { it[pageHadith.uniqueId] }.distinctUntilChanged()
+            }.collectAsState(initial = viewModel.gradesMapFlow.value[pageHadith.uniqueId])
             var matnBoxTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
             var matnTextTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
+            var actionBarTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
+            var takhrijTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
+            var notesTopY by remember(pageHadith.uniqueId) { mutableFloatStateOf(0f) }
             var firstMatchLineTopY by remember(pageHadith.uniqueId, pageDetail.highlightQueryTerms) { mutableStateOf<Float?>(null) }
             var autoScrolledForQuery by remember(pageHadith.uniqueId, pageDetail.highlightQueryTerms) { mutableStateOf(false) }
+
+            val isCurrentActivePage = pageHadith.uniqueId == hadith.uniqueId
+            LaunchedEffect(spotlight?.currentStep?.key, spotlight?.scrollRequestToken, isCurrentActivePage, actionBarTopY, takhrijTopY, notesTopY) {
+                if (!isCurrentActivePage) return@LaunchedEffect
+                val targetY = when (spotlight?.currentStep?.key) {
+                    SpotlightKeys.DETAIL_READING_CONTROLS -> 0
+                    SpotlightKeys.DETAIL_ACTION_BAR -> (actionBarTopY - 140f).toInt().coerceAtLeast(0)
+                    SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ -> (takhrijTopY - 120f).toInt().coerceAtLeast(0)
+                    SpotlightKeys.DETAIL_NOTES_RELATED -> (notesTopY - 120f).toInt().coerceAtLeast(0)
+                    else -> return@LaunchedEffect
+                }
+                if (reducedMotion) {
+                    pageScrollState.scrollTo(targetY)
+                } else {
+                    pageScrollState.animateScrollTo(targetY)
+                }
+                withFrameNanos { }
+                withFrameNanos { }
+            }
 
             // Restore saved reading position offset when resuming
             LaunchedEffect(pageHadith.uniqueId) {
@@ -545,7 +606,15 @@ fun HadithDetailScreen(
                             isRead = pageReadState != null,
                             readCount = pageReadState?.readCount ?: 0
                         )
-                        pageHadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        if (pageGradeEntry != null) {
+                            HadithGradePillBadge(
+                                entry = pageGradeEntry!!,
+                                prominent = true,
+                                onClick = { activeGradeDialogEntry = pageGradeEntry }
+                            )
+                        } else {
+                            pageHadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        }
                         MishkatHadithTypeBadge(type = pageHadith.hadithType)
                     }
                 }
@@ -619,6 +688,10 @@ fun HadithDetailScreen(
                             modifier = Modifier.testTag("detail_isnad_text")
                         )
                     }
+                }
+
+                if (pageGradeEntry?.category == HadithGradeCategory.FABRICATED) {
+                    FabricatedHadithWarningBanner(scholar = pageGradeEntry?.scholar.orEmpty())
                 }
 
                 // Matn (Highlighted & Spacious) — OR explicit missing-Matn notice (never display Isnad alone as complete Matn)
@@ -725,7 +798,13 @@ fun HadithDetailScreen(
 
                 // Unified 3x2 Hadith Actions Grid
                 Box(
-                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 1, reducedMotion = staggerReduced)
+                    modifier = Modifier
+                        .onGloballyPositioned { actionBarTopY = it.positionInParent().y }
+                        .then(
+                            if (isCurrentActivePage) Modifier.spotlightTarget(SpotlightKeys.DETAIL_ACTION_BAR, 16f)
+                            else Modifier
+                        )
+                        .detailSectionReveal(key = pageHadith.uniqueId, index = 1, reducedMotion = staggerReduced)
                 ) {
                     HadithActionsGrid(
                         hadith = pageHadith,
@@ -754,33 +833,45 @@ fun HadithDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "المجموعات الشخصية والوسوم",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                softWrap = true
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
                                     onClick = { showQuickCollectionsSheet = true },
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_collection_text_btn")
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("detail_add_collection_text_btn")
                                 ) {
                                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("مجموعة")
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("+ مجموعة", maxLines = 1, softWrap = false)
                                 }
-                                TextButton(
+                                OutlinedButton(
                                     onClick = { showTagsSheet = true },
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_tag_text_btn")
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("detail_add_tag_text_btn")
                                 ) {
                                     Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("وسم")
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("+ وسم", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -825,7 +916,13 @@ fun HadithDetailScreen(
                 // Metadata & Takhrij Card
                 MishkatCard(
                     reduceMotion = reducedMotion,
-                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 4, reducedMotion = staggerReduced)
+                    modifier = Modifier
+                        .onGloballyPositioned { takhrijTopY = it.positionInParent().y }
+                        .then(
+                            if (isCurrentActivePage) Modifier.spotlightTarget(SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ, 18f)
+                            else Modifier
+                        )
+                        .detailSectionReveal(key = pageHadith.uniqueId, index = 4, reducedMotion = staggerReduced)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pageHadith.cleanNarrator?.let { DetailMetaRow("الراوي الأعلى", it) }
@@ -911,7 +1008,13 @@ fun HadithDetailScreen(
                     onAddNote = { text -> viewModel.addHadithNote(pageHadith.uniqueId, text) },
                     onUpdateNote = { noteId, newText -> viewModel.updateHadithNote(noteId, newText) },
                     onDeleteNote = { noteId -> viewModel.deleteHadithNote(noteId) },
-                    modifier = Modifier.detailSectionReveal(key = pageHadith.uniqueId, index = 5, reducedMotion = staggerReduced)
+                    modifier = Modifier
+                        .onGloballyPositioned { notesTopY = it.positionInParent().y }
+                        .then(
+                            if (isCurrentActivePage) Modifier.spotlightTarget(SpotlightKeys.DETAIL_NOTES_RELATED, 18f)
+                            else Modifier
+                        )
+                        .detailSectionReveal(key = pageHadith.uniqueId, index = 5, reducedMotion = staggerReduced)
                 )
 
                 // Reviewed Offline Vocabulary Meanings (shown only when trusted entries exist)
@@ -1223,6 +1326,13 @@ fun HadithDetailScreen(
                 }
             },
             onDismiss = { showTagsSheet = false }
+        )
+    }
+
+    if (activeGradeDialogEntry != null) {
+        HadithGradeExplanationDialog(
+            entry = activeGradeDialogEntry!!,
+            onDismiss = { activeGradeDialogEntry = null }
         )
     }
 }

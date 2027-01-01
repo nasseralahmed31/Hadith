@@ -68,6 +68,10 @@ fun HadithCard(
     val isRead by remember(hadith.uniqueId) {
         viewModel.readStatesFlow.map { it.containsKey(hadith.uniqueId) }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.readStatesFlow.value.containsKey(hadith.uniqueId))
+    val gradeEntry by remember(hadith.uniqueId) {
+        viewModel.gradesMapFlow.map { it[hadith.uniqueId] }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.gradesMapFlow.value[hadith.uniqueId])
+    var showGradeDialog by remember(hadith.uniqueId) { mutableStateOf(false) }
 
     val debouncedOpenDetail = rememberDebouncedAction(cooldownMs = 300L) {
         onOpenDetail?.invoke()
@@ -270,7 +274,14 @@ fun HadithCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MishkatHadithTypeBadge(type = hadith.hadithType)
-                        hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        if (gradeEntry != null) {
+                            HadithGradePillBadge(
+                                entry = gradeEntry!!,
+                                onClick = { showGradeDialog = true }
+                            )
+                        } else {
+                            hadith.cleanGrade?.let { MishkatGradeBadge(grade = it) }
+                        }
                         if (isRead) {
                             HadithReadStateBadge(isRead = true, compact = true)
                         }
@@ -428,14 +439,16 @@ fun HadithCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box {
-                            HadithGhostActionButton(
-                                iconRes = R.drawable.ic_lucide_ellipsis,
-                                contentDescription = "المزيد",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                reduceMotion = reducedMotion,
-                                modifier = Modifier.testTag("more_hadith_btn"),
-                                onClick = { moreMenuExpanded = true }
-                            )
+                            MishkatTooltip(text = "المزيد من الخيارات") {
+                                HadithGhostActionButton(
+                                    iconRes = R.drawable.ic_lucide_ellipsis,
+                                    contentDescription = "المزيد",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    reduceMotion = reducedMotion,
+                                    modifier = Modifier.testTag("more_hadith_btn"),
+                                    onClick = { moreMenuExpanded = true }
+                                )
+                            }
                             DropdownMenu(
                                 expanded = moreMenuExpanded,
                                 onDismissRequest = { moreMenuExpanded = false }
@@ -586,6 +599,13 @@ fun HadithCard(
                 }
             },
             onDismiss = { showTagsSheet = false }
+        )
+    }
+
+    if (showGradeDialog && gradeEntry != null) {
+        HadithGradeExplanationDialog(
+            entry = gradeEntry!!,
+            onDismiss = { showGradeDialog = false }
         )
     }
 }

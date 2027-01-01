@@ -89,7 +89,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
-                it.maxHeapSize = "1536m"
+                it.maxHeapSize = "2048m"
+                it.forkEvery = 5
             }
         }
     }

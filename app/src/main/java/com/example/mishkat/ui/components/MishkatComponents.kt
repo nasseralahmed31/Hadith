@@ -833,3 +833,31 @@ fun MishkatHadithTypeBadge(type: HadithType, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/**
+ * Reusable Material 3 long-press tooltip wrapper displaying an Arabic hint on icon buttons.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MishkatTooltip(
+    text: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val tooltipState = rememberTooltipState()
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        },
+        state = tooltipState,
+        modifier = modifier,
+        content = content
+    )
+}
+

@@ -60,6 +60,9 @@ class UserDataRepository(
     private val _lastReadingPositionFlow = MutableStateFlow<LastReadingPosition?>(null)
     val lastReadingPositionFlow: StateFlow<LastReadingPosition?> = _lastReadingPositionFlow.asStateFlow()
 
+    private val _bookBookmarksFlow = MutableStateFlow<Map<String, BookBookmarkRecord>>(emptyMap())
+    val bookBookmarksFlow: StateFlow<Map<String, BookBookmarkRecord>> = _bookBookmarksFlow.asStateFlow()
+
     private val _memorizationFlow = MutableStateFlow<List<MemorizationItem>>(emptyList())
     val memorizationFlow: StateFlow<List<MemorizationItem>> = _memorizationFlow.asStateFlow()
 
@@ -118,6 +121,7 @@ class UserDataRepository(
             _hadithCollectionsMapFlow.value = buildHadithToCollectionsMap(colLinks)
             _readStatesFlow.value = queryReadStates(db)
             _lastReadingPositionFlow.value = queryLastReadingPosition(db)
+            _bookBookmarksFlow.value = queryBookBookmarks(db)
             _memorizationFlow.value = queryMemorizationItems(db)
             _reviewLogsFlow.value = queryReviewLogs(db)
             _searchHistoryFlow.value = querySearchHistory(db)
@@ -540,6 +544,10 @@ class UserDataRepository(
 
     internal fun refreshReadStatesInternal(db: SQLiteDatabase) {
         _readStatesFlow.value = queryReadStates(db)
+    }
+
+    internal fun refreshBookBookmarksInternal(db: SQLiteDatabase) {
+        _bookBookmarksFlow.value = queryBookBookmarks(db)
     }
 
     internal fun refreshMemorizationInternal(db: SQLiteDatabase) {

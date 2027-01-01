@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.MishkatCard
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @Composable
@@ -150,7 +152,10 @@ fun MoreScreen(viewModel: MainViewModel) {
 
         // Section 2: Reading Progress & Settings
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.spotlightTarget(SpotlightKeys.MORE_PROGRESS_SETTINGS, 18f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "التقدم والإعدادات",
                     style = MaterialTheme.typography.titleSmall,

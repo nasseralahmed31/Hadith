@@ -8,12 +8,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mishkat.data.audit.*
 import com.example.mishkat.data.backup.BackupManager
+import com.example.mishkat.data.grades.EncyclopediaGradeStats
+import com.example.mishkat.data.grades.HadithGradeCategory
+import com.example.mishkat.data.grades.HadithGradeEntry
+import com.example.mishkat.data.grades.HadithGradeFilters
+import com.example.mishkat.data.grades.HadithGradesRepository
 import com.example.mishkat.data.local.*
 import com.example.mishkat.data.local.userdb.*
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.repository.HadithRepository
 import com.example.mishkat.data.search.RelatedHadithResult
 import com.example.mishkat.data.search.SearchEngine
+import com.example.mishkat.ui.components.spotlight.SpotlightTourController
 import com.example.mishkat.util.NotificationHelper
 import com.example.mishkat.util.NotificationScheduler
 import com.example.mishkat.util.WirdReminderScheduler
@@ -26,9 +32,11 @@ import kotlinx.coroutines.delay
 import androidx.compose.material3.SnackbarDuration
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,8 +64,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val backupManager = BackupManager(application, userDataRepo)
     private val repository = HadithRepository(application, userDataRepo)
     val searchEngine = SearchEngine(application)
+    val gradesRepo = HadithGradesRepository(application)
     val extendedStorage = ExtendedStorage(userDataRepo)
     val wirdStorage = WirdStorage(application)
+    val spotlightController = SpotlightTourController()
 
     // Flows
     val savedHadithsFlow: StateFlow<List<SavedHadithRecord>> = repository.savedHadiths
@@ -81,10 +91,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hadithCollectionsMapFlow: StateFlow<Map<String, List<String>>> = userDataRepo.hadithCollectionsMapFlow
     val readStatesFlow: StateFlow<Map<String, ReadStateRecord>> = userDataRepo.readStatesFlow
     val lastReadingPositionFlow: StateFlow<LastReadingPosition?> = userDataRepo.lastReadingPositionFlow
+    val bookBookmarksFlow: StateFlow<Map<String, BookBookmarkRecord>> = userDataRepo.bookBookmarksFlow
     val memorizationFlow: StateFlow<List<MemorizationItem>> = userDataRepo.memorizationFlow
     val reviewLogsFlow: StateFlow<List<ReviewLogRecord>> = userDataRepo.reviewLogsFlow
     val backupLogsFlow: StateFlow<List<BackupOperationLog>> = userDataRepo.backupLogsFlow
     val autoBackupConfigFlow: StateFlow<AutoBackupConfig> = userDataRepo.autoBackupConfigFlow
+
+    // Authentication Grades & Dynamic Stats Flows
+    val gradesMapFlow: StateFlow<Map<String, HadithGradeEntry>> = gradesRepo.gradesMapFlow
+    val gradeStatsFlow: StateFlow<EncyclopediaGradeStats> = gradesRepo.statsFlow
+    val hasGradesAssetFlow: StateFlow<Boolean> = gradesRepo.hasGradesAssetFlow
+    val isPreviewFallbackGradesFlow: StateFlow<Boolean> = gradesRepo.isPreviewFallbackFlow
+
+    // Valid Catalog UID Scopes (Single Source of Truth for strict progress intersection)
+    private val _validUidsByCollectionFlow = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val validUidsByCollectionFlow: StateFlow<Map<String, Set<String>>> = _validUidsByCollectionFlow.asStateFlow()
+    private val _validQudsiUidsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val validQudsiUidsFlow: StateFlow<Set<String>> = _validQudsiUidsFlow.asStateFlow()
+    private val _validBookUidsCache = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val validBookUidsCache: StateFlow<Map<String, Set<String>>> = _validBookUidsCache.asStateFlow()
 
     // Selected Personal Collection / Tag navigation targets
     var activePersonalCollectionId by mutableStateOf<String?>(null)
@@ -285,6 +310,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadDailyHadith()
         restoreOrPickRandomHadith()
         viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+            // Load real assets/data/hadith_grades.jsonl.gz first in parallel with catalog indexing.
+            val gradesLoadJob = launch { gradesRepo.loadAsync() }
+            val validByCol = searchEngine.getValidUidsByCollection()
+            val validQudsi = searchEngine.getValidUidsForQudsi()
+            _validUidsByCollectionFlow.value = validByCol
+            _validQudsiUidsFlow.value = validQudsi
+            val allValid = searchEngine.getAllKnownUids()
+            gradesLoadJob.join()
+            if (allValid.isNotEmpty()) {
+                // No-op when the real hadith_grades.jsonl.gz file was found; only arms preview fallback on FileNotFoundException.
+                gradesRepo.populatePreviewFallbackIfMissing(allValid)
+                val sig = "catalog_${allValid.size}_${validByCol.size}"
+                userDataRepo.sanitizeReadStatesAgainstValidUids(allValid, sig)
+            }
+            val currentRandom = randomHadith
+            val loadedGrades = gradesMapFlow.value
+            @Suppress("USELESS_ELVIS")
+            val activeFilter = (prefsFlow.value.randomHadithGradeFilter as String?)?.ifBlank { HadithGradeFilters.SAHIH } ?: HadithGradeFilters.SAHIH
+            if (loadedGrades.isNotEmpty() && currentRandom != null &&
+                !HadithGradeFilters.matches(activeFilter, loadedGrades[currentRandom.first.uniqueId], currentRandom.first.gradeAr)
+            ) {
+                pickNextRandomHadith(saveToRecent = false, overrideGradeFilter = activeFilter)
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
             if (prefsFlow.value.notificationsEnabled) {
                 NotificationScheduler.scheduleDaily(
                     getApplication(),
@@ -365,25 +415,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun restoreOrPickRandomHadith() {
         viewModelScope.launch(backgroundErrorHandler) {
             val savedUid = prefsFlow.value.lastRandomHadithUid
+            @Suppress("USELESS_ELVIS")
+            val activeFilter = (prefsFlow.value.randomHadithGradeFilter as String?)?.ifBlank { HadithGradeFilters.SAHIH } ?: HadithGradeFilters.SAHIH
+            val gradesMap = gradesMapFlow.value
             if (!savedUid.isNullOrBlank()) {
                 val restored = searchEngine.getHadithByUid(savedUid, repository)
                 if (restored != null) {
-                    randomHadith = restored
-                    recentRandomUids.addLast(savedUid)
-                    return@launch
+                    val matchesGrade = gradesMap.isEmpty() || HadithGradeFilters.matches(
+                        filterKey = activeFilter,
+                        entry = gradesMap[savedUid],
+                        legacyGradeAr = restored.first.gradeAr
+                    )
+                    if (matchesGrade) {
+                        randomHadith = restored
+                        recentRandomUids.addLast(savedUid)
+                        return@launch
+                    }
                 }
             }
-            pickNextRandomHadith(saveToRecent = false)
+            pickNextRandomHadith(saveToRecent = false, overrideGradeFilter = activeFilter)
         }
     }
 
-    fun pickNextRandomHadith(saveToRecent: Boolean = true) {
-        if (isLoadingRandomHadith) return
+    fun setRandomHadithGradeFilter(filterKey: String) {
+        val normalized = filterKey.ifBlank { HadithGradeFilters.SAHIH }
+        extendedStorage.setRandomHadithGradeFilter(normalized)
+        pickNextRandomHadith(saveToRecent = true, overrideGradeFilter = normalized, allowInterrupt = true)
+    }
+
+    fun pickNextRandomHadith(
+        saveToRecent: Boolean = true,
+        overrideGradeFilter: String? = null,
+        allowInterrupt: Boolean = false
+    ) {
+        if (isLoadingRandomHadith && !allowInterrupt) return
         viewModelScope.launch(backgroundErrorHandler) {
             isLoadingRandomHadith = true
             try {
+                @Suppress("USELESS_ELVIS")
+                val activeFilter = overrideGradeFilter
+                    ?: (prefsFlow.value.randomHadithGradeFilter as String?)?.ifBlank { HadithGradeFilters.SAHIH }
+                    ?: HadithGradeFilters.SAHIH
                 val exclude = recentRandomUids.toSet()
-                val picked = searchEngine.getRandomHadith(exclude, repository)
+                val picked = searchEngine.getRandomHadith(
+                    excludeUids = exclude,
+                    repository = repository,
+                    gradeFilter = activeFilter,
+                    gradesMap = gradesMapFlow.value
+                )
                 randomHadith = picked
                 val uid = picked.first.uniqueId
                 if (recentRandomUids.size >= 16) recentRandomUids.removeFirst()
@@ -994,14 +1073,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadMoreSearchResults() {
         val nextOffset = searchResults.size
-        if (nextOffset >= totalSearchMatches || searchQuery.isBlank()) return
+        if (nextOffset >= totalSearchMatches || (searchQuery.isBlank() && searchFilterGrade.isNullOrBlank())) return
         runSearch(searchQuery, saveHistory = false, appendOffset = nextOffset)
     }
 
     fun refreshSearchFilters() {
         searchLimit = 40
-        if (searchQuery.isNotBlank()) {
+        if (searchQuery.isNotBlank() || !searchFilterGrade.isNullOrBlank()) {
             runSearch(searchQuery, saveHistory = false, appendOffset = 0)
+        } else {
+            runSearch("", saveHistory = false, appendOffset = 0)
+        }
+    }
+
+    fun openSearchWithGradeFilter(filterKey: String) {
+        searchQuery = ""
+        withinResultsQuery = ""
+        searchFilterCollection = null
+        searchFilterQudsi = false
+        searchFilterTopicId = null
+        searchFilterNarrator = ""
+        searchFilterGrade = filterKey.takeIf { it.isNotBlank() }
+        searchLimit = 40
+        lastSearchSignature = null
+        navigateToTab("search")
+        runSearch("", saveHistory = false, appendOffset = 0)
+    }
+
+    fun saveBookBookmark(
+        scopeKey: String,
+        scopeType: String,
+        lastHadithId: String,
+        lastIndex: Int
+    ) {
+        if (scopeKey.isBlank() || lastHadithId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+            userDataRepo.saveBookBookmarkDb(
+                scopeKey = scopeKey,
+                scopeType = scopeType,
+                lastHadithId = lastHadithId,
+                lastIndex = lastIndex
+            )
+        }
+    }
+
+    fun clearBookBookmark(scopeKey: String) {
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+            userDataRepo.clearBookBookmarkDb(scopeKey)
+        }
+    }
+
+    fun setHasSeenSpotlightTour(seen: Boolean) = extendedStorage.setHasSeenSpotlightTour(seen)
+
+    fun replaySpotlightTour() {
+        closeHadithDetail()
+        extendedStorage.setHasSeenSpotlightTour(false)
+        navigateToTab("home")
+        spotlightController.start(fromBeginning = true)
+    }
+
+    fun openRandomSahihHadithForTour() {
+        val current = detailContext
+        if (current != null) return
+        val gradeMap = gradesMapFlow.value
+        val candidateFromDaily = dailyHadith?.takeIf { (h, _) ->
+            val g = gradeMap[h.uniqueId]
+            g == null || g.category == HadithGradeCategory.SAHIH || g.category == HadithGradeCategory.HASAN
+        }
+        val fallback = candidateFromDaily ?: randomHadith ?: dailyHadith ?: return
+        openHadithDetail(fallback.first, fallback.second, sourceLabel = "جولة تعريفية")
+    }
+
+    fun ensureBookValidUidsLoaded(collectionId: String, bookKey: String) {
+        val key = "$collectionId:$bookKey"
+        if (_validBookUidsCache.value.containsKey(key)) return
+        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+            val uids = searchEngine.getValidUidsForBook(collectionId, bookKey)
+            if (uids.isNotEmpty()) {
+                _validBookUidsCache.value = _validBookUidsCache.value + (key to uids)
+            }
         }
     }
 
@@ -1019,7 +1169,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ).joinToString("|")
 
     private fun runSearch(q: String, saveHistory: Boolean, appendOffset: Int = 0) {
-        if (q.isBlank()) {
+        if (q.isBlank() && searchFilterGrade.isNullOrBlank()) {
             searchJob?.cancel()
             lastSearchSignature = null
             searchResults = emptyList()
@@ -1038,7 +1188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         searchJob?.cancel()
         searchJob = viewModelScope.launch(backgroundErrorHandler) {
-            if (appendOffset == 0) {
+            if (appendOffset == 0 && q.isNotBlank()) {
                 liveSuggestions = searchEngine.getLiveSuggestions(q)
                 delay(180)
             }
@@ -1049,7 +1199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             try {
-                if (saveHistory) extendedStorage.addRecentSearch(q)
+                if (saveHistory && q.isNotBlank()) extendedStorage.addRecentSearch(q)
                 val resp = searchEngine.search(
                     rawQuery = q,
                     collectionFilter = searchFilterCollection,
@@ -1061,7 +1211,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     limit = 40,
                     offset = appendOffset,
                     searchScope = searchScope,
-                    sortMode = searchSort
+                    sortMode = searchSort,
+                    gradesMap = gradesMapFlow.value
                 )
                 lastSearchSignature = signature
                 searchResults = if (appendOffset == 0) {

@@ -94,6 +94,9 @@ fun HadithActionsGrid(
     val assignedCollectionIds by remember(uid) {
         viewModel.hadithCollectionsMapFlow.map { map -> map[uid].orEmpty().toSet() }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.hadithCollectionsMapFlow.value[uid].orEmpty().toSet())
+    val gradeEntry by remember(uid) {
+        viewModel.gradesMapFlow.map { it[uid] }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.gradesMapFlow.value[uid])
 
     var showQuickCollectionsSheet by rememberSaveable(uid) { mutableStateOf(false) }
     var showCreateCollectionDialog by rememberSaveable(uid) { mutableStateOf(false) }
@@ -135,13 +138,18 @@ fun HadithActionsGrid(
 
     val debouncedShare = rememberDebouncedAction(cooldownMs = 350L) {
         val fullBody = HadithCopyHelper.buildFullHadithCopyText(hadith)
-        val sourceLine = buildString {
+        val baseSourceLine = buildString {
             if (collectionName.isNotBlank()) {
                 append("\n\nالمصدر: ")
                 append(collectionName)
                 hadith.displayNumber?.let { append(" (حديث $it)") }
             }
         }
+        val sourceLine = HadithCopyHelper.appendGradeToAttribution(
+            baseAttribution = baseSourceLine,
+            gradeEntry = gradeEntry,
+            legacyGradeAr = hadith.cleanGrade
+        )
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, "من مكتبة مِشكاة:\n\n$fullBody$sourceLine")
@@ -184,13 +192,18 @@ fun HadithActionsGrid(
                     .testTag("action_copy_$uid"),
                 onCopy = { withTashkeel ->
                     val fullBody = HadithCopyHelper.buildFullHadithCopyText(hadith)
-                    val attribution = buildString {
+                    val baseAttribution = buildString {
                         if (collectionName.isNotBlank()) {
                             append("\n\n— ")
                             append(collectionName)
                             hadith.displayNumber?.let { append(" (#$it)") }
                         }
                     }
+                    val attribution = HadithCopyHelper.appendGradeToAttribution(
+                        baseAttribution = baseAttribution,
+                        gradeEntry = gradeEntry,
+                        legacyGradeAr = hadith.cleanGrade
+                    )
                     HadithCopyHelper.copyHadithToClipboard(
                         context = context,
                         hadithBody = fullBody,
@@ -254,34 +267,56 @@ fun HadithActionsGrid(
             }
 
             // 2. مشاركة — Share
-            PillActionIconButton(
-                iconRes = R.drawable.ic_lucide_share_2,
-                contentDescription = "مشاركة",
-                tint = defaultIconTint,
-                reduceMotion = reducedMotion,
-                onClick = debouncedShare,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("action_share_$uid")
-            )
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                MishkatTooltip(
+                    text = "مشاركة الحديث",
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    PillActionIconButton(
+                        iconRes = R.drawable.ic_lucide_share_2,
+                        contentDescription = "مشاركة",
+                        tint = defaultIconTint,
+                        reduceMotion = reducedMotion,
+                        onClick = debouncedShare,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("action_share_$uid")
+                    )
+                }
+            }
 
             // 3. المفضلة — Heart (independent from Memorization/Bookmark) with spring pop
-            PillActionIconButton(
-                iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
-                contentDescription = if (isSaved) "إزالة من المفضلة" else "المفضلة",
-                tint = if (isSaved) extColors.favoriteActive else defaultIconTint,
-                popScale = favoritePopScale.value,
-                reduceMotion = reducedMotion,
-                onClick = {
-                    favoritePopToken++
-                    viewModel.toggleSaveHadith(hadith, collectionName)
-                },
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("action_favorite_$uid")
-            )
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                MishkatTooltip(
+                    text = if (isSaved) "إزالة من المفضلة" else "إضافة للمفضلة",
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    PillActionIconButton(
+                        iconRes = if (isSaved) R.drawable.ic_lucide_heart_filled else R.drawable.ic_lucide_heart,
+                        contentDescription = if (isSaved) "إزالة من المفضلة" else "المفضلة",
+                        tint = if (isSaved) extColors.favoriteActive else defaultIconTint,
+                        popScale = favoritePopScale.value,
+                        reduceMotion = reducedMotion,
+                        onClick = {
+                            favoritePopToken++
+                            viewModel.toggleSaveHadith(hadith, collectionName)
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("action_favorite_$uid")
+                    )
+                }
+            }
 
             // 4. المجموعات الشخصية — Folder (tap: sheet; long-press + drag: real collections popup)
             val isInAnyCollection = assignedCollectionIds.isNotEmpty()
@@ -329,44 +364,66 @@ fun HadithActionsGrid(
             )
 
             // 5. إضافة للحفظ — Bookmark (independent memorization toggle) with spring pop
-            PillActionIconButton(
-                iconRes = if (isMemorizing) R.drawable.ic_lucide_bookmark_filled else R.drawable.ic_lucide_bookmark,
-                contentDescription = if (isMemorizing) "إزالة من قائمة الحفظ" else "إضافة للحفظ",
-                tint = if (isMemorizing) MaterialTheme.colorScheme.primary else defaultIconTint,
-                popScale = memorizePopScale.value,
-                reduceMotion = reducedMotion,
-                onClick = {
-                    memorizePopToken++
-                    if (isMemorizing) {
-                        viewModel.userDataRepo.removeMemorizationItem(uid)
-                        viewModel.showMessage("أُزيل الحديث من قائمة الحفظ")
-                    } else {
-                        viewModel.userDataRepo.addOrUpdateMemorization(
-                            uid,
-                            collectionName,
-                            MemorizationStatus.IN_PROGRESS
-                        )
-                        viewModel.showMessage("أُضيف الحديث إلى قائمة الحفظ والمراجعة")
-                    }
-                },
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("action_memorize_$uid")
-            )
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                MishkatTooltip(
+                    text = if (isMemorizing) "إزالة من قائمة الحفظ" else "حفظ للمراجعة",
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    PillActionIconButton(
+                        iconRes = if (isMemorizing) R.drawable.ic_lucide_bookmark_filled else R.drawable.ic_lucide_bookmark,
+                        contentDescription = if (isMemorizing) "إزالة من قائمة الحفظ" else "إضافة للحفظ",
+                        tint = if (isMemorizing) MaterialTheme.colorScheme.primary else defaultIconTint,
+                        popScale = memorizePopScale.value,
+                        reduceMotion = reducedMotion,
+                        onClick = {
+                            memorizePopToken++
+                            if (isMemorizing) {
+                                viewModel.userDataRepo.removeMemorizationItem(uid)
+                                viewModel.showMessage("أُزيل الحديث من قائمة الحفظ")
+                            } else {
+                                viewModel.userDataRepo.addOrUpdateMemorization(
+                                    uid,
+                                    collectionName,
+                                    MemorizationStatus.IN_PROGRESS
+                                )
+                                viewModel.showMessage("أُضيف الحديث إلى قائمة الحفظ والمراجعة")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("action_memorize_$uid")
+                    )
+                }
+            }
 
             // 6. حفظ كصورة — Image Download
-            PillActionIconButton(
-                iconRes = R.drawable.ic_lucide_image_down,
-                contentDescription = "حفظ كصورة",
-                tint = defaultIconTint,
-                reduceMotion = reducedMotion,
-                onClick = debouncedOpenCardDialog,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("action_image_$uid")
-            )
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                MishkatTooltip(
+                    text = "تصميم وحفظ كصورة",
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    PillActionIconButton(
+                        iconRes = R.drawable.ic_lucide_image_down,
+                        contentDescription = "حفظ كصورة",
+                        tint = defaultIconTint,
+                        reduceMotion = reducedMotion,
+                        onClick = debouncedOpenCardDialog,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("action_image_$uid")
+                    )
+                }
+            }
         }
     }
 

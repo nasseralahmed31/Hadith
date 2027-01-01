@@ -10,7 +10,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,14 +25,23 @@ import com.example.R
 import com.example.mishkat.data.model.CollectionItem
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import com.example.mishkat.data.local.userdb.computeClampedProgress
+import com.example.mishkat.data.local.userdb.computeScopedReadProgress
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 
 @Composable
-fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
+fun CollectionsScreen(
+    viewModel: MainViewModel,
+    embedded: Boolean = false,
+    headerContent: (@Composable () -> Unit)? = null
+) {
     val manifest = viewModel.manifest
     val prefs = viewModel.prefsFlow.collectAsState().value
     val planStats = viewModel.readingPlanFlow.collectAsState().value
     val readStates = viewModel.readStatesFlow.collectAsState().value
+    val validByCol = viewModel.validUidsByCollectionFlow.collectAsState().value
     val extColors = LocalMishkatColors.current
 
     Column(
@@ -85,15 +97,49 @@ fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
             }
             else -> {
                 val collections = manifest?.collections.orEmpty()
+                val colListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val spotlightCtrl = com.example.mishkat.ui.components.spotlight.LocalSpotlightController.current
+                val spKey = spotlightCtrl?.currentStep?.key
+                val spToken = spotlightCtrl?.scrollRequestToken ?: 0
+                val hasHeader = headerContent != null
+                val headerOffset = if (hasHeader) 1 else 0
+                val reducedMotion = com.example.mishkat.ui.components.LocalReducedMotion.current || prefs.reduceMotion
+                LaunchedEffect(spKey, spToken, hasHeader, collections.size) {
+                    val totalItems = colListState.layoutInfo.totalItemsCount
+                    if (totalItems <= 0) return@LaunchedEffect
+                    val targetIdx = when (spKey) {
+                        SpotlightKeys.ENC_STATS -> 0
+                        SpotlightKeys.ENC_QUDSI_NARRATORS -> headerOffset.coerceIn(0, totalItems - 1)
+                        SpotlightKeys.ENC_FIRST_COLLECTION -> (headerOffset + 1).coerceIn(0, totalItems - 1)
+                        else -> null
+                    }
+                    if (targetIdx != null) {
+                        if (reducedMotion) {
+                            colListState.scrollToItem(targetIdx)
+                        } else {
+                            colListState.animateScrollToItem(targetIdx)
+                        }
+                        withFrameNanos { }
+                        withFrameNanos { }
+                    }
+                }
                 LazyColumn(
+                    state = colListState,
                     modifier = Modifier.fillMaxSize().testTag("collections_list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
+                    if (headerContent != null) {
+                        item(key = "collections_header") {
+                            headerContent()
+                        }
+                    }
                     // Compact Encyclopedia Special Sections Row (Qudsi + Narrators)
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spotlightTarget(SpotlightKeys.ENC_QUDSI_NARRATORS, 18f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             MishkatCard(
@@ -183,18 +229,36 @@ fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
                     }
 
                     items(collections, key = { it.id }) { col ->
+                        val isFirst = collections.firstOrNull()?.id == col.id
                         val isPrimaryTwo = col.id == "bukhari" || col.id == "muslim"
-                        val fromPlan = planStats.collectionReadUids[col.id].orEmpty()
-                        val fromReadStates = readStates.values.asSequence()
-                            .filter { it.collectionId == col.id }
-                            .map { it.hadithUid }
-                            .toSet()
-                        val readInCol = (fromPlan + fromReadStates).size
+                        val allUserReadUids = remember(col.id, readStates, planStats) {
+                            buildSet {
+                                addAll(readStates.keys)
+                                planStats.collectionReadUids[col.id]?.forEach { add(it) }
+                            }
+                        }
+                        val validColUids = validByCol[col.id]
+                        val clamped = if (!validColUids.isNullOrEmpty()) {
+                            computeScopedReadProgress(
+                                userReadUids = allUserReadUids,
+                                validScopeHadithIds = validColUids,
+                                displayTotalOverride = col.hadithCount.takeIf { it > 0 } ?: validColUids.size
+                            )
+                        } else {
+                            // Fallback before catalog finishes loading: strictly unique & clamped to collection total
+                            val uniqueForCol = buildSet {
+                                planStats.collectionReadUids[col.id]?.forEach { if (it.isNotBlank()) add(it) }
+                                readStates.values.forEach { if (it.collectionId == col.id) add(it.hadithUid) }
+                            }.size
+                            computeClampedProgress(uniqueForCol, col.hadithCount)
+                        }
                         CollectionRowCard(
                             collection = col,
-                            readCount = readInCol,
+                            readCount = clamped.safeReadCount,
+                            clampedPercentage = clamped.percentage,
                             highlighted = isPrimaryTwo,
                             reduceMotion = prefs.reduceMotion,
+                            modifier = if (isFirst) Modifier.spotlightTarget(SpotlightKeys.ENC_FIRST_COLLECTION, 18f) else Modifier,
                             onClick = { viewModel.openCollection(col) }
                         )
                     }
@@ -208,8 +272,10 @@ fun CollectionsScreen(viewModel: MainViewModel, embedded: Boolean = false) {
 private fun CollectionRowCard(
     collection: CollectionItem,
     readCount: Int,
+    clampedPercentage: Int,
     highlighted: Boolean,
     reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val extColors = LocalMishkatColors.current
@@ -217,7 +283,7 @@ private fun CollectionRowCard(
         onClick = onClick,
         reduceMotion = reduceMotion,
         cornerRadius = 18.dp,
-        modifier = Modifier.testTag("collection_row_${collection.id}")
+        modifier = modifier.testTag("collection_row_${collection.id}")
     ) {
         Row(
             modifier = Modifier
@@ -286,8 +352,9 @@ private fun CollectionRowCard(
                     )
 
                     if (collection.hadithCount > 0 && readCount > 0) {
-                        val ratio = (readCount.toFloat() / collection.hadithCount.toFloat()).coerceIn(0f, 1f)
-                        val pct = (ratio * 100f).toInt().coerceAtLeast(if (readCount > 0) 1 else 0)
+                        val safeRead = readCount.coerceIn(0, collection.hadithCount)
+                        val ratio = (safeRead.toFloat() / collection.hadithCount.toFloat()).coerceIn(0f, 1f)
+                        val pct = clampedPercentage.coerceIn(0, 100)
                         Spacer(modifier = Modifier.height(4.dp))
                         LinearProgressIndicator(
                             progress = { ratio },
@@ -296,7 +363,7 @@ private fun CollectionRowCard(
                             trackColor = extColors.surfaceContainer
                         )
                         Text(
-                            text = "قرأت $readCount من ${collection.hadithCount.toLocaleString()} ($pct%)",
+                            text = "قرأت $safeRead من ${collection.hadithCount.toLocaleString()} ($pct%)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

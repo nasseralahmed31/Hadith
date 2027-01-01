@@ -25,6 +25,16 @@ class AuditCenterUiTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before
+    fun skipSpotlightTour() {
+        composeTestRule.runOnUiThread {
+            val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
+            vm.setHasSeenSpotlightTour(true)
+            if (vm.spotlightController.isActive) vm.spotlightController.skip()
+        }
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun `normal bottom nav hides admin audit and 7 taps on version opens AuditCenter`() {
         composeTestRule.waitForIdle()

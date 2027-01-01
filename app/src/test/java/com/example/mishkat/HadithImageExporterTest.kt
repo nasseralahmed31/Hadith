@@ -321,7 +321,7 @@ class TestMediaProvider : ContentProvider() {
     override fun insert(uri: Uri, values: ContentValues?): Uri {
         val id = nextId++
         val name = values?.getAsString(MediaStore.Images.Media.DISPLAY_NAME) ?: "test_$id.png"
-        val baseDir = context?.cacheDir ?: File(System.getProperty("java.io.tmpdir"))
+        val baseDir = context?.cacheDir ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp")
         val dir = File(baseDir, "test_mediastore").apply { mkdirs() }
         val file = File(dir, "${id}_$name").apply { createNewFile() }
         storedFiles[id] = file

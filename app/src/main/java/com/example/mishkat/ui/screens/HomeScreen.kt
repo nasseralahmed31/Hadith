@@ -4,8 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -34,15 +37,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.mishkat.data.grades.HadithGradeCategory
+import com.example.mishkat.data.grades.HadithGradeEntry
+import com.example.mishkat.data.grades.HadithGradeFilters
 import com.example.mishkat.data.model.CollectionItem
 import com.example.mishkat.data.model.Hadith
 import com.example.mishkat.data.search.ArabicNormalizer
+import com.example.mishkat.data.search.SearchEngine
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.mishkat.ui.components.spotlight.LocalSpotlightController
+import com.example.mishkat.ui.components.spotlight.SpotlightKeys
+import com.example.mishkat.ui.components.spotlight.spotlightTarget
 import com.example.mishkat.ui.theme.LocalMishkatColors
 import com.example.mishkat.ui.theme.LocalReadingFontFamily
 import com.google.gson.Gson
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(viewModel: MainViewModel) {
     val manifest = viewModel.manifest
@@ -56,6 +68,8 @@ fun HomeScreen(viewModel: MainViewModel) {
     val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
     val daily = viewModel.dailyHadith
     val randomPair = viewModel.randomHadith
+    val gradesMap = viewModel.gradesMapFlow.collectAsState().value
+    var activeRandomGradeDialog by remember { mutableStateOf<HadithGradeEntry?>(null) }
     val extColors = LocalMishkatColors.current
     val readingFont = LocalReadingFontFamily.current
     val gson = remember { Gson() }
@@ -91,7 +105,39 @@ fun HomeScreen(viewModel: MainViewModel) {
         lineHeight = 22.sp
     )
 
+    val homeListState = rememberLazyListState()
+    val spotlightCtrl = LocalSpotlightController.current
+    val activeSpotlightKey = spotlightCtrl?.currentStep?.key
+    val scrollToken = spotlightCtrl?.scrollRequestToken ?: 0
+
+    LaunchedEffect(activeSpotlightKey, scrollToken, hasContinueData, daily) {
+        val totalItems = homeListState.layoutInfo.totalItemsCount
+        if (totalItems <= 0) return@LaunchedEffect
+        val continueOffset = if (hasContinueData) 1 else 0
+        val dailyOffset = if (daily != null) 1 else 0
+        val targetItemIdx = when (activeSpotlightKey) {
+            SpotlightKeys.HOME_SEARCH_HERO -> 1
+            SpotlightKeys.HOME_CONTINUE -> if (hasContinueData) 2 else null
+            SpotlightKeys.HOME_WIRD -> 2 + continueOffset
+            SpotlightKeys.HOME_DAILY_HADITH -> if (daily != null) 3 + continueOffset else null
+            SpotlightKeys.HOME_QUICK_ENCYCLOPEDIA -> 3 + continueOffset + dailyOffset
+            SpotlightKeys.HOME_SAVED_SUMMARY -> 4 + continueOffset + dailyOffset
+            else -> null
+        }
+        if (targetItemIdx != null) {
+            val safeIdx = targetItemIdx.coerceIn(0, totalItems - 1)
+            if (reducedMotion) {
+                homeListState.scrollToItem(safeIdx)
+            } else {
+                homeListState.animateScrollToItem(safeIdx)
+            }
+            withFrameNanos { }
+            withFrameNanos { }
+        }
+    }
+
     LazyColumn(
+        state = homeListState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
@@ -149,6 +195,7 @@ fun HomeScreen(viewModel: MainViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .spotlightTarget(SpotlightKeys.HOME_SEARCH_HERO, 24f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
@@ -271,7 +318,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                 val streak = viewModel.extendedStorage.getEffectiveStreak()
 
                 Column(
-                    modifier = Modifier.testTag("home_continue_section"),
+                    modifier = Modifier
+                        .spotlightTarget(SpotlightKeys.HOME_CONTINUE, 20f)
+                        .testTag("home_continue_section"),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -445,7 +494,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                 reduceMotion = prefs.reduceMotion,
                 cornerRadius = 20.dp,
                 containerColor = if (goalFinished) extColors.gradeSahihBg.copy(alpha = 0.45f) else extColors.surfaceContainerLow,
-                modifier = Modifier.testTag("home_wird_card")
+                modifier = Modifier
+                    .spotlightTarget(SpotlightKeys.HOME_WIRD, 20f)
+                    .testTag("home_wird_card")
             ) {
                 Column(
                     modifier = Modifier
@@ -554,7 +605,10 @@ fun HomeScreen(viewModel: MainViewModel) {
         // 3. FEATURED: حديث اليوم
         if (daily != null) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.spotlightTarget(SpotlightKeys.HOME_DAILY_HADITH, 20f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     MishkatSectionHeader(
                         title = "حديث اليوم",
                         subtitle = daily.second
@@ -577,7 +631,10 @@ fun HomeScreen(viewModel: MainViewModel) {
 
         // 4. COMPACT GATEWAY: الوصول السريع للموسوعة (2×2 without duplicating all 18 collections)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.spotlightTarget(SpotlightKeys.HOME_QUICK_ENCYCLOPEDIA, 20f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 MishkatSectionHeader(
                     title = "الوصول السريع للموسوعة",
                     subtitle = "الأقسام الرئيسية للمكتبة",
@@ -591,7 +648,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         EncyclopediaGatewayTile(
@@ -599,7 +658,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                             subtitle = "${manifest?.collections?.size ?: 18} كتاباً ومصنفاً",
                             iconRes = R.drawable.ic_lucide_library,
                             reduceMotion = prefs.reduceMotion,
-                            modifier = Modifier.weight(1f).testTag("home_gateway_collections"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("home_gateway_collections"),
                             onClick = { viewModel.openEncyclopediaHub(0) }
                         )
                         EncyclopediaGatewayTile(
@@ -607,12 +669,17 @@ fun HomeScreen(viewModel: MainViewModel) {
                             subtitle = "تصفح بالتصنيف والباب",
                             iconRes = R.drawable.ic_lucide_book_open,
                             reduceMotion = prefs.reduceMotion,
-                            modifier = Modifier.weight(1f).testTag("home_gateway_topics"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("home_gateway_topics"),
                             onClick = { viewModel.openEncyclopediaHub(1) }
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         EncyclopediaGatewayTile(
@@ -621,7 +688,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                             iconRes = R.drawable.ic_lucide_sparkles,
                             reduceMotion = prefs.reduceMotion,
                             highlight = true,
-                            modifier = Modifier.weight(1f).testTag("home_qudsi_chip"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("home_qudsi_chip"),
                             onClick = { viewModel.openQudsiScreen() }
                         )
                         EncyclopediaGatewayTile(
@@ -629,7 +699,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                             subtitle = "بحث وتصفح بالصحابي",
                             iconRes = R.drawable.ic_lucide_history,
                             reduceMotion = prefs.reduceMotion,
-                            modifier = Modifier.weight(1f).testTag("home_narrators_chip"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("home_narrators_chip"),
                             onClick = { viewModel.openNarratorsScreen() }
                         )
                     }
@@ -643,7 +716,9 @@ fun HomeScreen(viewModel: MainViewModel) {
                 onClick = { viewModel.navigateToTab("saved") },
                 reduceMotion = prefs.reduceMotion,
                 cornerRadius = 18.dp,
-                modifier = Modifier.testTag("home_saved_summary_card")
+                modifier = Modifier
+                    .spotlightTarget(SpotlightKeys.HOME_SAVED_SUMMARY, 18f)
+                    .testTag("home_saved_summary_card")
             ) {
                 Column(
                     modifier = Modifier
@@ -718,28 +793,23 @@ fun HomeScreen(viewModel: MainViewModel) {
             }
         }
 
-        // 6. SUBORDINATE: حديث عشوائي (Small quiet discovery card at the bottom)
+        // 6. DISCOVERY: حديث عشوائي (Pure Matn + Compact Grade Filter Chips + Grade Pill + Actions)
         item {
+            val activeRandomFilter = prefs.randomHadithGradeFilter
+            val isDark = extColors.isDark
             Surface(
                 color = extColors.surfaceContainer,
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, extColors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = randomPair != null) {
-                        randomPair?.let {
-                            viewModel.openHadithDetail(
-                                hadith = it.first,
-                                collectionName = it.second
-                            )
-                        }
-                    }
+                    .testTag("home_random_hadith_card")
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -782,6 +852,63 @@ fun HomeScreen(viewModel: MainViewModel) {
                             )
                         }
                     }
+
+                    // Compact horizontal Grade Filter Chips persisted in preferences
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("random_hadith_grade_filter_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val filterItems = listOf(
+                            HadithGradeFilters.ALL to "الكل",
+                            HadithGradeFilters.SAHIH to "صحيح",
+                            HadithGradeFilters.HASAN to "حسن",
+                            HadithGradeFilters.WEAK to "ضعيف",
+                            HadithGradeFilters.DISPUTED to "مختلف فيه",
+                            HadithGradeFilters.FABRICATED to "موضوع"
+                        )
+                        filterItems.forEach { (key, label) ->
+                            val selected = activeRandomFilter == key
+                            val category = HadithGradeCategory.fromRawGrade(key)
+                            val accent = category?.color(isDark) ?: MaterialTheme.colorScheme.primary
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) accent.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                else extColors.surfaceContainerLow,
+                                border = BorderStroke(
+                                    width = if (selected) 1.2.dp else 0.8.dp,
+                                    color = if (selected) accent.copy(alpha = 0.60f)
+                                    else extColors.cardBorder.copy(alpha = 0.7f)
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 34.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        viewModel.setRandomHadithGradeFilter(key)
+                                    }
+                                    .testTag("random_grade_chip_$key")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (randomPair != null) {
                         val effectiveReduce = LocalReducedMotion.current || prefs.reduceMotion
                         AnimatedContent(
@@ -790,44 +917,89 @@ fun HomeScreen(viewModel: MainViewModel) {
                                 if (effectiveReduce) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    fadeIn(androidx.compose.animation.core.tween(180)) togetherWith
-                                        fadeOut(androidx.compose.animation.core.tween(140))
+                                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 8 }) togetherWith
+                                        (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 10 })
                                 }
                             },
                             label = "RandomHadithMiniSwap"
                         ) { current ->
-                            val text = if (prefs.showTashkeel) current.first.fullText
-                            else ArabicNormalizer.stripTashkeelForDisplay(current.first.fullText)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            text = text,
-                                            style = snippetStyle,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                            val pureMatnRaw = remember(current.first.uniqueId) {
+                                SearchEngine.extractPureMatn(current.first)
+                            }
+                            val text = if (prefs.showTashkeel) pureMatnRaw
+                            else ArabicNormalizer.stripTashkeelForDisplay(pureMatnRaw)
+                            val entry = gradesMap[current.first.uniqueId]
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            viewModel.openHadithDetail(
+                                                hadith = current.first,
+                                                collectionName = current.second
+                                            )
+                                        }
+                                        .padding(vertical = 2.dp)
+                                        .testTag("random_hadith_matn_clickable"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontFamily = readingFont,
+                                            fontSize = 15.sp,
+                                            lineHeight = 25.sp
+                                        ),
+                                        color = extColors.onMatnSurface,
+                                        maxLines = 5,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (entry != null) {
+                                            HadithGradePillBadge(
+                                                entry = entry,
+                                                onClick = { activeRandomGradeDialog = entry }
+                                            )
+                                        } else {
+                                            current.first.cleanGrade?.let { g ->
+                                                MishkatGradeBadge(grade = g)
+                                            }
+                                        }
                                         Text(
                                             text = current.second + (current.first.displayNumber?.let { " · حديث $it" } ?: ""),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.align(Alignment.CenterVertically)
                                         )
                                     }
-                                    HorizontalDivider(
-                                        thickness = 0.7.dp,
-                                        color = extColors.cardBorder.copy(alpha = 0.6f)
-                                    )
-                                    HadithActionsGrid(
-                                        hadith = current.first,
-                                        collectionName = current.second,
-                                        viewModel = viewModel
-                                    )
                                 }
+                                HorizontalDivider(
+                                    thickness = 0.7.dp,
+                                    color = extColors.cardBorder.copy(alpha = 0.6f)
+                                )
+                                HadithActionsGrid(
+                                    hadith = current.first,
+                                    collectionName = current.second,
+                                    viewModel = viewModel
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (activeRandomGradeDialog != null) {
+        HadithGradeExplanationDialog(
+            entry = activeRandomGradeDialog!!,
+            onDismiss = { activeRandomGradeDialog = null }
+        )
     }
 }
 
@@ -892,39 +1064,48 @@ private fun EncyclopediaGatewayTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 13.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 color = if (highlight) MaterialTheme.colorScheme.primaryContainer else extColors.surfaceContainer,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(id = iconRes),
                         contentDescription = null,
                         tint = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    softWrap = true
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    softWrap = true
                 )
             }
         }

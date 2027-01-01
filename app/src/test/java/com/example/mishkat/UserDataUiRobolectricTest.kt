@@ -20,6 +20,16 @@ class UserDataUiRobolectricTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before
+    fun skipSpotlightTour() {
+        composeTestRule.runOnUiThread {
+            val vm = ViewModelProvider(composeTestRule.activity)[MainViewModel::class.java]
+            vm.setHasSeenSpotlightTour(true)
+            if (vm.spotlightController.isActive) vm.spotlightController.skip()
+        }
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun `hadith detail exposes collection button opens quick sheet with create first and auto adds hadith`() {
         val sample = Hadith(
@@ -39,6 +49,8 @@ class UserDataUiRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Visible unified pill bar Collection Action Icon
+        composeTestRule.onNodeWithTag("hadith_actions_grid_ui_test:col:1").performScrollTo()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("action_copy_ui_test:col:1").assertIsDisplayed()
         composeTestRule.onNodeWithTag("action_share_ui_test:col:1").assertIsDisplayed()
         composeTestRule.onNodeWithTag("action_favorite_ui_test:col:1").assertIsDisplayed()

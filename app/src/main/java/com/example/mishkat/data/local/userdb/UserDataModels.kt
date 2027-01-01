@@ -122,6 +122,32 @@ data class LastReadingPosition(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+data class BookBookmarkRecord(
+    val scopeKey: String,
+    val scopeType: String, // collection, book, qudsi, topic, narrator
+    val lastHadithId: String,
+    val lastIndex: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class ClampedProgress(
+    val safeReadCount: Int,
+    val totalCount: Int,
+    val percentage: Int
+) {
+    val fraction: Float
+        get() = if (totalCount <= 0) 0f else (safeReadCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+    val isCompleted: Boolean
+        get() = totalCount > 0 && safeReadCount >= totalCount
+}
+
+data class ResumeTarget(
+    val targetIndex: Int,
+    val targetHadithId: String?,
+    val isFirstTime: Boolean,
+    val isCompleted: Boolean
+)
+
 data class BookReadStats(
     val collectionId: String,
     val bookKey: String,
@@ -130,12 +156,16 @@ data class BookReadStats(
     val lastReadHadithUid: String? = null,
     val lastReadAt: Long = 0L
 ) {
+    val safeTotalCount: Int
+        get() = totalCount.coerceAtLeast(0)
+    val safeReadCount: Int
+        get() = readCount.coerceIn(0, safeTotalCount)
     val percentage: Int
-        get() = if (totalCount <= 0) 0 else ((readCount.toFloat() / totalCount.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        get() = if (safeTotalCount <= 0) 0 else kotlin.math.round((safeReadCount.toFloat() / safeTotalCount.toFloat()) * 100f).toInt().coerceIn(0, 100)
     val fraction: Float
-        get() = if (totalCount <= 0) 0f else (readCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+        get() = if (safeTotalCount <= 0) 0f else (safeReadCount.toFloat() / safeTotalCount.toFloat()).coerceIn(0f, 1f)
     val unreadCount: Int
-        get() = (totalCount - readCount).coerceAtLeast(0)
+        get() = (safeTotalCount - safeReadCount).coerceAtLeast(0)
 }
 
 enum class MemorizationStatus(val key: String, val labelAr: String) {

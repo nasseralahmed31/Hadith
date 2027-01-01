@@ -1,11 +1,15 @@
 package com.example.mishkat.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,11 +29,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.mishkat.data.local.userdb.BookBookmarkKeys
+import com.example.mishkat.data.local.userdb.computeClampedProgress
+import com.example.mishkat.data.local.userdb.computeScopedReadProgress
+import com.example.mishkat.data.local.userdb.resolveResumeTarget
 import com.example.mishkat.ui.MainViewModel
 import com.example.mishkat.ui.components.*
 import com.example.mishkat.ui.theme.LocalMishkatColors
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+@OptIn(FlowPreview::class)
 @Composable
 fun BookScreen(viewModel: MainViewModel) {
     val collection = viewModel.selectedCollection
@@ -38,32 +52,71 @@ fun BookScreen(viewModel: MainViewModel) {
     val hadiths = viewModel.currentHadiths
     val prefs = viewModel.prefsFlow.collectAsState().value
     val readStates = viewModel.readStatesFlow.collectAsState().value
+    val bookBookmarks = viewModel.bookBookmarksFlow.collectAsState().value
+    val validBookUidsMap = viewModel.validBookUidsCache.collectAsState().value
     val extColors = LocalMishkatColors.current
     val reducedMotion = LocalReducedMotion.current || prefs.reduceMotion
+    val coroutineScope = rememberCoroutineScope()
 
     // 0 = Current Book Reading, 1 = All Books in Collection
     var levelTab by remember(collection?.id) { mutableStateOf(0) }
     var quickJumpVisible by remember { mutableStateOf(false) }
     var bookSearchQuery by remember(collection?.id) { mutableStateOf("") }
     var unreadOnly by remember(collection?.id, selectedBook?.key) { mutableStateOf(false) }
+    var highlightedHadithUid by remember { mutableStateOf<String?>(null) }
 
     val headerState = rememberCollapsibleHeaderState(maxCollapseDp = 56.dp)
     LaunchedEffect(levelTab, collection?.id, selectedBook?.key) {
         headerState.reset()
+        val colId = collection?.id
+        val bkKey = selectedBook?.key
+        if (!colId.isNullOrBlank() && !bkKey.isNullOrBlank()) {
+            viewModel.ensureBookValidUidsLoaded(colId, bkKey)
+        }
     }
     val collapseFraction = if (reducedMotion) 0f else headerState.collapseFraction
 
-    val readCountInSelectedBook = remember(readStates, collection?.id, selectedBook?.key) {
-        val colId = collection?.id ?: return@remember 0
-        val bkKey = selectedBook?.key ?: return@remember 0
-        readStates.values.count { it.collectionId == colId && it.bookKey == bkKey }
+    val bookScopeKey = remember(collection?.id, selectedBook?.key) {
+        val c = collection?.id.orEmpty()
+        val b = selectedBook?.key.orEmpty()
+        if (c.isNotBlank() && b.isNotBlank()) BookBookmarkKeys.book(c, b) else ""
     }
-    val readCountsByBook = remember(readStates, collection?.id) {
+    val currentBookBookmark = if (bookScopeKey.isNotBlank()) bookBookmarks[bookScopeKey] else null
+    val validUidsForSelectedBook = remember(validBookUidsMap, collection?.id, selectedBook?.key) {
+        val key = "${collection?.id.orEmpty()}:${selectedBook?.key.orEmpty()}"
+        validBookUidsMap[key]
+    }
+    val bookClampedProgress = remember(readStates, collection?.id, selectedBook?.key, selectedBook?.hadithCount, validUidsForSelectedBook) {
+        val total = selectedBook?.hadithCount ?: 0
+        if (!validUidsForSelectedBook.isNullOrEmpty()) {
+            computeScopedReadProgress(
+                userReadUids = readStates.keys,
+                validScopeHadithIds = validUidsForSelectedBook,
+                displayTotalOverride = total.takeIf { it > 0 } ?: validUidsForSelectedBook.size
+            )
+        } else {
+            val colId = collection?.id.orEmpty()
+            val bkKey = selectedBook?.key.orEmpty()
+            val count = readStates.values.asSequence()
+                .filter { it.collectionId == colId && it.bookKey == bkKey }
+                .map { it.hadithUid }
+                .toSet()
+                .size
+            computeClampedProgress(count, total)
+        }
+    }
+    val readCountInSelectedBook = bookClampedProgress.safeReadCount
+    val readCountsByBook = remember(readStates, collection?.id, detail?.books) {
         val colId = collection?.id ?: return@remember emptyMap()
+        val bookTotals = detail?.books?.associate { it.key to it.hadithCount }.orEmpty()
         readStates.values
             .filter { it.collectionId == colId && !it.bookKey.isNullOrBlank() }
-            .groupingBy { it.bookKey!! }
-            .eachCount()
+            .groupBy { it.bookKey!! }
+            .mapValues { (bk, recs) ->
+                val uniqueCount = recs.mapTo(HashSet()) { it.hadithUid }.size
+                val maxTotal = bookTotals[bk] ?: uniqueCount
+                uniqueCount.coerceIn(0, maxTotal.coerceAtLeast(0))
+            }
     }
     val lastReadInBook = remember(readStates, collection?.id, selectedBook?.key) {
         val colId = collection?.id ?: return@remember null
@@ -388,13 +441,46 @@ fun BookScreen(viewModel: MainViewModel) {
                             if (!unreadOnly) hadiths else hadiths.filter { !readStates.containsKey(it.uniqueId) }
                         }
                         val siblings = remember(displayedHadiths, colName) { displayedHadiths.map { it to colName } }
-                        val ratio = if (totalInBook > 0) (readCountInSelectedBook.toFloat() / totalInBook.toFloat()).coerceIn(0f, 1f) else 0f
-                        val pct = (ratio * 100f).toInt().coerceIn(0, 100)
+                        val ratio = bookClampedProgress.fraction
+                        val pct = bookClampedProgress.percentage
                         val entranceTracker = rememberStaggeredEntranceTracker(
                             scopeKey = "${collection?.id}_${selectedBook?.key}_${viewModel.currentPageIndex}_$unreadOnly"
                         )
+                        val bookListState = rememberLazyListState()
+                        val displayedIds = remember(displayedHadiths) { displayedHadiths.map { it.uniqueId } }
+                        val resumeTarget = remember(currentBookBookmark, displayedIds, readStates) {
+                            resolveResumeTarget(currentBookBookmark, displayedIds, readStates.keys)
+                        }
+
+                        // Save per-book reading position automatically on debounced scroll stop (never marks hadith as read!)
+                        LaunchedEffect(bookListState, bookScopeKey, displayedIds) {
+                            if (bookScopeKey.isBlank() || displayedIds.isEmpty()) return@LaunchedEffect
+                            snapshotFlow { bookListState.firstVisibleItemIndex }
+                                .distinctUntilChanged()
+                                .debounce(450L)
+                                .collect { firstVisible ->
+                                    val hadithIdx = (firstVisible - 1).coerceIn(0, displayedIds.lastIndex)
+                                    if (firstVisible > 0) {
+                                        viewModel.saveBookBookmark(
+                                            scopeKey = bookScopeKey,
+                                            scopeType = "book",
+                                            lastHadithId = displayedIds[hadithIdx],
+                                            lastIndex = hadithIdx
+                                        )
+                                    }
+                                }
+                        }
+
+                        // Auto-clear 1-second highlight pulse after resuming
+                        LaunchedEffect(highlightedHadithUid) {
+                            if (highlightedHadithUid != null) {
+                                delay(1150L)
+                                highlightedHadithUid = null
+                            }
+                        }
 
                         LazyColumn(
+                            state = bookListState,
                             modifier = Modifier.fillMaxSize().testTag("book_hadiths_list"),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)
@@ -416,7 +502,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "تقدم القراءة في الكتاب: $readCountInSelectedBook / $totalInBook ($pct%)",
+                                                text = "تقدم القراءة في الكتاب: ${bookClampedProgress.safeReadCount} / ${bookClampedProgress.totalCount} ($pct%)",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold,
@@ -438,22 +524,55 @@ fun BookScreen(viewModel: MainViewModel) {
                                             color = MaterialTheme.colorScheme.primary,
                                             trackColor = extColors.surfaceContainer
                                         )
-                                        if (lastReadInBook != null) {
+                                        if (displayedHadiths.isNotEmpty()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "آخر قراءة: ${formatArabicDateTime(lastReadInBook.lastReadAt)}",
+                                                    text = when {
+                                                        resumeTarget.isCompleted && bookClampedProgress.isCompleted -> "اكتملت قراءة الكتاب"
+                                                        lastReadInBook != null -> "آخر قراءة: ${formatArabicDateTime(lastReadInBook.lastReadAt)}"
+                                                        currentBookBookmark != null -> "آخر موضع محفوظ: الحديث ${resumeTarget.targetIndex + 1}"
+                                                        else -> "لم تبدأ القراءة في هذا الكتاب بعد"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                                 TextButton(
-                                                    onClick = { viewModel.openHadithByUid(lastReadInBook.hadithUid) },
-                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                    onClick = {
+                                                        val targetIdx = if (resumeTarget.isCompleted && bookClampedProgress.isCompleted) {
+                                                            0
+                                                        } else {
+                                                            resumeTarget.targetIndex.coerceIn(0, displayedHadiths.lastIndex)
+                                                        }
+                                                        val targetHadith = displayedHadiths[targetIdx]
+                                                        if (bookScopeKey.isNotBlank()) {
+                                                            viewModel.saveBookBookmark(
+                                                                scopeKey = bookScopeKey,
+                                                                scopeType = "book",
+                                                                lastHadithId = targetHadith.uniqueId,
+                                                                lastIndex = targetIdx
+                                                            )
+                                                        }
+                                                        highlightedHadithUid = targetHadith.uniqueId
+                                                        coroutineScope.launch {
+                                                            bookListState.animateScrollToItem(targetIdx + 1)
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("book_resume_button")
                                                 ) {
-                                                    Text("متابعة")
+                                                    Text(
+                                                        when {
+                                                            resumeTarget.isCompleted && bookClampedProgress.isCompleted -> "البدء من جديد"
+                                                            resumeTarget.isFirstTime && currentBookBookmark == null -> "ابدأ القراءة"
+                                                            else -> "متابعة من آخر قراءة"
+                                                        }
+                                                    )
                                                 }
                                             }
                                         }
@@ -472,9 +591,21 @@ fun BookScreen(viewModel: MainViewModel) {
                                 }
                             } else {
                                 itemsIndexed(displayedHadiths, key = { _, h -> h.uniqueId }) { idx, h ->
+                                    val isHighlighted = highlightedHadithUid == h.uniqueId
+                                    val highlightBg by animateColorAsState(
+                                        targetValue = if (isHighlighted) {
+                                            androidx.compose.ui.graphics.Color(0x33F59E0B)
+                                        } else {
+                                            androidx.compose.ui.graphics.Color.Transparent
+                                        },
+                                        animationSpec = tween(if (reducedMotion) 0 else 320),
+                                        label = "resume_highlight_bg"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .then(if (reducedMotion) Modifier else Modifier.animateItem())
+                                            .background(highlightBg, RoundedCornerShape(18.dp))
+                                            .padding(if (isHighlighted) 3.dp else 0.dp)
                                             .staggeredEntrance(
                                                 key = h.uniqueId,
                                                 index = idx,
@@ -487,6 +618,14 @@ fun BookScreen(viewModel: MainViewModel) {
                                             collectionName = colName,
                                             viewModel = viewModel,
                                             onOpenDetail = {
+                                                if (bookScopeKey.isNotBlank()) {
+                                                    viewModel.saveBookBookmark(
+                                                        scopeKey = bookScopeKey,
+                                                        scopeType = "book",
+                                                        lastHadithId = h.uniqueId,
+                                                        lastIndex = idx
+                                                    )
+                                                }
                                                 viewModel.openHadithDetail(
                                                     hadith = h,
                                                     collectionName = colName,

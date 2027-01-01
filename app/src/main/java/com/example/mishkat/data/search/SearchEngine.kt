@@ -49,6 +49,44 @@ class SearchEngine(private val context: Context) {
             searchIndex = null
             lastRankedCache = null
         }
+
+        private val ISNAD_END_REGEX = Regex(
+            """(?:قَالَ|قَالَتْ|يَقُولُ|يَقُولَانِ|حَدَّثَ|أَخْبَرَ)?\s*(?:أَنَّ\s+)?(?:النَّبِيَّ|رَسُولَ\s+اللَّهِ|النبي|رسول\s+الله)\s*(?:ﷺ|صلى\s+الله\s+عليه\s+وسلم)?\s*(?:قَالَ|قَالَتْ|يَقُولُ)?\s*[:؛]?\s*""",
+            setOf(RegexOption.IGNORE_CASE)
+        )
+        private val LEADING_ISNAD_PREFIX = Regex(
+            """^\s*(?:حَدَّثَنَا|حَدَّثَنِي|أَخْبَرَنَا|أَخْبَرَنِي|سَمِعْتُ|حدثنا|حدثني|أخبرنا|أخبرني)""",
+            setOf(RegexOption.IGNORE_CASE)
+        )
+
+        /**
+         * Returns pure Matn text suitable for compact cards, skipping long leading isnad chains
+         * like "حدثنا فلان عن فلان..." when matnAr is not cleanly separated.
+         */
+        fun extractPureMatn(hadith: Hadith): String =
+            extractPureMatnText(hadith.resolvedMatn.orEmpty(), hadith.fullText)
+
+        fun extractPureMatnText(matnCandidate: String, fullTextFallback: String): String {
+            val base = matnCandidate.trim().ifBlank { fullTextFallback.trim() }
+            if (base.isBlank()) return ""
+            if (!LEADING_ISNAD_PREFIX.containsMatchIn(base)) return base
+            val propMatch = ISNAD_END_REGEX.findAll(base).firstOrNull {
+                it.range.first in 15..(base.length - 12).coerceAtLeast(15)
+            }
+            if (propMatch != null) {
+                val tail = base.substring(propMatch.range.first).trim()
+                if (tail.length >= 20) return tail
+            }
+            val quoteStart = base.indexOf('«').takeIf { it > 0 } ?: base.indexOf('"').takeIf { it > 0 }
+            if (quoteStart != null && base.length - quoteStart >= 20) {
+                return base.substring(quoteStart).trim()
+            }
+            val colonIdx = base.indexOf(':').takeIf { it in 12..(base.length - 20).coerceAtLeast(12) }
+            if (colonIdx != null) {
+                return base.substring(colonIdx + 1).trim()
+            }
+            return base
+        }
     }
 
     internal val isCatalogLoaded: Boolean
@@ -450,17 +488,92 @@ class SearchEngine(private val context: Context) {
         limit: Int = 40,
         offset: Int = 0,
         searchScope: String = "all",
-        sortMode: String = "relevance"
+        sortMode: String = "relevance",
+        gradesMap: Map<String, com.example.mishkat.data.grades.HadithGradeEntry> = emptyMap()
     ): SearchResponse = withContext(Dispatchers.Default) {
         val totalStart = System.currentTimeMillis()
         val allItems = ensureCatalogLoaded()
         val queryNorm = ArabicNormalizer.normalize(rawQuery)
-        if (queryNorm.isBlank()) {
-            return@withContext SearchResponse(emptyList(), 0, null, emptyList(), 0L, 0L, 0L, offset)
-        }
-
         val safeLimit = limit.coerceIn(1, 200)
         val safeOffset = offset.coerceAtLeast(0)
+
+        if (queryNorm.isBlank()) {
+            if (gradeFilter.isNullOrBlank()) {
+                return@withContext SearchResponse(emptyList(), 0, null, emptyList(), 0L, 0L, 0L, offset)
+            }
+            val withinNorm = ArabicNormalizer.normalize(withinQuery)
+            val withinTokens = if (withinNorm.isNotBlank()) ArabicNormalizer.extractContentTokens(withinNorm) else emptyList()
+            val narratorFilterNorm = ArabicNormalizer.normalize(narratorFilter)
+            val canonicalFilterNorm = if (narratorFilterNorm.isNotBlank()) {
+                NarratorNormalizer.canonicalizeArabicNarrator(narratorFilter.orEmpty())
+                    ?.let { ArabicNormalizer.normalize(it) }
+                    ?: narratorFilterNorm
+            } else ""
+
+            val matched = ArrayList<CatalogItem>()
+            for (item in allItems) {
+                if (!collectionFilter.isNullOrBlank() && item.cid != collectionFilter) continue
+                if (qudsiOnly && item.cid != "qudsi40" &&
+                    !item.txt.contains("قال الله") &&
+                    !item.txt.contains("يقول الله") &&
+                    "qudsi" !in item.tids
+                ) continue
+                if (!topicFilter.isNullOrBlank() && topicFilter !in item.tids) continue
+                val gEntry = gradesMap[item.safeUid]
+                if (!com.example.mishkat.data.grades.HadithGradeFilters.matches(gradeFilter, gEntry, item.grd)) continue
+
+                val normContent = item.norm
+                if (narratorFilterNorm.isNotBlank()) {
+                    val canonicalNar = resolveCanonicalArabicNarrator(item)?.let { ArabicNormalizer.normalize(it) }.orEmpty()
+                    if (!normContent.contains(narratorFilterNorm) &&
+                        !canonicalNar.contains(narratorFilterNorm) &&
+                        !canonicalNar.contains(canonicalFilterNorm)
+                    ) continue
+                }
+                if (withinTokens.isNotEmpty() && !withinTokens.all { containsWholeOrStem(normContent, it) }) {
+                    continue
+                }
+                matched.add(item)
+            }
+            val dedupBase = matched.distinctBy { it.safeUid }
+            val dedup = when (sortMode) {
+                "number" -> dedupBase.sortedWith(
+                    compareBy<CatalogItem>(
+                        { it.num.filter { ch -> ch.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE },
+                        { it.cid }
+                    )
+                )
+                "collection" -> dedupBase.sortedWith(
+                    compareBy<CatalogItem>(
+                        { it.cname },
+                        { it.num.filter { ch -> ch.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE }
+                    )
+                )
+                else -> dedupBase
+            }
+            val label = com.example.mishkat.data.grades.HadithGradeFilters.labelForKey(gradeFilter)
+            val pageSlice = dedup.drop(safeOffset).take(safeLimit).map { item ->
+                SearchResult(
+                    hadith = item.toHadith(),
+                    collectionId = item.cid,
+                    collectionName = item.cname,
+                    bookName = item.bname,
+                    matchType = "تصفية: $label",
+                    relevanceScore = 100,
+                    matchedTerms = emptyList()
+                )
+            }
+            return@withContext SearchResponse(
+                results = pageSlice,
+                totalMatches = dedup.size,
+                spellingSuggestion = null,
+                queryTokensForHighlight = emptyList(),
+                searchDurationMs = System.currentTimeMillis() - totalStart,
+                fetchDurationMs = 0L,
+                rankDurationMs = 0L,
+                offset = safeOffset
+            )
+        }
         val signature = listOf(
             queryNorm,
             collectionFilter.orEmpty(),
@@ -590,7 +703,13 @@ class SearchEngine(private val context: Context) {
                 !item.txt.contains("يقول الله") &&
                 "qudsi" !in item.tids
             ) continue
-            if (!gradeFilter.isNullOrBlank() && !item.grd.contains(gradeFilter)) continue
+            if (!gradeFilter.isNullOrBlank() &&
+                !com.example.mishkat.data.grades.HadithGradeFilters.matches(
+                    gradeFilter,
+                    gradesMap[item.safeUid],
+                    item.grd
+                )
+            ) continue
             if (!topicFilter.isNullOrBlank() && topicFilter !in item.tids) continue
 
             val normContent = item.norm
@@ -976,31 +1095,85 @@ class SearchEngine(private val context: Context) {
     }
 
     /**
-     * Picks a random hadith efficiently without forcing a full catalog decompression if not yet loaded,
-     * and avoids recently shown UIDs cleanly.
+     * Picks a random hadith filtered by [gradeFilter] (defaulting strictly to [gradesMap] entries
+     * when `hadith_grades.jsonl.gz` is loaded) and preferring concise pure Matn texts suitable
+     * for card display.
      */
     suspend fun getRandomHadith(
         excludeUids: Set<String>,
-        repository: HadithRepository
+        repository: HadithRepository,
+        gradeFilter: String? = com.example.mishkat.data.grades.HadithGradeFilters.SAHIH,
+        gradesMap: Map<String, com.example.mishkat.data.grades.HadithGradeEntry> = emptyMap(),
+        maxPreferredMatnLength: Int = 360
     ): Pair<Hadith, String> = withContext(Dispatchers.IO) {
+        val normalizedFilter = (gradeFilter ?: com.example.mishkat.data.grades.HadithGradeFilters.SAHIH)
+            .trim()
+            .ifBlank { com.example.mishkat.data.grades.HadithGradeFilters.ALL }
+        val isAll = normalizedFilter == com.example.mishkat.data.grades.HadithGradeFilters.ALL
+        val curatedSahihCollections = setOf("bukhari", "muslim", "nawawi40", "riyadussalihin", "qudsi40")
+
+        fun matchesFilter(uid: String, cid: String, legacyGrade: String?): Boolean {
+            if (isAll) return true
+            val entry = gradesMap[uid]
+            if (gradesMap.isNotEmpty()) {
+                return com.example.mishkat.data.grades.HadithGradeFilters.matches(
+                    filterKey = normalizedFilter,
+                    entry = entry,
+                    legacyGradeAr = legacyGrade
+                )
+            }
+            // Graceful fallback when hadith_grades.jsonl.gz is not yet uploaded
+            if (!legacyGrade.isNullOrBlank()) {
+                return com.example.mishkat.data.grades.HadithGradeFilters.matches(
+                    filterKey = normalizedFilter,
+                    entry = null,
+                    legacyGradeAr = legacyGrade
+                )
+            }
+            return normalizedFilter == com.example.mishkat.data.grades.HadithGradeFilters.SAHIH &&
+                cid in curatedSahihCollections
+        }
+
         val cached = catalog
         if (!cached.isNullOrEmpty()) {
-            repeat(24) {
-                val pick = cached[Random.nextInt(cached.size)]
-                if (pick.safeUid !in excludeUids) {
-                    return@withContext Pair(pick.toHadith(), pick.cname)
-                }
+            val matching = cached.filter { item ->
+                (item.matn.isNotBlank() || item.txt.isNotBlank()) &&
+                    matchesFilter(item.safeUid, item.cid, item.grd.ifBlank { null })
             }
-            val fallback = cached[Random.nextInt(cached.size)]
-            return@withContext Pair(fallback.toHadith(), fallback.cname)
+            val poolSource = if (matching.isNotEmpty()) matching else cached
+            if (poolSource.isNotEmpty()) {
+                val notExcluded = poolSource.filter { it.safeUid !in excludeUids }.ifEmpty { poolSource }
+                val concise = notExcluded.filter {
+                    val len = extractPureMatnText(it.matn, it.txt).length
+                    len in 20..maxPreferredMatnLength
+                }
+                val medium = if (concise.isEmpty()) {
+                    notExcluded.filter {
+                        val len = extractPureMatnText(it.matn, it.txt).length
+                        len in 20..540
+                    }
+                } else emptyList()
+                val finalPool = when {
+                    concise.isNotEmpty() -> concise
+                    medium.isNotEmpty() -> medium
+                    else -> notExcluded
+                }
+                val pick = finalPool[Random.nextInt(finalPool.size)]
+                return@withContext Pair(pick.toHadith(), pick.cname)
+            }
         }
 
         // Fast O(1) page-level random pick directly from manifest -> collection index -> single page
         try {
             val manifest = repository.getManifest()
             if (manifest.collections.isNotEmpty()) {
-                repeat(10) {
-                    val col = manifest.collections[Random.nextInt(manifest.collections.size)]
+                val preferredCols = if (gradesMap.isEmpty() && normalizedFilter == com.example.mishkat.data.grades.HadithGradeFilters.SAHIH) {
+                    manifest.collections.filter { it.id in curatedSahihCollections }.ifEmpty { manifest.collections }
+                } else {
+                    manifest.collections
+                }
+                repeat(16) {
+                    val col = preferredCols[Random.nextInt(preferredCols.size)]
                     val detail = repository.getCollectionDetail(col.id)
                     val nonEmptyBooks = detail.books.filter { it.pages.isNotEmpty() }
                     if (nonEmptyBooks.isNotEmpty()) {
@@ -1008,19 +1181,35 @@ class SearchEngine(private val context: Context) {
                         val pagePath = book.pages[Random.nextInt(book.pages.size)]
                         val list = repository.getPageHadiths(pagePath)
                         if (list.isNotEmpty()) {
-                            val candidates = list.filter { it.uniqueId !in excludeUids }
-                            val chosen = if (candidates.isNotEmpty()) candidates.random() else list.random()
-                            return@withContext Pair(chosen, col.displayName)
+                            val matching = list.filter { h ->
+                                !h.hasMissingMatn &&
+                                    !h.isChapterHeadingOnly &&
+                                    matchesFilter(h.uniqueId, col.id, h.gradeAr)
+                            }
+                            if (matching.isNotEmpty()) {
+                                val notExcluded = matching.filter { it.uniqueId !in excludeUids }.ifEmpty { matching }
+                                val concise = notExcluded.filter {
+                                    extractPureMatn(it).length in 20..maxPreferredMatnLength
+                                }.ifEmpty { notExcluded }
+                                return@withContext Pair(concise.random(), col.displayName)
+                            }
                         }
                     }
                 }
             }
         } catch (_: Exception) {}
 
-        // Final fallback via catalog
+        // Final fallback via full catalog load (guarantees exact grade match if available)
         val loaded = ensureCatalogLoaded()
         if (loaded.isNotEmpty()) {
-            val pick = loaded[Random.nextInt(loaded.size)]
+            val matching = loaded.filter { item ->
+                matchesFilter(item.safeUid, item.cid, item.grd.ifBlank { null })
+            }.ifEmpty { loaded }
+            val notExcluded = matching.filter { it.safeUid !in excludeUids }.ifEmpty { matching }
+            val concise = notExcluded.filter {
+                extractPureMatnText(it.matn, it.txt).length in 20..maxPreferredMatnLength
+            }.ifEmpty { notExcluded }
+            val pick = concise[Random.nextInt(concise.size)]
             return@withContext Pair(pick.toHadith(), pick.cname)
         }
         Pair(fallbackHadith(), "صحيح البخاري")
@@ -1432,6 +1621,42 @@ class SearchEngine(private val context: Context) {
         val uids = catalogByUid?.keys?.toSet().orEmpty()
         val ids = catalogById?.keys?.toSet().orEmpty()
         if (ids.isEmpty()) uids else (uids + ids)
+    }
+
+    suspend fun getValidUidsByCollection(): Map<String, Set<String>> = withContext(Dispatchers.IO) {
+        val all = ensureCatalogLoaded()
+        val out = HashMap<String, HashSet<String>>(24)
+        for (item in all) {
+            if (item.cid.isNotBlank()) {
+                out.getOrPut(item.cid) { HashSet() }.add(item.safeUid)
+            }
+        }
+        out
+    }
+
+    suspend fun getValidUidsForQudsi(): Set<String> = withContext(Dispatchers.IO) {
+        val all = ensureCatalogLoaded()
+        val out = HashSet<String>(300)
+        for (item in all) {
+            val isQudsi = item.cid == "qudsi40" ||
+                "qudsi" in item.tids ||
+                item.txt.contains("قال الله") ||
+                item.txt.contains("يقول الله")
+            if (isQudsi) out.add(item.safeUid)
+        }
+        out
+    }
+
+    suspend fun getValidUidsForBook(collectionId: String, bookKey: String): Set<String> = withContext(Dispatchers.IO) {
+        if (collectionId.isBlank() || bookKey.isBlank()) return@withContext emptySet()
+        val all = ensureCatalogLoaded()
+        val out = HashSet<String>()
+        for (item in all) {
+            if (item.cid == collectionId && item.bkey == bookKey) {
+                out.add(item.safeUid)
+            }
+        }
+        out
     }
 
     private fun fallbackHadith() = Hadith(
