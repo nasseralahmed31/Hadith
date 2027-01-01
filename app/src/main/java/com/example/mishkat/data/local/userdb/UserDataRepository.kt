@@ -32,9 +32,13 @@ data class AddHadithToCollectionResult(
  * All hadith associations use the Stable Hadith ID (`hadith.uniqueId` / `uid`).
  */
 class UserDataRepository(
-    val dbHelper: MishkatUserDatabase
+    val dbHelper: MishkatUserDatabase,
+    deferInitialLoad: Boolean = false
 ) {
-    constructor(context: Context) : this(MishkatUserDatabase.getInstance(context))
+    constructor(context: Context, deferInitialLoad: Boolean = false) : this(
+        dbHelper = MishkatUserDatabase.getInstance(context),
+        deferInitialLoad = deferInitialLoad
+    )
 
     internal val gson = Gson()
     internal val dbLock get() = dbHelper.dbLock
@@ -107,7 +111,9 @@ class UserDataRepository(
     val readingPlanFlow: StateFlow<ReadingPlanStats> = _readingPlanFlow.asStateFlow()
 
     init {
-        refreshAll()
+        if (!deferInitialLoad) {
+            refreshAll()
+        }
     }
 
     fun refreshAll() {

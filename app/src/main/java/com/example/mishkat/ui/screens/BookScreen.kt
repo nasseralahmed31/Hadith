@@ -337,7 +337,11 @@ fun BookScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
-                            itemsIndexed(books, key = { _, bk -> bk.key }) { idx, book ->
+                            itemsIndexed(
+                                books,
+                                key = { _, bk -> bk.key },
+                                contentType = { _, _ -> "book_row" }
+                            ) { idx, book ->
                             val isSelected = book.key == selectedBook?.key
                             Box(
                                 modifier = if (reducedMotion) Modifier else Modifier.animateItem()
@@ -422,7 +426,9 @@ fun BookScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
-                            items(4) { MishkatSkeletonCard() }
+                            items(4, key = { "book_skel_$it" }, contentType = { "skeleton" }) {
+                                MishkatSkeletonCard()
+                            }
                         }
                     }
                     hadiths.isEmpty() -> {
@@ -485,7 +491,7 @@ fun BookScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
-                            item {
+                            item(key = "book_progress_card", contentType = "progress") {
                                 Surface(
                                     color = extColors.surfaceContainerLow,
                                     shape = RoundedCornerShape(16.dp),
@@ -580,7 +586,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                 }
                             }
                             if (displayedHadiths.isEmpty()) {
-                                item {
+                                item(key = "book_empty", contentType = "empty") {
                                     MishkatEmptyState(
                                         icon = Icons.Rounded.OfflinePin,
                                         title = "أتممت قراءة أحاديث هذه الصفحة",
@@ -590,7 +596,11 @@ fun BookScreen(viewModel: MainViewModel) {
                                     )
                                 }
                             } else {
-                                itemsIndexed(displayedHadiths, key = { _, h -> h.uniqueId }) { idx, h ->
+                                itemsIndexed(
+                                    displayedHadiths,
+                                    key = { _, h -> h.uniqueId },
+                                    contentType = { _, _ -> "hadith_card" }
+                                ) { idx, h ->
                                     val isHighlighted = highlightedHadithUid == h.uniqueId
                                     val highlightBg by animateColorAsState(
                                         targetValue = if (isHighlighted) {
@@ -598,7 +608,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                         } else {
                                             androidx.compose.ui.graphics.Color.Transparent
                                         },
-                                        animationSpec = tween(if (reducedMotion) 0 else 320),
+                                        animationSpec = tween(if (reducedMotion) 0 else 200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                                         label = "resume_highlight_bg"
                                     )
                                     Box(

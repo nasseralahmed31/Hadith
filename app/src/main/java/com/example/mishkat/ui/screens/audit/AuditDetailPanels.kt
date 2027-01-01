@@ -825,7 +825,7 @@ internal fun AuditDrilldownDialog(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(uids.take(100)) { uid ->
+                    items(uids.take(100), key = { it }, contentType = { "audit_uid" }) { uid ->
                         Surface(
                             onClick = { onOpenHadith(uid) },
                             shape = RoundedCornerShape(10.dp),

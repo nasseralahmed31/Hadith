@@ -194,13 +194,15 @@ class ReadingGradesAndSpotlightTest {
 
     @Test
     fun `grades repository parses jsonl lines activates smart fallback only when missing and prioritizes real stream`() = runBlocking {
-        val repo = HadithGradesRepository(context)
-        repo.loadAsync(force = true)
+        // 1. Missing-asset case simulated via assetStreamProvider -> Smart Fallback Preview Mode
+        val missingRepo = HadithGradesRepository(context) { assetPath ->
+            throw java.io.FileNotFoundException(assetPath)
+        }
+        missingRepo.loadAsync(force = true)
 
-        // Asset is absent in preview workspace -> armed for Smart Fallback Preview Mode
-        assertFalse(repo.hasGradesAssetFlow.value)
-        assertTrue(repo.assetMissingFlow.value)
-        assertFalse(repo.statsFlow.value.isFromGradesFile)
+        assertFalse(missingRepo.hasGradesAssetFlow.value)
+        assertTrue(missingRepo.assetMissingFlow.value)
+        assertFalse(missingRepo.statsFlow.value.isFromGradesFile)
 
         // Deterministic preview fallback populates all 5 grade categories
         val sampleUids = buildList {
@@ -208,23 +210,23 @@ class ReadingGradesAndSpotlightTest {
             add("muslim:1")
             repeat(120) { idx -> add("abudawud:${idx + 1}") }
         }
-        repo.populatePreviewFallbackIfMissing(sampleUids)
-        assertTrue(repo.isPreviewFallbackFlow.value)
-        assertTrue(repo.statsFlow.value.isPreviewFallback)
-        assertTrue(repo.statsFlow.value.hasDisplayableGrades)
-        assertEquals(HadithGradeCategory.SAHIH, repo.gradesMapFlow.value["bukhari:1"]?.category)
-        assertEquals(HadithGradeCategory.SAHIH, repo.gradesMapFlow.value["muslim:1"]?.category)
-        assertTrue(repo.statsFlow.value.sahih > 0)
-        assertTrue(repo.statsFlow.value.hasan > 0)
-        assertTrue(repo.statsFlow.value.disputed > 0)
-        assertTrue(repo.statsFlow.value.weak > 0)
-        assertTrue(repo.statsFlow.value.fabricated > 0)
+        missingRepo.populatePreviewFallbackIfMissing(sampleUids)
+        assertTrue(missingRepo.isPreviewFallbackFlow.value)
+        assertTrue(missingRepo.statsFlow.value.isPreviewFallback)
+        assertTrue(missingRepo.statsFlow.value.hasDisplayableGrades)
+        assertEquals(HadithGradeCategory.SAHIH, missingRepo.gradesMapFlow.value["bukhari:1"]?.category)
+        assertEquals(HadithGradeCategory.SAHIH, missingRepo.gradesMapFlow.value["muslim:1"]?.category)
+        assertTrue(missingRepo.statsFlow.value.sahih > 0)
+        assertTrue(missingRepo.statsFlow.value.hasan > 0)
+        assertTrue(missingRepo.statsFlow.value.disputed > 0)
+        assertTrue(missingRepo.statsFlow.value.weak > 0)
+        assertTrue(missingRepo.statsFlow.value.fabricated > 0)
         assertEquals(
             HadithGradesRepository.generatePreviewGradesMap(sampleUids),
             HadithGradesRepository.generatePreviewGradesMap(sampleUids)
         )
 
-        // Real GZIP JSONL file takes 100% priority and disables preview fallback completely
+        // Real GZIP JSONL stream takes 100% priority and disables preview fallback completely
         val realJsonl = listOf(
             """{"uid":"bukhari:1","grade":"صحيح","scholar":"البخاري"}""",
             """{"uid":"abudawud:1","grade":"ضعيف","scholar":"الألباني"}"""
@@ -235,18 +237,29 @@ class ReadingGradesAndSpotlightTest {
             }
             baos.toByteArray()
         }
-        repo.loadFromStreamForTest(java.io.ByteArrayInputStream(gzBytes))
-        assertTrue(repo.hasGradesAssetFlow.value)
-        assertFalse(repo.isPreviewFallbackFlow.value)
-        assertFalse(repo.assetMissingFlow.value)
-        assertEquals(2, repo.gradesMapFlow.value.size)
-        assertTrue(repo.statsFlow.value.isFromGradesFile)
-        assertFalse(repo.statsFlow.value.isPreviewFallback)
+        missingRepo.loadFromStreamForTest(java.io.ByteArrayInputStream(gzBytes))
+        assertTrue(missingRepo.hasGradesAssetFlow.value)
+        assertFalse(missingRepo.isPreviewFallbackFlow.value)
+        assertFalse(missingRepo.assetMissingFlow.value)
+        assertEquals(2, missingRepo.gradesMapFlow.value.size)
+        assertTrue(missingRepo.statsFlow.value.isFromGradesFile)
+        assertFalse(missingRepo.statsFlow.value.isPreviewFallback)
 
         // Subsequent fallback attempts MUST be ignored once real grades are loaded
-        repo.populatePreviewFallbackIfMissing(sampleUids)
-        assertEquals(2, repo.gradesMapFlow.value.size)
-        assertFalse(repo.isPreviewFallbackFlow.value)
+        missingRepo.populatePreviewFallbackIfMissing(sampleUids)
+        assertEquals(2, missingRepo.gradesMapFlow.value.size)
+        assertFalse(missingRepo.isPreviewFallbackFlow.value)
+
+        // 2. Real bundled assets/data/hadith_grades.jsonl.gz in production path loads 40k+ entries and ignores fallback
+        val realRepo = HadithGradesRepository(context)
+        realRepo.loadAsync(force = true)
+        assertTrue(realRepo.hasGradesAssetFlow.value)
+        assertFalse(realRepo.assetMissingFlow.value)
+        assertTrue(realRepo.statsFlow.value.isFromGradesFile)
+        assertFalse(realRepo.statsFlow.value.isPreviewFallback)
+        assertTrue(realRepo.gradesMapFlow.value.size > 40_000)
+        realRepo.populatePreviewFallbackIfMissing(sampleUids)
+        assertFalse(realRepo.isPreviewFallbackFlow.value)
 
         val parsed = listOfNotNull(
             HadithGradesRepository.parseJsonLine("""{"uid":"1","grade":"صحيح","scholar":"البخاري"}"""),
@@ -298,14 +311,29 @@ class ReadingGradesAndSpotlightTest {
     }
 
     @Test
-    fun `spotlight tour has 22 ordered manual steps starting with welcome card and persists seen state`() {
+    fun `spotlight tour has 23 ordered manual steps with 5 detail stations and exact 47159 wording`() {
         val steps = MishkatSpotlightSteps.all
-        assertEquals(22, steps.size)
+        assertEquals(23, steps.size)
         assertEquals(SpotlightKeys.WELCOME_INTRO, steps.first().key)
         assertFalse(steps.first().requiresTarget)
+        assertEquals("47,159 حديثاً نبوياً من 18 مصنفاً معتمداً.", steps.first().bullets.first())
         assertEquals(SpotlightKeys.HOME_SEARCH_HERO, steps[1].key)
-        assertEquals(SpotlightKeys.DETAIL_NOTES_RELATED, steps.last().key)
-        assertEquals(5, steps[19].bullets.size) // action bar step: 5 action button bullets
+        assertTrue(steps[1].description.contains("47,159 حديثاً نبوياً"))
+        assertFalse(steps.first().bullets.first().contains("أكثر من"))
+        assertFalse(steps[1].description.contains("أكثر من"))
+
+        val detailSteps = steps.filter { it.screen == SpotlightScreen.HADITH_DETAIL }
+        assertEquals(
+            listOf(
+                SpotlightKeys.DETAIL_READING_CONTROLS,
+                SpotlightKeys.DETAIL_HEADER_GRADE_READ,
+                SpotlightKeys.DETAIL_ACTION_BAR,
+                SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ,
+                SpotlightKeys.DETAIL_NOTES_RELATED
+            ),
+            detailSteps.map { it.key }
+        )
+        assertEquals(5, detailSteps[2].bullets.size)
 
         val navHistory = mutableListOf<SpotlightScreen>()
         var finishCalls = 0
@@ -322,8 +350,8 @@ class ReadingGradesAndSpotlightTest {
         assertEquals(SpotlightKeys.WELCOME_INTRO, controller.currentStep?.key)
         assertEquals(SpotlightScreen.HOME, navHistory.last())
 
-        // Step manually through all 22 steps
-        repeat(21) {
+        // Step manually through all 23 steps
+        repeat(22) {
             controller.next()
         }
         assertTrue(controller.isLastStep)
@@ -331,9 +359,9 @@ class ReadingGradesAndSpotlightTest {
 
         // Back button steps backward accurately
         controller.previous()
-        assertEquals(20, controller.currentIndex)
-        controller.next()
         assertEquals(21, controller.currentIndex)
+        controller.next()
+        assertEquals(22, controller.currentIndex)
 
         // Pressing next on last step finishes and triggers callback
         controller.next()
@@ -393,7 +421,7 @@ class ReadingGradesAndSpotlightTest {
             fromBeginning = true,
             isStepVisibleOverride = { it.targetKey != SpotlightKeys.HOME_CONTINUE }
         )
-        assertEquals(21, controller.totalSteps)
+        assertEquals(22, controller.totalSteps)
         assertEquals(SpotlightKeys.HOME_SEARCH_HERO, controller.also {
             assertEquals(SpotlightKeys.WELCOME_INTRO, it.currentStep?.targetKey)
             it.next()
@@ -404,7 +432,7 @@ class ReadingGradesAndSpotlightTest {
 
         // Runtime safety net: skipping an unavailable step removes & renumbers totalSteps immediately
         controller.skipCurrentUnavailableStep(direction = 1)
-        assertEquals(20, controller.totalSteps)
+        assertEquals(21, controller.totalSteps)
         assertEquals(SpotlightKeys.HOME_DAILY_HADITH, controller.currentStep?.targetKey)
     }
 
@@ -431,18 +459,39 @@ class ReadingGradesAndSpotlightTest {
         composeRule.onNodeWithTag("spotlight_welcome_card").assertIsDisplayed()
         composeRule.onNodeWithText("مرحباً بك في مشكاة").assertIsDisplayed()
         composeRule.onNodeWithText("موسوعة الحديث النبوي الشريف المتكاملة دون إنترنت").assertIsDisplayed()
-        composeRule.onNodeWithText("01 / 22").assertIsDisplayed()
+        composeRule.onNodeWithText("01 / 23").assertIsDisplayed()
         composeRule.onNodeWithTag("spotlight_next_btn").performScrollTo()
         composeRule.onNodeWithText("ابدأ الجولة التعريفية").assertIsDisplayed()
         composeRule.onNodeWithTag("spotlight_skip_btn").performScrollTo()
         composeRule.onNodeWithText("تخطي الجولة").assertIsDisplayed()
 
-        // Clicking "ابدأ الجولة التعريفية" advances to Step 02 / 22 (Home Search Hero)
+        // Clicking "ابدأ الجولة التعريفية" advances to Step 02 / 23 (Home Search Hero)
         composeRule.onNodeWithTag("spotlight_next_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, controller.currentIndex)
         assertEquals(SpotlightKeys.HOME_SEARCH_HERO, controller.currentStep?.targetKey)
-        composeRule.onNodeWithText("02 / 22").assertIsDisplayed()
+        composeRule.onNodeWithText("02 / 23").assertIsDisplayed()
+
+        // Simulate tall target (e.g., Daily Hadith filling almost the whole screen) and verify controls stay strictly in screen bounds
+        controller.registerTarget(
+            SpotlightKeys.HOME_WIRD,
+            androidx.compose.ui.geometry.Rect(20f, 120f, 360f, 240f),
+            20f
+        )
+        controller.registerTarget(
+            SpotlightKeys.HOME_DAILY_HADITH,
+            androidx.compose.ui.geometry.Rect(20f, 120f, 1000f, 2350f),
+            20f
+        )
+        // Jump to HOME_DAILY_HADITH step
+        while (controller.currentStep?.targetKey != SpotlightKeys.HOME_DAILY_HADITH && controller.isActive) {
+            controller.next()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("spotlight_tooltip_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("spotlight_next_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("spotlight_prev_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("spotlight_skip_btn").assertIsDisplayed()
 
         // Restart & click "تخطي الجولة" on Welcome Card exits immediately
         controller.start(fromBeginning = true)

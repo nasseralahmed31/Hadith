@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -102,8 +104,8 @@ fun SpotlightTourOverlay(
 
     AnimatedVisibility(
         visible = controller.isActive && step != null,
-        enter = fadeIn(tween(if (reduceMotion) 0 else 240)),
-        exit = fadeOut(tween(if (reduceMotion) 0 else 180)),
+        enter = fadeIn(tween(if (reduceMotion) 0 else 190, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(if (reduceMotion) 0 else 160, easing = FastOutSlowInEasing)),
         modifier = modifier.fillMaxSize()
     ) {
         if (step == null) return@AnimatedVisibility
@@ -227,44 +229,54 @@ fun SpotlightTourOverlay(
                 }
             }
 
-            // Smart floating card positioning (Zero-Overlap, 16.dp safety gap, clamped inside screen)
+            // Strict screen-bounds positioning with measured card height + Overlay Fallback for tall targets
             val horizontalMarginPx = with(density) { 16.dp.toPx() }
             val safetyGapPx = with(density) { 16.dp.toPx() }
             val pointerHeightPx = with(density) { 10.dp.toPx() }
-            val minTopPx = with(density) { 44.dp.toPx() }
+            val minTopPx = with(density) { 16.dp.toPx() }
             val maxBottomMarginPx = with(density) { 24.dp.toPx() }
             val estimatedCardH = with(density) {
-                (if (step.bullets.isNotEmpty()) 330.dp else 245.dp).toPx()
+                (if (step.bullets.isNotEmpty()) 340.dp else 250.dp).toPx()
             }
-            val maxCardH = (containerH - minTopPx - maxBottomMarginPx - pointerHeightPx).coerceAtLeast(180f)
-            val clampedEstimatedH = estimatedCardH.coerceAtMost(maxCardH)
+            val maxSurfaceBudgetPx = (containerH - minTopPx - maxBottomMarginPx - pointerHeightPx)
+                .coerceAtLeast(with(density) { 140.dp.toPx() })
+            var measuredSurfaceHeightPx by remember(step.targetKey) { mutableFloatStateOf(0f) }
+            val effectiveCardH = (if (measuredSurfaceHeightPx > 1f) measuredSurfaceHeightPx else estimatedCardH)
+                .coerceAtMost(maxSurfaceBudgetPx)
 
-            val spaceAbove = (animTop - minTopPx - safetyGapPx - pointerHeightPx).coerceAtLeast(0f)
-            val spaceBelow = (containerH - maxBottomMarginPx - (animTop + animHeight + safetyGapPx + pointerHeightPx)).coerceAtLeast(0f)
-            val showBelow = !hasTarget || spaceBelow >= clampedEstimatedH || spaceBelow >= spaceAbove
+            val spaceAboveTarget = (targetTop - minTopPx - safetyGapPx - pointerHeightPx).coerceAtLeast(0f)
+            val spaceBelowTarget = (containerH - maxBottomMarginPx - (targetTop + targetHeight + safetyGapPx + pointerHeightPx)).coerceAtLeast(0f)
 
-            val availableSideMaxH = when {
-                !hasTarget -> maxCardH
-                showBelow -> spaceBelow.coerceAtLeast(180f).coerceAtMost(maxCardH)
-                else -> spaceAbove.coerceAtLeast(180f).coerceAtMost(maxCardH)
+            val fitsBelow = !hasTarget || spaceBelowTarget >= effectiveCardH
+            val fitsAbove = hasTarget && spaceAboveTarget >= effectiveCardH
+            val isOverlayFallback = hasTarget && !fitsBelow && !fitsAbove
+            val showBelow = !hasTarget || fitsBelow
+
+            val maxTooltipSurfaceDp = with(density) { maxSurfaceBudgetPx.toDp() }
+            val pointerTotalH = if (hasTarget && !isOverlayFallback) pointerHeightPx else 0f
+            val strictMaxCardTopPx = (containerH - effectiveCardH - pointerTotalH - maxBottomMarginPx)
+                .coerceAtLeast(minTopPx)
+
+            val rawCardTopPx = when {
+                !hasTarget -> ((containerH - effectiveCardH) / 2f)
+                isOverlayFallback -> {
+                    // Float cleanly inside bottom visible area (or top if substantially clearer above)
+                    if (spaceAboveTarget > spaceBelowTarget * 1.4f && targetTop > containerH * 0.35f) {
+                        minTopPx
+                    } else {
+                        strictMaxCardTopPx
+                    }
+                }
+                showBelow -> animTop + animHeight + safetyGapPx
+                else -> animTop - effectiveCardH - pointerHeightPx - safetyGapPx
             }
-            val effectiveEstimatedH = clampedEstimatedH.coerceAtMost(availableSideMaxH)
 
-            val cardTopPx = if (!hasTarget) {
-                ((containerH - effectiveEstimatedH) / 2f).coerceAtLeast(minTopPx)
-            } else if (showBelow) {
-                (animTop + animHeight + safetyGapPx)
-                    .coerceIn(minTopPx, (containerH - effectiveEstimatedH - maxBottomMarginPx - pointerHeightPx).coerceAtLeast(minTopPx))
-            } else {
-                (animTop - effectiveEstimatedH - safetyGapPx - pointerHeightPx)
-                    .coerceIn(minTopPx, (containerH - effectiveEstimatedH - maxBottomMarginPx - pointerHeightPx).coerceAtLeast(minTopPx))
-            }
-            val showPointer = hasTarget && if (showBelow) {
+            val cardTopPx = rawCardTopPx.coerceIn(minTopPx, strictMaxCardTopPx)
+            val showPointer = hasTarget && !isOverlayFallback && if (showBelow) {
                 cardTopPx >= animTop + animHeight - 2f
             } else {
-                cardTopPx + effectiveEstimatedH + pointerHeightPx <= animTop + 2f
+                cardTopPx + effectiveCardH + pointerHeightPx <= animTop + 2f
             }
-            val maxTooltipSurfaceDp = with(density) { availableSideMaxH.toDp() }
 
             val arrowXNorm = if (hasTarget) {
                 ((animLeft + animWidth / 2f - horizontalMarginPx) / (containerW - horizontalMarginPx * 2f).coerceAtLeast(1f))
@@ -275,7 +287,7 @@ fun SpotlightTourOverlay(
 
             val progressFraction by animateFloatAsState(
                 targetValue = ((controller.currentIndex + 1).toFloat() / controller.totalSteps.toFloat()).coerceIn(0f, 1f),
-                animationSpec = tween(if (reduceMotion) 0 else 280),
+                animationSpec = tween(if (reduceMotion) 0 else 200, easing = FastOutSlowInEasing),
                 label = "sp_progress"
             )
 
@@ -291,7 +303,7 @@ fun SpotlightTourOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
@@ -302,6 +314,7 @@ fun SpotlightTourOverlay(
                         modifier = Modifier
                             .widthIn(max = 460.dp)
                             .fillMaxWidth()
+                            .heightIn(max = maxTooltipSurfaceDp)
                             .testTag("spotlight_tooltip_card")
                     ) {
                         Box(modifier = Modifier.testTag("spotlight_welcome_card")) {
@@ -535,12 +548,21 @@ fun SpotlightTourOverlay(
 
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0xEB0E1713),
-                        border = BorderStroke(1.dp, goldMid.copy(alpha = 0.30f)),
-                        shadowElevation = 16.dp,
+                        color = if (isOverlayFallback) Color(0xF50A1310) else Color(0xEB0E1713),
+                        border = BorderStroke(
+                            if (isOverlayFallback) 1.25.dp else 1.dp,
+                            goldMid.copy(alpha = if (isOverlayFallback) 0.48f else 0.30f)
+                        ),
+                        shadowElevation = if (isOverlayFallback) 24.dp else 16.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = maxTooltipSurfaceDp)
+                            .onSizeChanged { size ->
+                                val measuredH = size.height.toFloat()
+                                if (measuredH > 1f && measuredSurfaceHeightPx != measuredH) {
+                                    measuredSurfaceHeightPx = measuredH
+                                }
+                            }
                             .testTag("spotlight_tooltip_card")
                     ) {
                         Column(

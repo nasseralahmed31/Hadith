@@ -27,6 +27,7 @@ import com.example.mishkat.widget.DailyHadithWidgetProvider
 import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.material3.SnackbarDuration
@@ -37,9 +38,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 data class MishkatSnackbarEvent(
@@ -59,14 +64,15 @@ data class HadithDetailContext(
     val sourceLabel: String? = null
 )
 
+@OptIn(FlowPreview::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    val userDataRepo = UserDataRepository(application)
+    val userDataRepo = UserDataRepository(application, deferInitialLoad = true)
     val backupManager = BackupManager(application, userDataRepo)
     private val repository = HadithRepository(application, userDataRepo)
     val searchEngine = SearchEngine(application)
     val gradesRepo = HadithGradesRepository(application)
     val extendedStorage = ExtendedStorage(userDataRepo)
-    val wirdStorage = WirdStorage(application)
+    val wirdStorage = WirdStorage(application, deferInitialLoad = true)
     val spotlightController = SpotlightTourController()
 
     // Flows
@@ -217,7 +223,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var searchScope by mutableStateOf("all") // all, matn, isnad, narrator
     var searchSort by mutableStateOf("relevance") // relevance, number, collection
     var searchOpenAdvancedRequested by mutableStateOf(false)
-    private var searchJob: Job? = null
+    private data class SearchTrigger(
+        val seq: Long,
+        val query: String,
+        val saveHistory: Boolean,
+        val appendOffset: Int,
+        val debounceMs: Long
+    )
+
+    private val searchTriggerSeq = AtomicLong(0L)
+    private val searchTriggerFlow = MutableStateFlow<SearchTrigger?>(null)
+    private var suggestionsJob: Job? = null
     private var lastSearchSignature: String? = null
     private var openingHadithUidInFlight: String? = null
 
@@ -278,7 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var isLoadingWirdBooks by mutableStateOf(false)
         private set
     var wirdCompletionDialogVisible by mutableStateOf(false)
-    var wirdStatsSummary by mutableStateOf(wirdStorage.computeStats())
+    var wirdStatsSummary by mutableStateOf(WirdStatsSummary())
         private set
     var wirdTotalUniqueInSource by mutableStateOf(0)
         private set
@@ -304,14 +320,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         Log.e("MainViewModel", "Background startup/task error", throwable)
     }
 
+    private val startupDataJob: Job = viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+        userDataRepo.refreshAll()
+        wirdStorage.ensureLoaded()
+        val initialWirdStats = wirdStorage.computeStats()
+        viewModelScope.launch(Dispatchers.Main.immediate + backgroundErrorHandler) {
+            wirdStatsSummary = initialWirdStats
+        }
+        if (prefsFlow.value.notificationsEnabled) {
+            NotificationScheduler.scheduleDaily(
+                getApplication(),
+                prefsFlow.value.notificationHour,
+                prefsFlow.value.notificationMinute
+            )
+        }
+        scheduleFlow.value.filter { it.enabled }.forEach { rec ->
+            NotificationScheduler.scheduleReminder(getApplication(), rec)
+        }
+        if (wirdConfigFlow.value.reminderEnabled) {
+            WirdReminderScheduler.schedule(
+                getApplication(),
+                wirdConfigFlow.value.reminderHour,
+                wirdConfigFlow.value.reminderMinute
+            )
+        }
+    }
+
     init {
         loadManifest()
-        loadEncyclopedia()
         loadDailyHadith()
         restoreOrPickRandomHadith()
+        startSearchCollector()
         viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
-            // Load real assets/data/hadith_grades.jsonl.gz first in parallel with catalog indexing.
+            startupDataJob.join()
+            delay(120L)
+            loadEncyclopedia()
             val gradesLoadJob = launch { gradesRepo.loadAsync() }
+            // Defer full catalog JSON scan briefly so Home renders immediately without I/O contention.
+            delay(350L)
             val validByCol = searchEngine.getValidUidsByCollection()
             val validQudsi = searchEngine.getValidUidsForQudsi()
             _validUidsByCollectionFlow.value = validByCol
@@ -332,25 +378,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 !HadithGradeFilters.matches(activeFilter, loadedGrades[currentRandom.first.uniqueId], currentRandom.first.gradeAr)
             ) {
                 pickNextRandomHadith(saveToRecent = false, overrideGradeFilter = activeFilter)
-            }
-        }
-        viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
-            if (prefsFlow.value.notificationsEnabled) {
-                NotificationScheduler.scheduleDaily(
-                    getApplication(),
-                    prefsFlow.value.notificationHour,
-                    prefsFlow.value.notificationMinute
-                )
-            }
-            scheduleFlow.value.filter { it.enabled }.forEach { rec ->
-                NotificationScheduler.scheduleReminder(getApplication(), rec)
-            }
-            if (wirdConfigFlow.value.reminderEnabled) {
-                WirdReminderScheduler.schedule(
-                    getApplication(),
-                    wirdConfigFlow.value.reminderHour,
-                    wirdConfigFlow.value.reminderMinute
-                )
             }
         }
     }
@@ -414,6 +441,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun restoreOrPickRandomHadith() {
         viewModelScope.launch(backgroundErrorHandler) {
+            startupDataJob.join()
             val savedUid = prefsFlow.value.lastRandomHadithUid
             @Suppress("USELESS_ELVIS")
             val activeFilter = (prefsFlow.value.randomHadithGradeFilter as String?)?.ifBlank { HadithGradeFilters.SAHIH } ?: HadithGradeFilters.SAHIH
@@ -1062,27 +1090,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onSearchQueryChanged(q: String, saveHistory: Boolean = false) {
         searchQuery = q
         searchLimit = 40
-        runSearch(q, saveHistory, appendOffset = 0)
+        runSearch(
+            q = q,
+            saveHistory = saveHistory,
+            appendOffset = 0,
+            debounceMs = if (saveHistory) 0L else 200L
+        )
     }
 
     fun onWithinQueryChanged(q: String) {
         withinResultsQuery = q
         searchLimit = 40
-        runSearch(searchQuery, saveHistory = false, appendOffset = 0)
+        runSearch(searchQuery, saveHistory = false, appendOffset = 0, debounceMs = 200L)
     }
 
     fun loadMoreSearchResults() {
         val nextOffset = searchResults.size
         if (nextOffset >= totalSearchMatches || (searchQuery.isBlank() && searchFilterGrade.isNullOrBlank())) return
-        runSearch(searchQuery, saveHistory = false, appendOffset = nextOffset)
+        runSearch(searchQuery, saveHistory = false, appendOffset = nextOffset, debounceMs = 0L)
     }
 
-    fun refreshSearchFilters() {
+    fun refreshSearchFilters(debounce: Boolean = false) {
         searchLimit = 40
+        val delayMs = if (debounce) 200L else 0L
         if (searchQuery.isNotBlank() || !searchFilterGrade.isNullOrBlank()) {
-            runSearch(searchQuery, saveHistory = false, appendOffset = 0)
+            runSearch(searchQuery, saveHistory = false, appendOffset = 0, debounceMs = delayMs)
         } else {
-            runSearch("", saveHistory = false, appendOffset = 0)
+            runSearch("", saveHistory = false, appendOffset = 0, debounceMs = delayMs)
         }
     }
 
@@ -1168,9 +1202,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             searchSort
         ).joinToString("|")
 
-    private fun runSearch(q: String, saveHistory: Boolean, appendOffset: Int = 0) {
+    private fun startSearchCollector() {
+        viewModelScope.launch(backgroundErrorHandler) {
+            searchTriggerFlow
+                .debounce { trigger -> trigger?.debounceMs ?: 0L }
+                .filterNotNull()
+                .collectLatest { trigger ->
+                    executeSearchTrigger(trigger)
+                }
+        }
+    }
+
+    private fun runSearch(
+        q: String,
+        saveHistory: Boolean,
+        appendOffset: Int = 0,
+        debounceMs: Long = 0L
+    ) {
         if (q.isBlank() && searchFilterGrade.isNullOrBlank()) {
-            searchJob?.cancel()
+            suggestionsJob?.cancel()
+            searchTriggerFlow.value = null
             lastSearchSignature = null
             searchResults = emptyList()
             totalSearchMatches = 0
@@ -1183,59 +1234,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val signature = currentSearchSignature(q)
-        if (!saveHistory && appendOffset == 0 && signature == lastSearchSignature && searchJob?.isActive != true) {
+        if (!saveHistory && appendOffset == 0 && signature == lastSearchSignature && searchTriggerFlow.value == null) {
             return
         }
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch(backgroundErrorHandler) {
-            if (appendOffset == 0 && q.isNotBlank()) {
-                liveSuggestions = searchEngine.getLiveSuggestions(q)
-                delay(180)
-            }
-            val skeletonJob = launch {
-                if (appendOffset == 0) {
-                    delay(140)
-                    isSearching = true
+        if (appendOffset == 0 && q.isNotBlank()) {
+            suggestionsJob?.cancel()
+            suggestionsJob = viewModelScope.launch(Dispatchers.Default + backgroundErrorHandler) {
+                val suggestions = searchEngine.getLiveSuggestions(q)
+                withContext(Dispatchers.Main.immediate) {
+                    if (searchQuery == q) {
+                        liveSuggestions = suggestions
+                    }
                 }
             }
-            try {
-                if (saveHistory && q.isNotBlank()) extendedStorage.addRecentSearch(q)
-                val resp = searchEngine.search(
-                    rawQuery = q,
-                    collectionFilter = searchFilterCollection,
-                    qudsiOnly = searchFilterQudsi,
-                    gradeFilter = searchFilterGrade,
-                    topicFilter = searchFilterTopicId,
-                    narratorFilter = searchFilterNarrator,
-                    withinQuery = withinResultsQuery,
-                    limit = 40,
-                    offset = appendOffset,
-                    searchScope = searchScope,
-                    sortMode = searchSort,
-                    gradesMap = gradesMapFlow.value
-                )
-                lastSearchSignature = signature
-                searchResults = if (appendOffset == 0) {
-                    resp.results
-                } else {
-                    (searchResults + resp.results).distinctBy { it.hadith.uniqueId }
-                }
-                totalSearchMatches = resp.totalMatches
-                spellingSuggestion = resp.spellingSuggestion
-                highlightTokens = resp.queryTokensForHighlight
-                searchDurationMs = resp.searchDurationMs
-                searchFetchMs = resp.fetchDurationMs
-                searchRankMs = resp.rankDurationMs
-                if (appendOffset == 0 && resp.results.isNotEmpty() && q.trim().length >= 3) {
+        }
+        searchTriggerFlow.value = SearchTrigger(
+            seq = searchTriggerSeq.incrementAndGet(),
+            query = q,
+            saveHistory = saveHistory,
+            appendOffset = appendOffset,
+            debounceMs = debounceMs
+        )
+    }
+
+    private suspend fun executeSearchTrigger(trigger: SearchTrigger) {
+        val q = trigger.query
+        val saveHistory = trigger.saveHistory
+        val appendOffset = trigger.appendOffset
+        val signature = currentSearchSignature(q)
+        val skeletonJob = viewModelScope.launch {
+            if (appendOffset == 0) {
+                delay(120L)
+                isSearching = true
+            }
+        }
+        try {
+            if (saveHistory && q.isNotBlank()) {
+                withContext(Dispatchers.IO) {
                     extendedStorage.addRecentSearch(q)
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("MainViewModel", "Search failed", e)
-            } finally {
-                skeletonJob.cancel()
-                isSearching = false
+            }
+            val resp = searchEngine.search(
+                rawQuery = q,
+                collectionFilter = searchFilterCollection,
+                qudsiOnly = searchFilterQudsi,
+                gradeFilter = searchFilterGrade,
+                topicFilter = searchFilterTopicId,
+                narratorFilter = searchFilterNarrator,
+                withinQuery = withinResultsQuery,
+                limit = 40,
+                offset = appendOffset,
+                searchScope = searchScope,
+                sortMode = searchSort,
+                gradesMap = gradesMapFlow.value
+            )
+            lastSearchSignature = signature
+            searchResults = if (appendOffset == 0) {
+                resp.results
+            } else {
+                (searchResults + resp.results).distinctBy { it.hadith.uniqueId }
+            }
+            totalSearchMatches = resp.totalMatches
+            spellingSuggestion = resp.spellingSuggestion
+            highlightTokens = resp.queryTokensForHighlight
+            searchDurationMs = resp.searchDurationMs
+            searchFetchMs = resp.fetchDurationMs
+            searchRankMs = resp.rankDurationMs
+            if (appendOffset == 0 && resp.results.isNotEmpty() && q.trim().length >= 3) {
+                withContext(Dispatchers.IO) {
+                    extendedStorage.addRecentSearch(q)
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("MainViewModel", "Search failed", e)
+        } finally {
+            skeletonJob.cancel()
+            isSearching = false
+            if (searchTriggerFlow.value?.seq == trigger.seq) {
+                searchTriggerFlow.value = null
             }
         }
     }
@@ -1420,7 +1498,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openWirdScreen(subScreen: String = "overview") {
         wirdSubScreen = subScreen
-        wirdStatsSummary = wirdStorage.computeStats()
+        if (startupDataJob.isCompleted) {
+            wirdStatsSummary = wirdStorage.computeStats()
+        } else {
+            viewModelScope.launch(Dispatchers.IO + backgroundErrorHandler) {
+                startupDataJob.join()
+                val loadedStats = wirdStorage.computeStats()
+                withContext(Dispatchers.Main.immediate) {
+                    wirdStatsSummary = loadedStats
+                }
+            }
+        }
         if (currentTab != "wird") {
             previousTab = currentTab
             currentTab = "wird"
@@ -1467,6 +1555,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) = wirdLoadMutex.withLock {
         isLoadingWird = true
         try {
+            startupDataJob.join()
+            withContext(Dispatchers.IO) {
+                wirdStorage.ensureLoaded()
+            }
             val todayKey = dateKeyOverride ?: wirdStorage.todayDateKey()
             val cfg = wirdConfigFlow.value
             val cur = wirdSessionFlow.value

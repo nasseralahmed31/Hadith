@@ -3,6 +3,7 @@ package com.example.mishkat.ui.screens.wird
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,7 +55,8 @@ fun WirdScreen(viewModel: MainViewModel) {
             if (prefs.reduceMotion) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                fadeIn() togetherWith fadeOut()
+                fadeIn(tween(185, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(150, easing = FastOutSlowInEasing))
             }
         },
         label = "WirdSubScreen"
@@ -187,7 +189,7 @@ private fun WirdOverviewContent(
 
     val animatedFraction by animateFloatAsState(
         targetValue = fraction,
-        animationSpec = tween(durationMillis = if (prefs.reduceMotion) 0 else 650),
+        animationSpec = tween(durationMillis = if (prefs.reduceMotion) 0 else 360, easing = FastOutSlowInEasing),
         label = "WirdRingProgress"
     )
 
@@ -256,7 +258,7 @@ private fun WirdOverviewContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Primary Progress Ring Card
-            item {
+            item(key = "wird_progress_card", contentType = "progress_card") {
                 MishkatCard(
                     reduceMotion = prefs.reduceMotion,
                     containerColor = extColors.surfaceContainerLow,
@@ -444,7 +446,7 @@ private fun WirdOverviewContent(
             }
 
             // 2. Reading Statistics Snapshot
-            item {
+            item(key = "wird_stats_snapshot", contentType = "stats_snapshot") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -492,7 +494,7 @@ private fun WirdOverviewContent(
             }
 
             // 3. Quick Actions: Stats + Settings & Reminder
-            item {
+            item(key = "wird_quick_actions", contentType = "quick_actions") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MishkatCard(
                         onClick = {

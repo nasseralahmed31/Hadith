@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity() {
                                 com.example.mishkat.ui.components.spotlight.SpotlightKeys.SEARCH_SUGGESTIONS ->
                                     viewModel.searchQuery.isBlank() && viewModel.searchResults.isEmpty()
                                 com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_READING_CONTROLS,
+                                com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_HEADER_GRADE_READ,
                                 com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_ACTION_BAR,
                                 com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ,
                                 com.example.mishkat.ui.components.spotlight.SpotlightKeys.DETAIL_NOTES_RELATED ->
@@ -330,7 +331,7 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(data) {
                                 if (!reducedMotion) {
                                     launch {
-                                        slideY.animateTo(0f, animationSpec = MishkatMotion.emphasizedTween(220))
+                                        slideY.animateTo(0f, animationSpec = MishkatMotion.emphasizedTween(190))
                                     }
                                     launch {
                                         alphaAnim.animateTo(1f, animationSpec = MishkatMotion.standardTween(180))
@@ -412,9 +413,9 @@ class MainActivity : ComponentActivity() {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = detailContext == null,
                                     enter = if (reducedMotion) EnterTransition.None
-                                    else fadeIn(MishkatMotion.standardTween(190)),
+                                    else fadeIn(MishkatMotion.standardTween(185)),
                                     exit = if (reducedMotion) ExitTransition.None
-                                    else fadeOut(MishkatMotion.standardTween(160)),
+                                    else fadeOut(MishkatMotion.standardTween(155)),
                                     label = "TabHostVisibility"
                                 ) {
                                     AnimatedContent(
@@ -470,8 +471,8 @@ class MainActivity : ComponentActivity() {
                                     else slideInHorizontally(MishkatMotion.emphasizedTween(MishkatMotion.EMPHASIZED_MS)) { -it / 8 } +
                                         fadeIn(MishkatMotion.emphasizedTween(MishkatMotion.STANDARD_MS)),
                                     exit = if (reducedMotion) ExitTransition.None
-                                    else slideOutHorizontally(MishkatMotion.standardTween(200)) { -it / 8 } +
-                                        fadeOut(MishkatMotion.standardTween(160)),
+                                    else slideOutHorizontally(MishkatMotion.standardTween(180)) { -it / 8 } +
+                                        fadeOut(MishkatMotion.standardTween(150)),
                                     label = "DetailOverlayTransition"
                                 ) {
                                     val activeDetail = detailContext ?: cachedDetailContext

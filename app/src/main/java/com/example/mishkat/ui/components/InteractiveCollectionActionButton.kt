@@ -757,7 +757,7 @@ fun QuickCollectionBottomSheet(
                         .heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(collections, key = { it.collectionId }) { col ->
+                    items(collections, key = { it.collectionId }, contentType = { "sheet_collection" }) { col ->
                         val isAdded = col.collectionId in assignedCollectionIds
                         val accent = resolveUserAccentColors(col.colorKey)
                         Surface(

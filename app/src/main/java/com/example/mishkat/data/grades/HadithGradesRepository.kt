@@ -191,7 +191,11 @@ object HadithGradeFilters {
  *    Smart Fallback Preview Mode so badges, warning banners, grade filters, and encyclopedia stats can
  *    be visually previewed and tested prior to bundling the real asset from GitHub.
  */
-class HadithGradesRepository(private val context: Context) {
+class HadithGradesRepository internal constructor(
+    private val context: Context,
+    private val assetStreamProvider: ((String) -> InputStream)? = null
+) {
+    constructor(context: Context) : this(context, null)
 
     private sealed interface AssetOpenResult {
         data class Found(val path: String, val stream: InputStream) : AssetOpenResult
@@ -230,7 +234,7 @@ class HadithGradesRepository(private val context: Context) {
         var lastError: Throwable? = null
         for (path in candidatePaths) {
             try {
-                val raw = context.assets.open(path)
+                val raw = assetStreamProvider?.invoke(path) ?: context.assets.open(path)
                 val buffered = BufferedInputStream(raw, 65536)
                 val pushback = PushbackInputStream(buffered, 2)
                 val magic = ByteArray(2)

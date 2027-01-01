@@ -83,7 +83,9 @@ fun CollectionsScreen(
         when {
             viewModel.isLoadingManifest -> {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(6) { MishkatSkeletonCard() }
+                    items(6, key = { "col_skel_$it" }, contentType = { "skeleton" }) {
+                        MishkatSkeletonCard()
+                    }
                 }
             }
             viewModel.manifestError != null -> {
@@ -121,21 +123,23 @@ fun CollectionsScreen(
                         }
                         withFrameNanos { }
                         withFrameNanos { }
+                        kotlinx.coroutines.delay(40L)
+                        withFrameNanos { }
                     }
                 }
                 LazyColumn(
                     state = colListState,
                     modifier = Modifier.fillMaxSize().testTag("collections_list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(bottom = if (spotlightCtrl?.isActive == true) 180.dp else 24.dp)
                 ) {
                     if (headerContent != null) {
-                        item(key = "collections_header") {
+                        item(key = "collections_header", contentType = "header") {
                             headerContent()
                         }
                     }
                     // Compact Encyclopedia Special Sections Row (Qudsi + Narrators)
-                    item {
+                    item(key = "collections_shortcuts", contentType = "shortcuts") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -228,7 +232,7 @@ fun CollectionsScreen(
                         }
                     }
 
-                    items(collections, key = { it.id }) { col ->
+                    items(collections, key = { it.id }, contentType = { "collection_row" }) { col ->
                         val isFirst = collections.firstOrNull()?.id == col.id
                         val isPrimaryTwo = col.id == "bukhari" || col.id == "muslim"
                         val allUserReadUids = remember(col.id, readStates, planStats) {

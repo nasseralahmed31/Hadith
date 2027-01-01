@@ -84,8 +84,9 @@ object SpotlightKeys {
     // Phase 6: More (17)
     const val MORE_PROGRESS_SETTINGS = "more_progress_settings"
 
-    // Phase 7: Hadith Detail (18..21)
+    // Phase 7: Hadith Detail (5 Stations)
     const val DETAIL_READING_CONTROLS = "detail_reading_controls"
+    const val DETAIL_HEADER_GRADE_READ = "detail_header_grade_read"
     const val DETAIL_ACTION_BAR = "detail_action_bar"
     const val DETAIL_EXPLANATION_TAKHRIJ = "detail_explanation_takhrij"
     const val DETAIL_NOTES_RELATED = "detail_notes_related"
@@ -101,7 +102,7 @@ object MishkatSpotlightSteps {
             title = "مرحباً بك في مشكاة",
             subtitle = "موسوعة الحديث النبوي الشريف المتكاملة دون إنترنت",
             bullets = listOf(
-                "أكثر من 47,159 حديثاً نبوياً من 18 مصنفاً معتمداً.",
+                "47,159 حديثاً نبوياً من 18 مصنفاً معتمداً.",
                 "توثيق علمي لدرجة كل حديث (صحيح، حسن، ضعيف) مع الشرح والتخريج.",
                 "محرك بحث فائق السرعة، ورد حديثي يومي، ومكتبة شخصية لحفظ فوائدك."
             ),
@@ -116,7 +117,7 @@ object MishkatSpotlightSteps {
             screen = SpotlightScreen.HOME,
             sectionBadge = "الرئيسية",
             title = "البحث الحديثي",
-            description = "ابحث بدقة وسرعة في 47,159 نصاً عبر المتن أو الراوي أو الإسناد دون الحاجة للإنترنت.",
+            description = "ابحث بدقة وسرعة في 47,159 حديثاً نبوياً عبر المتن أو الراوي أو الإسناد دون الحاجة للإنترنت.",
             icon = Icons.Rounded.Search,
             cornerRadiusDp = 24f
         ),
@@ -275,27 +276,36 @@ object MishkatSpotlightSteps {
             cornerRadiusDp = 18f
         ),
 
-        // Phase 7: Random Sahih Hadith Detail (18..21)
+        // Phase 7: Hadith Detail (5 Precise Stations)
         SpotlightStep(
             key = SpotlightKeys.DETAIL_READING_CONTROLS,
             screen = SpotlightScreen.HADITH_DETAIL,
-            sectionBadge = "تفاصيل الحديث",
-            title = "شريط التحكم في العرض العلوي",
-            description = "أظهر أو أخفِ التشكيل والسند بلمسة واحدة، وكبّر أو صغّر حجم الخط ليناسب راحتك في القراءة.",
+            sectionBadge = "تفاصيل الحديث • 1/5",
+            title = "تخصيص عرض النص النبوي",
+            description = "تحكم بإظهار أو إخفاء التشكيل والسند بلمسة واحدة، وكبّر أو صغّر حجم الخط ليناسب راحتك في القراءة.",
             icon = Icons.Rounded.Tune,
             cornerRadiusDp = 16f
         ),
         SpotlightStep(
+            key = SpotlightKeys.DETAIL_HEADER_GRADE_READ,
+            screen = SpotlightScreen.HADITH_DETAIL,
+            sectionBadge = "تفاصيل الحديث • 2/5",
+            title = "التحقيق العلمي وحالة القراءة",
+            description = "اعرف درجة الحديث (صحيح، حسن، ضعيف) واسم المُخرِّج بنظرة واحدة، وتابع حالة إتمام قراءتك للحديث.",
+            icon = Icons.Rounded.Verified,
+            cornerRadiusDp = 14f
+        ),
+        SpotlightStep(
             key = SpotlightKeys.DETAIL_ACTION_BAR,
             screen = SpotlightScreen.HADITH_DETAIL,
-            sectionBadge = "تفاصيل الحديث",
-            title = "شرح أزرار التفاعل مع الحديث",
+            sectionBadge = "تفاصيل الحديث • 3/5",
+            title = "أدوات التفاعل والمشاركة السريعة",
             bullets = listOf(
-                "زر النسخ: نسخ متن الحديث وتخريجه ودرجته كنص.",
-                "زر المشاركة: مشاركة الحديث نصياً أو تصميمه كبطاقة صورة أنيقة.",
-                "زر القلب: إضافة الحديث إلى قائمة المفضلة.",
-                "زر المجلد: حفظ الحديث داخل إحدى مجموعاتك الشخصية.",
-                "زر العلامة المرجعية: وضع علامة للرجوع السريع لموضع قراءتك."
+                "النسخ: نسخ متن الحديث وتخريجه ودرجته.",
+                "المشاركة: مشاركة الحديث كنص أو بطاقة صورة أنيقة.",
+                "المفضلة (القلب): حفظ الحديث في مفضلتك.",
+                "المجموعات (المجلد): إضافة الحديث لمجموعاتك الخاصة.",
+                "العلامة المرجعية: تثبيت موضع قراءتك للرجوع السريع."
             ),
             icon = Icons.Rounded.TouchApp,
             cornerRadiusDp = 16f
@@ -303,18 +313,18 @@ object MishkatSpotlightSteps {
         SpotlightStep(
             key = SpotlightKeys.DETAIL_EXPLANATION_TAKHRIJ,
             screen = SpotlightScreen.HADITH_DETAIL,
-            sectionBadge = "تفاصيل الحديث",
-            title = "الشرح والتخريج ووسم الدرجة",
-            description = "افتح الشرح الميسر للحديث واطّلع على تفاصيل الكتاب والباب ودرجة الحديث وإسناده.",
+            sectionBadge = "تفاصيل الحديث • 4/5",
+            title = "الشرح الميسر والتخريج",
+            description = "افتح شرح الحديث ومعاني ألفاظه، واطّلع على الكتاب والباب ورقم الحديث وسلسلة الإسناد.",
             icon = Icons.AutoMirrored.Outlined.MenuBook,
             cornerRadiusDp = 18f
         ),
         SpotlightStep(
             key = SpotlightKeys.DETAIL_NOTES_RELATED,
             screen = SpotlightScreen.HADITH_DETAIL,
-            sectionBadge = "تفاصيل الحديث",
-            title = "فوائدي وملاحظاتي وأحاديث ذات صلة",
-            description = "اكتب خواطرك وفوائدك الخاصة على الحديث، وتصفح الروايات والأحاديث المشابهة له في اللفظ أو المعنى.",
+            sectionBadge = "تفاصيل الحديث • 5/5",
+            title = "دوّن فوائدك وتصفح الروايات المشابهة",
+            description = "اكتب خواطرك وفوائدك العلمية على الحديث، واستكشف الأحاديث والروايات المرتبطة به في اللفظ أو المعنى.",
             icon = Icons.Rounded.NoteAlt,
             cornerRadiusDp = 18f
         )

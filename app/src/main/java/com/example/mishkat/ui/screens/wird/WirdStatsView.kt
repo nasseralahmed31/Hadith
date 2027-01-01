@@ -85,7 +85,7 @@ fun WirdStatsView(viewModel: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. 6 KPI Cards Grid
-            item {
+            item(key = "wird_stats_kpis", contentType = "kpi_grid") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -137,7 +137,7 @@ fun WirdStatsView(viewModel: MainViewModel) {
             }
 
             // 2. Last 7 Days Bar Chart (Canvas)
-            item {
+            item(key = "wird_stats_chart", contentType = "bar_chart") {
                 MishkatCard(reduceMotion = prefs.reduceMotion, cornerRadius = 20.dp) {
                     Column(
                         modifier = Modifier
@@ -244,7 +244,7 @@ fun WirdStatsView(viewModel: MainViewModel) {
             }
 
             // 3. Monthly Calendar Grid
-            item {
+            item(key = "wird_stats_calendar", contentType = "calendar_grid") {
                 val monthCal = remember(monthOffset) {
                     Calendar.getInstance().apply {
                         set(Calendar.DAY_OF_MONTH, 1)

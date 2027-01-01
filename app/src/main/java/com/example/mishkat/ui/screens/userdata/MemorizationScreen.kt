@@ -115,7 +115,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
-                    items(logs, key = { it.logId }) { log ->
+                    items(logs, key = { it.logId }, contentType = { "mem_log" }) { log ->
                         val pair = resolvedMap[log.hadithUid]
                         Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                         MishkatCard(reduceMotion = reducedMotion) {
@@ -159,7 +159,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
-                    items(displayedItems, key = { it.hadithUid }) { item ->
+                    items(displayedItems, key = { it.hadithUid }, contentType = { "mem_item" }) { item ->
                         val resolved = resolvedMap[item.hadithUid]
                         Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                         MishkatCard(
@@ -202,8 +202,11 @@ fun MemorizationScreen(viewModel: MainViewModel) {
                                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                                 )
                                 resolved?.let { (h, col) ->
+                                    val memText = remember(h.uniqueId, prefs.showTashkeel) {
+                                        if (prefs.showTashkeel) h.fullText else ArabicNormalizer.stripTashkeelForDisplay(h.fullText)
+                                    }
                                     Text(
-                                        text = if (prefs.showTashkeel) h.fullText else ArabicNormalizer.stripTashkeelForDisplay(h.fullText),
+                                        text = memText,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = readingFont),
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis

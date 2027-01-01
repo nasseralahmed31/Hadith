@@ -75,7 +75,7 @@ fun UserDataOverviewScreen(viewModel: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 14.dp)
         ) {
-            item {
+            item(key = "user_data_summary", contentType = "summary_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("ملخص السجلات المحفوظة محلياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -91,7 +91,7 @@ fun UserDataOverviewScreen(viewModel: MainViewModel) {
                 }
             }
 
-            item {
+            item(key = "user_data_quick_nav", contentType = "quick_nav_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("وصول سريع", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -103,7 +103,7 @@ fun UserDataOverviewScreen(viewModel: MainViewModel) {
                 }
             }
 
-            item {
+            item(key = "user_data_orphan_check", contentType = "orphan_check_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("فحص المعرفات غير الموجودة في القاعدة الحالية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -153,7 +153,11 @@ fun UserDataOverviewScreen(viewModel: MainViewModel) {
             }
 
             orphanSummary?.takeIf { it.totalCount > 0 }?.let { summary ->
-                items(summary.allUniqueOrphanedUids.toList().take(30)) { uid ->
+                items(
+                    items = summary.allUniqueOrphanedUids.toList().take(30),
+                    key = { it },
+                    contentType = { "orphan_uid" }
+                ) { uid ->
                     Surface(
                         color = ext.surfaceContainerLow,
                         shape = RoundedCornerShape(12.dp),

@@ -180,8 +180,8 @@ fun EncyclopediaStatsCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (reduceMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(200)),
-                exit = if (reduceMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(150))
+                enter = if (reduceMotion) fadeIn(tween(0)) else expandVertically(tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeIn(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+                exit = if (reduceMotion) fadeOut(tween(0)) else shrinkVertically(tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeOut(tween(140, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // 3 Interactive stat tiles

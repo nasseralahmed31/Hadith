@@ -173,7 +173,9 @@ fun QudsiScreen(viewModel: MainViewModel) {
             when {
                 isLoading -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(4) { MishkatSkeletonCard() }
+                        items(4, key = { "qudsi_skel_$it" }, contentType = { "skeleton" }) {
+                            MishkatSkeletonCard()
+                        }
                     }
                 }
                 filteredItems.isEmpty() -> {
@@ -201,7 +203,7 @@ fun QudsiScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        item {
+                        item(key = "qudsi_progress_card", contentType = "progress") {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
@@ -249,11 +251,15 @@ fun QudsiScreen(viewModel: MainViewModel) {
                                 }
                             }
                         }
-                        itemsIndexed(filteredItems, key = { _, it -> it.hadith.uniqueId }) { idx, item ->
+                        itemsIndexed(
+                            filteredItems,
+                            key = { _, it -> it.hadith.uniqueId },
+                            contentType = { _, _ -> "hadith_card" }
+                        ) { idx, item ->
                             val isHighlighted = highlightedUid == item.hadith.uniqueId
                             val hlBg by animateColorAsState(
                                 targetValue = if (isHighlighted) androidx.compose.ui.graphics.Color(0x33F59E0B) else androidx.compose.ui.graphics.Color.Transparent,
-                                animationSpec = tween(if (prefs.reduceMotion) 0 else 300),
+                                animationSpec = tween(if (prefs.reduceMotion) 0 else 200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                                 label = "qudsi_hl"
                             )
                             Box(

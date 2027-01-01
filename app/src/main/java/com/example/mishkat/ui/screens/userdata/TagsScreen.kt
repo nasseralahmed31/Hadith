@@ -129,7 +129,7 @@ fun TagsScreen(viewModel: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
-            item {
+            item(key = "tags_chips", contentType = "chips") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -151,7 +151,7 @@ fun TagsScreen(viewModel: MainViewModel) {
             }
 
             if (selectedTagIds.size > 1) {
-                item {
+                item(key = "tags_match_mode", contentType = "match_mode") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -170,7 +170,7 @@ fun TagsScreen(viewModel: MainViewModel) {
             }
 
             if (selectedTagIds.isNotEmpty()) {
-                item {
+                item(key = "tags_search_box", contentType = "search") {
                     OutlinedTextField(
                         value = searchInTagged,
                         onValueChange = { searchInTagged = it },
@@ -183,13 +183,13 @@ fun TagsScreen(viewModel: MainViewModel) {
                 }
 
                 if (loadingHadiths) {
-                    item {
+                    item(key = "tags_loading", contentType = "loading") {
                         Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     }
                 } else if (filteredHadiths.isEmpty()) {
-                    item {
+                    item(key = "tags_empty", contentType = "empty") {
                         MishkatEmptyState(
                             icon = Icons.AutoMirrored.Rounded.Label,
                             title = "لا توجد أحاديث مرتبطة بهذا التحديد",
@@ -197,7 +197,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                         )
                     }
                 } else {
-                    items(filteredHadiths, key = { it.first.uniqueId }) { (hadith, colName) ->
+                    items(filteredHadiths, key = { it.first.uniqueId }, contentType = { "tagged_hadith" }) { (hadith, colName) ->
                         val isRead = readStates.containsKey(hadith.uniqueId)
                         Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                         MishkatCard(
@@ -224,8 +224,11 @@ fun TagsScreen(viewModel: MainViewModel) {
                                     )
                                     HadithReadStateBadge(isRead = isRead, compact = true)
                                 }
+                                val tagHadithText = remember(hadith.uniqueId, prefs.showTashkeel) {
+                                    if (prefs.showTashkeel) hadith.fullText else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                                }
                                 Text(
-                                    text = if (prefs.showTashkeel) hadith.fullText else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText),
+                                    text = tagHadithText,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = readingFont),
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis
@@ -246,7 +249,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                 }
             } else {
                 // Manage all tags list (rename / color / icon / delete)
-                item {
+                item(key = "tags_manage_header", contentType = "header") {
                     Text(
                         text = "إدارة الوسوم (إعادة تسمية أو تغيير اللون والأيقونة)",
                         style = MaterialTheme.typography.titleSmall,
@@ -255,7 +258,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
-                items(tags, key = { "manage_${it.tagId}" }) { tag ->
+                items(tags, key = { "manage_${it.tagId}" }, contentType = { "manage_tag" }) { tag ->
                     val accent = resolveUserAccentColors(tag.colorKey)
                     Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                     MishkatCard(

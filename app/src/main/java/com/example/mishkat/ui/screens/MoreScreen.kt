@@ -41,15 +41,16 @@ fun MoreScreen(viewModel: MainViewModel) {
     val streak = viewModel.extendedStorage.getEffectiveStreak()
     val ratio = (todayRead.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
 
+    val spotlight = com.example.mishkat.ui.components.spotlight.LocalSpotlightController.current
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag("more_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 14.dp, bottom = if (spotlight?.isActive == true) 180.dp else 24.dp)
     ) {
-        item {
+        item(key = "more_header", contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "المزيد",
@@ -66,7 +67,7 @@ fun MoreScreen(viewModel: MainViewModel) {
         }
 
         // Section 1: Discovery & Knowledge
-        item {
+        item(key = "more_discovery", contentType = "menu_section") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "الاكتشاف والمعرفة",
@@ -151,7 +152,7 @@ fun MoreScreen(viewModel: MainViewModel) {
         }
 
         // Section 2: Reading Progress & Settings
-        item {
+        item(key = "more_progress_settings", contentType = "menu_section") {
             Column(
                 modifier = Modifier.spotlightTarget(SpotlightKeys.MORE_PROGRESS_SETTINGS, 18f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -248,7 +249,7 @@ fun MoreScreen(viewModel: MainViewModel) {
         }
 
         // Section 2b: Local User Data Management
-        item {
+        item(key = "more_user_data", contentType = "menu_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "إدارة بياناتي",
@@ -310,7 +311,7 @@ fun MoreScreen(viewModel: MainViewModel) {
         }
 
         // Section 3: Compact Offline Library Info Footer
-        item {
+        item(key = "more_footer", contentType = "footer") {
             Surface(
                 color = extColors.surfaceContainer,
                 shape = RoundedCornerShape(18.dp),

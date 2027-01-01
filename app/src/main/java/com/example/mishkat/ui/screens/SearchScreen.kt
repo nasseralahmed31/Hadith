@@ -259,8 +259,8 @@ fun SearchScreen(viewModel: MainViewModel) {
         // Advanced Filters Drawer
         AnimatedVisibility(
             visible = showAdvancedFilters,
-            enter = if (reducedMotion) EnterTransition.None else expandVertically(tween(200)) + fadeIn(tween(180)),
-            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(160)) + fadeOut(tween(140))
+            enter = if (reducedMotion) EnterTransition.None else expandVertically(tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeIn(tween(170, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeOut(tween(140, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         ) {
             MishkatCard(
                 modifier = Modifier.padding(top = 10.dp),
@@ -385,7 +385,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                             value = viewModel.searchFilterNarrator,
                             onValueChange = {
                                 viewModel.searchFilterNarrator = it
-                                viewModel.refreshSearchFilters()
+                                viewModel.refreshSearchFilters(debounce = true)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -477,7 +477,9 @@ fun SearchScreen(viewModel: MainViewModel) {
             when {
                 isSearching -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(4) { MishkatSkeletonCard() }
+                        items(4, key = { "search_skeleton_$it" }, contentType = { "skeleton" }) {
+                            MishkatSkeletonCard()
+                        }
                     }
                 }
                 viewModel.searchQuery.isBlank() && viewModel.searchFilterGrade.isNullOrBlank() -> {
@@ -579,7 +581,11 @@ fun SearchScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        itemsIndexed(results, key = { _, it -> it.hadith.uniqueId }) { idx, res ->
+                        itemsIndexed(
+                            results,
+                            key = { _, it -> it.hadith.uniqueId },
+                            contentType = { _, _ -> "hadith_card" }
+                        ) { idx, res ->
                             Box(
                                 modifier = Modifier
                                     .then(if (reducedMotion) Modifier else Modifier.animateItem())
@@ -609,7 +615,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                             }
                         }
                         if (results.size < totalMatches) {
-                            item {
+                            item(key = "search_load_more", contentType = "load_more") {
                                 MishkatSecondaryButton(
                                     text = "عرض المزيد من النتائج (${totalMatches - results.size} متبقية)",
                                     iconRes = R.drawable.ic_lucide_chevron_down,

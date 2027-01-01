@@ -136,7 +136,7 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
             contentPadding = PaddingValues(vertical = 14.dp)
         ) {
             // 1. Export Scope & Actions
-            item {
+            item(key = "backup_export_card", contentType = "export_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("إنشاء وتصدير نسخة احتياطية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -204,7 +204,7 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
             }
 
             // 2. Import & Restore
-            item {
+            item(key = "backup_import_card", contentType = "import_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("استيراد واستعادة من ملف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -226,7 +226,7 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
             }
 
             // 3. Auto-Backup Preferences
-            item {
+            item(key = "backup_auto_card", contentType = "auto_backup_card") {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -286,11 +286,11 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
             }
 
             // 4. Saved Internal Backups List with Full Metadata
-            item {
+            item(key = "backup_saved_header", contentType = "section_header") {
                 Text("النسخ المحفوظة محلياً (${savedBackups.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             if (savedBackups.isEmpty()) {
-                item {
+                item(key = "backup_saved_empty", contentType = "empty_notice") {
                     Surface(
                         color = ext.surfaceContainer,
                         shape = RoundedCornerShape(14.dp),
@@ -305,7 +305,7 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
                     }
                 }
             } else {
-                items(savedBackups, key = { it.absolutePath }) { info ->
+                items(savedBackups, key = { it.absolutePath }, contentType = { "saved_backup" }) { info ->
                     MishkatCard(reduceMotion = prefs.reduceMotion) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
@@ -361,15 +361,15 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
             }
 
             // 5. Persistent Operations Log
-            item {
+            item(key = "backup_logs_header", contentType = "section_header") {
                 Text("سجل عمليات النسخ والاستعادة (${backupLogs.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             if (backupLogs.isEmpty()) {
-                item {
+                item(key = "backup_logs_empty", contentType = "empty_notice") {
                     Text("لم تُسجّل عمليات بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                items(backupLogs, key = { it.logId }) { log ->
+                items(backupLogs, key = { it.logId }, contentType = { "backup_log" }) { log ->
                     Surface(
                         color = ext.surfaceContainerLow,
                         shape = RoundedCornerShape(12.dp),

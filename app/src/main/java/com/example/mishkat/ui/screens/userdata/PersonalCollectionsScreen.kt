@@ -141,7 +141,11 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
-                    itemsIndexed(collections, key = { _, c -> c.collectionId }) { idx, col ->
+                    itemsIndexed(
+                        collections,
+                        key = { _, c -> c.collectionId },
+                        contentType = { _, _ -> "pcol_card" }
+                    ) { idx, col ->
                         val accent = resolveUserAccentColors(col.colorKey)
                         val isDragging = draggingIdx == idx
                         MishkatCard(
@@ -371,7 +375,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                     contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
                     if (missingUids.isNotEmpty()) {
-                        item {
+                        item(key = "pcol_missing_notice", contentType = "notice") {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                                 shape = RoundedCornerShape(14.dp),
@@ -387,11 +391,17 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    itemsIndexed(resolvedHadiths, key = { _, pair -> pair.first.uniqueId }) { idx, (hadith, colName) ->
+                    itemsIndexed(
+                        resolvedHadiths,
+                        key = { _, pair -> pair.first.uniqueId },
+                        contentType = { _, _ -> "pcol_hadith" }
+                    ) { idx, (hadith, colName) ->
                         val isRead = readStates.containsKey(hadith.uniqueId)
                         val isDragging = dragFromIdx == idx
-                        val displayBody = if (prefs.showTashkeel) hadith.fullText
-                        else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                        val displayBody = remember(hadith.uniqueId, prefs.showTashkeel) {
+                            if (prefs.showTashkeel) hadith.fullText
+                            else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                        }
 
                         MishkatCard(
                             onClick = {

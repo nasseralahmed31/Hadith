@@ -112,7 +112,9 @@ fun NarratorsScreen(viewModel: MainViewModel) {
             when {
                 viewModel.isLoadingNarrators -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(6) { MishkatSkeletonCard() }
+                        items(6, key = { "narrators_skel_$it" }, contentType = { "skeleton" }) {
+                            MishkatSkeletonCard()
+                        }
                     }
                 }
                 filteredNarrators.isEmpty() -> {
@@ -130,7 +132,11 @@ fun NarratorsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(filteredNarrators, key = { it.normalizedName }) { item ->
+                        items(
+                            filteredNarrators,
+                            key = { it.normalizedName },
+                            contentType = { "narrator_row" }
+                        ) { item ->
                             MishkatCard(
                                 onClick = { viewModel.selectNarrator(item) },
                                 reduceMotion = prefs.reduceMotion,
@@ -249,7 +255,9 @@ fun NarratorsScreen(viewModel: MainViewModel) {
             when {
                 viewModel.isLoadingNarratorHadiths -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(4) { MishkatSkeletonCard() }
+                        items(4, key = { "narrator_hadiths_skel_$it" }, contentType = { "skeleton" }) {
+                            MishkatSkeletonCard()
+                        }
                     }
                 }
                 narratorHadiths.isEmpty() -> {
@@ -270,7 +278,11 @@ fun NarratorsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(narratorHadiths, key = { it.hadith.uniqueId }) { item ->
+                        items(
+                            narratorHadiths,
+                            key = { it.hadith.uniqueId },
+                            contentType = { "hadith_card" }
+                        ) { item ->
                             HadithCard(
                                 hadith = item.hadith,
                                 collectionName = item.collectionName,

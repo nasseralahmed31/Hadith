@@ -356,8 +356,9 @@ fun GlossesOfflineStatusBanner(
     val isOnline by repository.isOnlineFlow.collectAsState()
     val showReadyBanner by repository.offlineReadyBanner.collectAsState()
 
-    // تحميل تلقائي مرة واحدة عند أول تشغيل للتطبيق (يقرأ محلياً إن سبق التخزين)
+    // تحميل تلقائي مرة واحدة عند أول تشغيل للتطبيق بعد استقرار الإطار الأول (يقرأ محلياً إن سبق التخزين)
     LaunchedEffect(repository) {
+        delay(180L)
         repository.ensureLoaded()
     }
 

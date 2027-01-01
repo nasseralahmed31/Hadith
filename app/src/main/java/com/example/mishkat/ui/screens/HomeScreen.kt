@@ -133,6 +133,8 @@ fun HomeScreen(viewModel: MainViewModel) {
             }
             withFrameNanos { }
             withFrameNanos { }
+            kotlinx.coroutines.delay(40L)
+            withFrameNanos { }
         }
     }
 
@@ -143,10 +145,10 @@ fun HomeScreen(viewModel: MainViewModel) {
             .padding(horizontal = 16.dp)
             .testTag("home_list"),
         verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = if (spotlightCtrl?.isActive == true) 180.dp else 28.dp)
     ) {
         // 0. Compact Identity & Settings Header
-        item {
+        item(key = "home_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,7 +193,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
 
         // 1. HERO: البحث الحديثي (Primary Action)
-        item {
+        item(key = "home_search_hero", contentType = "hero") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,7 +313,7 @@ fun HomeScreen(viewModel: MainViewModel) {
 
         // 2. CONDITIONAL: متابعة القراءة والتصفح (Hidden if no prior data)
         if (hasContinueData) {
-            item {
+            item(key = "home_continue", contentType = "continue_section") {
                 val todayKey = viewModel.extendedStorage.todayDateKey()
                 val todayRead = planStats.effectiveTodayCount(todayKey)
                 val goal = prefs.dailyGoalTarget.coerceAtLeast(1)
@@ -424,8 +426,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                                             modifier = Modifier.padding(horizontal = 14.dp)
                                         )
                                     }
-                                    val preview = if (prefs.showTashkeel) hadith.fullText
-                                    else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                                    val preview = remember(hadith.uniqueId, prefs.showTashkeel) {
+                                        if (prefs.showTashkeel) hadith.fullText
+                                        else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -477,7 +481,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
 
         // 2.5 Wirdi Hadithi Daily Reading Progress Entry
-        item {
+        item(key = "home_wird_entry", contentType = "wird_card") {
             val wirdConfig = viewModel.wirdConfigFlow.collectAsState().value
             val wirdSession = viewModel.wirdSessionFlow.collectAsState().value
             val todayKey = viewModel.wirdStorage.todayDateKey()
@@ -604,7 +608,7 @@ fun HomeScreen(viewModel: MainViewModel) {
 
         // 3. FEATURED: حديث اليوم
         if (daily != null) {
-            item {
+            item(key = "home_daily_hadith", contentType = "daily_hadith") {
                 Column(
                     modifier = Modifier.spotlightTarget(SpotlightKeys.HOME_DAILY_HADITH, 20f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -630,7 +634,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
 
         // 4. COMPACT GATEWAY: الوصول السريع للموسوعة (2×2 without duplicating all 18 collections)
-        item {
+        item(key = "home_quick_encyclopedia", contentType = "quick_encyclopedia") {
             Column(
                 modifier = Modifier.spotlightTarget(SpotlightKeys.HOME_QUICK_ENCYCLOPEDIA, 20f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -711,7 +715,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
 
         // 5. COMPACT SUMMARY: المفضلة والمحفوظات
-        item {
+        item(key = "home_saved_summary", contentType = "saved_summary") {
             MishkatCard(
                 onClick = { viewModel.navigateToTab("saved") },
                 reduceMotion = prefs.reduceMotion,
@@ -772,8 +776,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                         )
                     }
                     if (latestSavedPair != null) {
-                        val savedText = if (prefs.showTashkeel) latestSavedPair.first.fullText
-                        else ArabicNormalizer.stripTashkeelForDisplay(latestSavedPair.first.fullText)
+                        val savedText = remember(latestSavedPair.first.uniqueId, prefs.showTashkeel) {
+                            if (prefs.showTashkeel) latestSavedPair.first.fullText
+                            else ArabicNormalizer.stripTashkeelForDisplay(latestSavedPair.first.fullText)
+                        }
                         Surface(
                             color = extColors.matnSurface,
                             shape = RoundedCornerShape(10.dp),
@@ -794,7 +800,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
 
         // 6. DISCOVERY: حديث عشوائي (Pure Matn + Compact Grade Filter Chips + Grade Pill + Actions)
-        item {
+        item(key = "home_random_hadith", contentType = "random_hadith") {
             val activeRandomFilter = prefs.randomHadithGradeFilter
             val isDark = extColors.isDark
             Surface(
@@ -917,8 +923,10 @@ fun HomeScreen(viewModel: MainViewModel) {
                                 if (effectiveReduce) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 8 }) togetherWith
-                                        (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 10 })
+                                    (fadeIn(tween(185, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                                        slideInVertically(tween(185, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 8 }) togetherWith
+                                        (fadeOut(tween(140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                                            slideOutVertically(tween(140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 10 })
                                 }
                             },
                             label = "RandomHadithMiniSwap"
@@ -926,9 +934,13 @@ fun HomeScreen(viewModel: MainViewModel) {
                             val pureMatnRaw = remember(current.first.uniqueId) {
                                 SearchEngine.extractPureMatn(current.first)
                             }
-                            val text = if (prefs.showTashkeel) pureMatnRaw
-                            else ArabicNormalizer.stripTashkeelForDisplay(pureMatnRaw)
-                            val entry = gradesMap[current.first.uniqueId]
+                            val text = remember(current.first.uniqueId, pureMatnRaw, prefs.showTashkeel) {
+                                if (prefs.showTashkeel) pureMatnRaw
+                                else ArabicNormalizer.stripTashkeelForDisplay(pureMatnRaw)
+                            }
+                            val entry = remember(current.first.uniqueId, gradesMap) {
+                                gradesMap[current.first.uniqueId]
+                            }
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Column(

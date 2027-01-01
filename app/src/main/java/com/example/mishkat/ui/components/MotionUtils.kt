@@ -47,16 +47,16 @@ import kotlinx.coroutines.delay
  */
 object MishkatMotion {
     const val FAST_MS = 140
-    const val STANDARD_MS = 220
-    const val EMPHASIZED_MS = 280
-    const val DETAIL_SECTION_STAGGER_MS = 36
-    const val STAGGER_STEP_MS = 38
+    const val STANDARD_MS = 185
+    const val EMPHASIZED_MS = 200
+    const val DETAIL_SECTION_STAGGER_MS = 20
+    const val STAGGER_STEP_MS = 20
     const val MAX_STAGGER_ITEMS = 8
     const val COPY_CHECK_HOLD_MS = 1000L
 
     val StandardEasing = FastOutSlowInEasing
-    /** Official Material 3 Emphasized easing curve for smooth, natural transitions. */
-    val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Snappy Material 3 easing curve for brisk transitions under 200ms. */
+    val EmphasizedEasing = FastOutSlowInEasing
 
     fun <T> standardTween(durationMs: Int = STANDARD_MS) =
         tween<T>(durationMillis = durationMs, easing = StandardEasing)
@@ -104,14 +104,14 @@ fun Modifier.detailSectionReveal(
     val offsetAnim = remember(key, index) { Animatable(offsetTargetPx) }
 
     LaunchedEffect(key, index) {
-        val waitMs = (90 + index * MishkatMotion.DETAIL_SECTION_STAGGER_MS).coerceAtMost(360)
+        val waitMs = (40 + index * MishkatMotion.DETAIL_SECTION_STAGGER_MS).coerceAtMost(140)
         delay(waitMs.toLong())
-        alphaAnim.animateTo(1f, animationSpec = MishkatMotion.emphasizedTween(240))
+        alphaAnim.animateTo(1f, animationSpec = MishkatMotion.emphasizedTween(190))
     }
     LaunchedEffect(key, index) {
-        val waitMs = (90 + index * MishkatMotion.DETAIL_SECTION_STAGGER_MS).coerceAtMost(360)
+        val waitMs = (40 + index * MishkatMotion.DETAIL_SECTION_STAGGER_MS).coerceAtMost(140)
         delay(waitMs.toLong())
-        offsetAnim.animateTo(0f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
+        offsetAnim.animateTo(0f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f))
     }
 
     this.graphicsLayer {
@@ -162,18 +162,18 @@ fun Modifier.staggeredEntrance(
 
     LaunchedEffect(key, shouldPlay) {
         if (shouldPlay) {
-            val delayMs = (index.coerceAtLeast(0) * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(240)
+            val delayMs = (index.coerceAtLeast(0) * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(120)
             if (delayMs > 0) delay(delayMs.toLong())
-            alphaAnim.animateTo(1f, animationSpec = MishkatMotion.standardTween(MishkatMotion.STANDARD_MS))
+            alphaAnim.animateTo(1f, animationSpec = MishkatMotion.standardTween(180))
         }
     }
     LaunchedEffect(key, shouldPlay) {
         if (shouldPlay) {
-            val delayMs = (index.coerceAtLeast(0) * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(240)
+            val delayMs = (index.coerceAtLeast(0) * MishkatMotion.STAGGER_STEP_MS).coerceAtMost(120)
             if (delayMs > 0) delay(delayMs.toLong())
             offsetAnim.animateTo(
                 0f,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f)
             )
         }
     }

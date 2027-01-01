@@ -350,9 +350,11 @@ fun SavedScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(parsed, key = { it.first.uniqueId }) { (hadith, colName) ->
-                            val displayText = if (prefs.showTashkeel) hadith.fullText
-                            else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                        items(parsed, key = { it.first.uniqueId }, contentType = { "saved_hadith" }) { (hadith, colName) ->
+                            val displayText = remember(hadith.uniqueId, prefs.showTashkeel) {
+                                if (prefs.showTashkeel) hadith.fullText
+                                else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                            }
                             MishkatCard(
                                 onClick = {
                                     viewModel.openHadithDetail(
@@ -468,9 +470,11 @@ fun SavedScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(parsed, key = { it.third.id }) { (hadith, colName, rec) ->
-                            val displayText = if (prefs.showTashkeel) hadith.fullText
-                            else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                        items(parsed, key = { it.third.id }, contentType = { "bookmark_card" }) { (hadith, colName, rec) ->
+                            val displayText = remember(hadith.uniqueId, prefs.showTashkeel) {
+                                if (prefs.showTashkeel) hadith.fullText
+                                else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                            }
                             MishkatCard(
                                 onClick = {
                                     viewModel.openHadithDetail(
@@ -566,15 +570,20 @@ fun SavedScreen(viewModel: MainViewModel) {
                                 }
                             }
                         }
+                        val notesByHadithId = remember(notes) {
+                            notes.associate { it.hadithId to it.note }
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("saved_history_list"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
-                            items(parsedHistory, key = { "hist_${it.first.uniqueId}" }) { (hadith, colName) ->
-                                val note = notes.find { it.hadithId == hadith.uniqueId }?.note
-                                val displayText = if (prefs.showTashkeel) hadith.fullText
-                                else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                            items(parsedHistory, key = { "hist_${it.first.uniqueId}" }, contentType = { "history_card" }) { (hadith, colName) ->
+                                val note = notesByHadithId[hadith.uniqueId]
+                                val displayText = remember(hadith.uniqueId, prefs.showTashkeel) {
+                                    if (prefs.showTashkeel) hadith.fullText
+                                    else ArabicNormalizer.stripTashkeelForDisplay(hadith.fullText)
+                                }
                                 MishkatCard(
                                     onClick = {
                                         viewModel.openHadithDetail(
@@ -695,7 +704,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(activeNotes, key = { "note_${it.noteId}" }) { noteRec ->
+                        items(activeNotes, key = { "note_${it.noteId}" }, contentType = { "note_card" }) { noteRec ->
                             val resolved = localMap[noteRec.hadithId] ?: resolvedRemoteMap[noteRec.hadithId]
                             val isNewestForHadith = newestNoteIdPerHadith[noteRec.hadithId] == noteRec.noteId
                             val isEditing = editingNoteId == noteRec.noteId

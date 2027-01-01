@@ -74,7 +74,8 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
             if (prefs.reduceMotion) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                fadeIn() togetherWith fadeOut()
+                fadeIn(androidx.compose.animation.core.tween(185, easing = androidx.compose.animation.core.FastOutSlowInEasing)) togetherWith
+                    fadeOut(androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             }
         },
         label = "EncyclopediaNav"
@@ -183,7 +184,9 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
 
                     if (categories.isEmpty()) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(4) { MishkatSkeletonCard() }
+                            items(4, key = { "enc_skel_$it" }, contentType = { "skeleton" }) {
+                                MishkatSkeletonCard()
+                            }
                         }
                     } else {
                         val queryNorm = ArabicNormalizer.normalize(viewModel.encyclopediaSearchQuery)
@@ -229,6 +232,8 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                 }
                                 withFrameNanos { }
                                 withFrameNanos { }
+                                kotlinx.coroutines.delay(40L)
+                                withFrameNanos { }
                             }
                         }
 
@@ -238,11 +243,11 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                 .fillMaxSize()
                                 .testTag("encyclopedia_categories_grid"),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp)
+                            contentPadding = PaddingValues(bottom = if (spotlight?.isActive == true) 180.dp else 24.dp)
                         ) {
                             // Last Visited Topic Banner
                             if (lastTopic != null && queryNorm.isBlank()) {
-                                item {
+                                item(key = "enc_last_topic", contentType = "last_topic") {
                                     MishkatCard(
                                         onClick = { viewModel.selectTopic(lastTopic, fromOutside = true) },
                                         reduceMotion = prefs.reduceMotion
@@ -285,7 +290,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
 
                             // Favorite Topics Strip
                             if (favTopics.isNotEmpty() && queryNorm.isBlank()) {
-                                item {
+                                item(key = "enc_fav_topics", contentType = "fav_topics") {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = "الموضوعات المفضلة",
@@ -315,7 +320,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             // 2-Column Main Category Cards (anchored tightly as a unified spotlight target)
                             val chunkedCats = filteredCategories.chunked(2)
                             if (chunkedCats.isNotEmpty()) {
-                                item(key = "topic_category_grid") {
+                                item(key = "topic_category_grid", contentType = "category_grid") {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -349,7 +354,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             // Matching Subtopics (when searching) OR Expanded Featured Subtopics Grouped List
                             val previewTopics = if (queryNorm.isNotBlank()) filteredTopics else featuredCategory?.topics.orEmpty()
                             if (previewTopics.isNotEmpty()) {
-                                item {
+                                item(key = "enc_subtopics_preview", contentType = "subtopics_preview") {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = if (queryNorm.isNotBlank()) {
@@ -398,7 +403,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                     }
                                 }
                             } else if (queryNorm.isNotBlank() && filteredCategories.isEmpty()) {
-                                item {
+                                item(key = "enc_empty", contentType = "empty") {
                                     MishkatEmptyState(
                                         icon = Icons.AutoMirrored.Rounded.MenuBook,
                                         title = "لا توجد موضوعات مطابقة",
@@ -457,7 +462,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxSize().testTag("encyclopedia_subtopics_list"),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(cat.topics, key = { it.id }) { t ->
+                        items(cat.topics, key = { it.id }, contentType = { "subtopic_row" }) { t ->
                             val isFav = t.id in prefs.favoriteTopicIds
                             Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                                 SubtopicRowCard(
@@ -574,7 +579,9 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                         when {
                             isLoading -> {
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(3) { MishkatSkeletonCard() }
+                                    items(3, key = { "enc_topic_skel_$it" }, contentType = { "skeleton" }) {
+                                        MishkatSkeletonCard()
+                                    }
                                 }
                             }
                             topicHadiths.isEmpty() -> {
@@ -595,7 +602,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
-                                    items(topicHadiths, key = { it.hadith.uniqueId }) { item ->
+                                    items(topicHadiths, key = { it.hadith.uniqueId }, contentType = { "hadith_card" }) { item ->
                                         Box(modifier = if (reducedMotion) Modifier else Modifier.animateItem()) {
                                             HadithCard(
                                                 hadith = item.hadith,

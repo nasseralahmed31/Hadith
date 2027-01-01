@@ -80,11 +80,13 @@ fun HadithCard(
         viewModel.openCardDialog(hadith, collectionName)
     }
 
-    val resolvedIsnad = hadith.resolvedIsnad
-    val resolvedMatn = hadith.resolvedMatn
-    val hasSeparatedMatn = hadith.hasSeparateIsnadAndMatn && resolvedMatn != null
-    val displayBodyText = if (hasSeparatedMatn) resolvedMatn!! else (resolvedMatn ?: "")
-    val isLongText = displayBodyText.length > 360
+    val resolvedIsnad = remember(hadith.uniqueId) { hadith.resolvedIsnad }
+    val resolvedMatn = remember(hadith.uniqueId) { hadith.resolvedMatn }
+    val hasSeparatedMatn = remember(hadith.uniqueId) { hadith.hasSeparateIsnadAndMatn && resolvedMatn != null }
+    val displayBodyText = remember(hadith.uniqueId, hasSeparatedMatn, resolvedMatn) {
+        if (hasSeparatedMatn) resolvedMatn!! else (resolvedMatn ?: "")
+    }
+    val isLongText = remember(hadith.uniqueId, displayBodyText) { displayBodyText.length > 360 }
     var expanded by remember(hadith.uniqueId) { mutableStateOf(!isLongText) }
     var moreMenuExpanded by remember(hadith.uniqueId) { mutableStateOf(false) }
     var showTagsSheet by remember(hadith.uniqueId) { mutableStateOf(false) }
@@ -97,7 +99,7 @@ fun HadithCard(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    val isDarkSurface = MaterialTheme.colorScheme.background.let { (0.299f * it.red + 0.587f * it.green + 0.114f * it.blue) < 0.5f }
+    val isDarkSurface = extColors.isDark
     val cardContainer = if (isDarkSurface) {
         extColors.surfaceContainer
     } else {
@@ -144,7 +146,7 @@ fun HadithCard(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
         label = "HadithCardPress"
     )
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = remember { RoundedCornerShape(22.dp) }
 
     Surface(
         modifier = modifier
@@ -303,17 +305,21 @@ fun HadithCard(
                     }
 
                     // 3. Quiet Isnad / Narrator line with delicate vertical hairline
-                    val narratorHeader = when {
-                        hasSeparatedMatn && !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
-                        !hadith.cleanNarrator.isNullOrBlank() -> "عن ${hadith.cleanNarrator}"
-                        !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
-                        else -> null
+                    val narratorHeader = remember(hadith.uniqueId, hasSeparatedMatn, resolvedIsnad, hadith.cleanNarrator) {
+                        when {
+                            hasSeparatedMatn && !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                            !hadith.cleanNarrator.isNullOrBlank() -> "عن ${hadith.cleanNarrator}"
+                            !resolvedIsnad.isNullOrBlank() -> resolvedIsnad
+                            else -> null
+                        }
                     }
                     if (prefs.showIsnad && !narratorHeader.isNullOrBlank()) {
-                        val headerDisplay = if (prefs.showTashkeel) {
-                            narratorHeader
-                        } else {
-                            ArabicNormalizer.stripTashkeelForDisplay(narratorHeader)
+                        val headerDisplay = remember(narratorHeader, prefs.showTashkeel) {
+                            if (prefs.showTashkeel) {
+                                narratorHeader
+                            } else {
+                                ArabicNormalizer.stripTashkeelForDisplay(narratorHeader)
+                            }
                         }
                         Row(
                             modifier = Modifier
@@ -403,7 +409,9 @@ fun HadithCard(
                     }
 
                     // 5. Subtle chapter / closing caption + standalone word explanation toggle button
-                    val bookOrClosing = hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
+                    val bookOrClosing = remember(hadith.uniqueId) {
+                        hadith.bookNameAr ?: hadith.closingAr?.takeIf { it.isNotBlank() }
+                    }
                     if (!bookOrClosing.isNullOrBlank()) {
                         Text(
                             text = bookOrClosing,

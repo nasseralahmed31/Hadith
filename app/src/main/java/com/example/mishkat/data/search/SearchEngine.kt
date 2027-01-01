@@ -227,9 +227,9 @@ class SearchEngine(private val context: Context) {
         }
     }
 
-    suspend fun getEncyclopediaCategories(): List<EncyclopediaCategory> {
+    suspend fun getEncyclopediaCategories(): List<EncyclopediaCategory> = withContext(Dispatchers.Default) {
         val list = getTopics()
-        return list.groupBy { it.categoryId.ifBlank { it.category } }
+        list.groupBy { it.categoryId.ifBlank { it.category } }
             .map { (catId, items) ->
                 val title = items.firstOrNull()?.category?.ifBlank { "تصنيفات عامة" } ?: "تصنيفات عامة"
                 val uniqueCount = items.flatMap { it.hadithIds }.toHashSet().size

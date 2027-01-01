@@ -12,20 +12,38 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class WirdStorage(context: Context) {
+class WirdStorage(
+    context: Context,
+    deferInitialLoad: Boolean = false
+) {
     private val gson = Gson()
     private val configFile = File(context.filesDir, "wird_config.json")
     private val sessionFile = File(context.filesDir, "wird_session.json")
     private val historyFile = File(context.filesDir, "wird_history.json")
 
-    private val _configFlow = MutableStateFlow(loadConfig())
+    @Volatile
+    private var loaded = !deferInitialLoad
+    private val loadLock = Any()
+
+    private val _configFlow = MutableStateFlow(if (deferInitialLoad) WirdConfig() else loadConfig())
     val configFlow: StateFlow<WirdConfig> = _configFlow.asStateFlow()
 
-    private val _sessionFlow = MutableStateFlow(loadSession())
+    private val _sessionFlow = MutableStateFlow(if (deferInitialLoad) WirdDailySession() else loadSession())
     val sessionFlow: StateFlow<WirdDailySession> = _sessionFlow.asStateFlow()
 
-    private val _historyFlow = MutableStateFlow(loadHistory())
+    private val _historyFlow = MutableStateFlow(if (deferInitialLoad) emptyList() else loadHistory())
     val historyFlow: StateFlow<List<WirdReadEntry>> = _historyFlow.asStateFlow()
+
+    fun ensureLoaded() {
+        if (loaded) return
+        synchronized(loadLock) {
+            if (loaded) return
+            _configFlow.value = loadConfig()
+            _sessionFlow.value = loadSession()
+            _historyFlow.value = loadHistory()
+            loaded = true
+        }
+    }
 
     private fun dateFormat() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
@@ -146,6 +164,7 @@ class WirdStorage(context: Context) {
     }
 
     fun updateConfig(config: WirdConfig, todayKey: String = todayDateKey()) {
+        ensureLoaded()
         persistConfig(config)
         val curSession = _sessionFlow.value
         if (curSession.dateKey == todayKey) {
@@ -166,6 +185,7 @@ class WirdStorage(context: Context) {
         queueUids: List<String>,
         preserveExistingProgress: Boolean = true
     ) {
+        ensureLoaded()
         val cur = _sessionFlow.value
         val safeTarget = targetCount.coerceIn(1, 200)
         val sameContext = preserveExistingProgress &&
@@ -200,6 +220,7 @@ class WirdStorage(context: Context) {
     }
 
     fun replaceQueueUids(sanitizedUids: List<String>, dateKey: String = todayDateKey()) {
+        ensureLoaded()
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey) return
         val distinct = sanitizedUids.distinct()
@@ -214,6 +235,7 @@ class WirdStorage(context: Context) {
     }
 
     fun trimQueueToTarget(targetCount: Int, dateKey: String = todayDateKey()) {
+        ensureLoaded()
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey) return
         val safeTarget = targetCount.coerceIn(1, 200)
@@ -255,6 +277,7 @@ class WirdStorage(context: Context) {
     }
 
     fun appendQueueUids(additionalUids: List<String>, dateKey: String = todayDateKey()) {
+        ensureLoaded()
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey || additionalUids.isEmpty()) return
         val existing = (cur.hadithUids + cur.completedUids + cur.viewedUids).toHashSet()
@@ -264,6 +287,7 @@ class WirdStorage(context: Context) {
     }
 
     fun saveCurrentIndex(index: Int, dateKey: String = todayDateKey(), recordViewed: Boolean = true) {
+        ensureLoaded()
         val cur = _sessionFlow.value
         if (cur.dateKey != dateKey || cur.hadithUids.isEmpty()) return
         val safeIdx = index.coerceIn(0, cur.hadithUids.lastIndex)
@@ -300,6 +324,7 @@ class WirdStorage(context: Context) {
         dateKey: String = todayDateKey(),
         timestamp: Long = System.currentTimeMillis()
     ): WirdMarkResult {
+        ensureLoaded()
         val cfg = _configFlow.value
         val cur = _sessionFlow.value
         val target = cfg.dailyTarget.coerceIn(1, 200)
@@ -382,6 +407,7 @@ class WirdStorage(context: Context) {
     }
 
     fun isGoalCompletedToday(dateKey: String = todayDateKey()): Boolean {
+        ensureLoaded()
         val target = _configFlow.value.dailyTarget.coerceIn(1, 200)
         val cur = _sessionFlow.value
         if (cur.dateKey == dateKey && cur.completedUids.size >= target) return true
@@ -395,12 +421,14 @@ class WirdStorage(context: Context) {
     }
 
     fun getAllReadUids(): Set<String> {
+        ensureLoaded()
         val fromHistory = _historyFlow.value.asSequence().map { it.hadithUid }.toSet()
         val fromSession = _sessionFlow.value.completedUids.toSet()
         return fromHistory + fromSession
     }
 
     fun getReadUidsExcludingToday(todayKey: String = todayDateKey()): Set<String> {
+        ensureLoaded()
         return _historyFlow.value
             .asSequence()
             .filter { it.dateKey != todayKey }
@@ -410,10 +438,12 @@ class WirdStorage(context: Context) {
 
     fun mergeExternalEntries(entries: List<WirdReadEntry>) {
         if (entries.isEmpty()) return
+        ensureLoaded()
         persistHistory(_historyFlow.value + entries)
     }
 
     fun computeStats(todayKey: String = todayDateKey()): WirdStatsSummary {
+        ensureLoaded()
         val history = _historyFlow.value
         val target = _configFlow.value.dailyTarget.coerceIn(1, 200)
 

@@ -118,7 +118,7 @@ fun HadithTagsBottomSheet(
                     .heightIn(max = 320.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filtered, key = { it.tagId }) { tag ->
+                items(filtered, key = { it.tagId }, contentType = { "sheet_tag" }) { tag ->
                     val isAssigned = tag.tagId in assignedTagIds
                     val accent = resolveUserAccentColors(tag.colorKey)
                     Surface(
