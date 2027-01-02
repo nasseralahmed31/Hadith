@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -105,7 +107,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
         if (tab == 2) {
             if (logs.isEmpty()) {
                 MishkatEmptyState(
-                    icon = Icons.Rounded.History,
+                    icon = MishkatIcons.History,
                     title = "لا يوجد سجل مراجعات بعد",
                     subtitle = "عند مراجعة أي حديث محفوظ وتقييم حفظك سيظهر السجل هنا."
                 )
@@ -149,7 +151,7 @@ fun MemorizationScreen(viewModel: MainViewModel) {
         } else {
             if (displayedItems.isEmpty()) {
                 MishkatEmptyState(
-                    icon = Icons.Rounded.Psychology,
+                    icon = MishkatIcons.Psychology,
                     title = if (tab == 1) "لا توجد مراجعات مستحقة حالياً" else "قائمة الحفظ فارغة",
                     subtitle = "افتح أي حديث واضغط «إضافة للحفظ» لبدء جدول المراجعة المتباعدة."
                 )

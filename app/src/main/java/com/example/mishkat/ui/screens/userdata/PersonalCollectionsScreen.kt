@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -121,7 +123,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
         if (activeCollection == null) {
             if (collections.isEmpty()) {
                 MishkatEmptyState(
-                    icon = Icons.Rounded.CreateNewFolder,
+                    icon = MishkatIcons.CreateNewFolder,
                     title = "لا توجد مجموعات شخصية بعد",
                     subtitle = "نظّم أحاديثك المفضلة في مجموعات خاصة مثل «أحاديث الأخلاق» أو «مراجعة الأسبوع» دون إنترنت.",
                     actionLabel = "إنشاء أول مجموعة",
@@ -230,7 +232,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                         ) {
                                             if (col.isPinned) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.PushPin,
+                                                    imageVector = MishkatIcons.PushPin,
                                                     contentDescription = "مثبتة",
                                                     tint = MaterialTheme.colorScheme.secondary,
                                                     modifier = Modifier.size(15.dp)
@@ -293,7 +295,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                                 .testTag("pcol_pin_${col.collectionId}")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.PushPin,
+                                                imageVector = MishkatIcons.PushPin,
                                                 contentDescription = if (col.isPinned) "إلغاء التثبيت" else "تثبيت",
                                                 tint = if (col.isPinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(19.dp)
@@ -318,7 +320,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                imageVector = MishkatIcons.DeleteOutline,
                                                 contentDescription = "حذف المجموعة",
                                                 tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(19.dp)
@@ -356,7 +358,7 @@ fun PersonalCollectionsScreen(viewModel: MainViewModel) {
                 }
             } else if (links.isEmpty()) {
                 MishkatEmptyState(
-                    icon = Icons.Rounded.FolderOpen,
+                    icon = MishkatIcons.FolderOpen,
                     title = "المجموعة فارغة",
                     subtitle = "افتح أي حديث واضغط على أيقونة «مجموعة» أسفل النص لإضافته إلى هذه المجموعة."
                 )

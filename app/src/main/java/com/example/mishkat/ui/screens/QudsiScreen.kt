@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -7,8 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,7 +180,7 @@ fun QudsiScreen(viewModel: MainViewModel) {
                 }
                 filteredItems.isEmpty() -> {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = MishkatIcons.AutoAwesome,
                         title = "لا توجد أحاديث قدسية مطابقة",
                         subtitle = "جرّب إزالة التصفية أو البحث بكلمة أخرى.",
                         actionLabel = if (viewModel.qudsiQuery.isNotBlank() || viewModel.qudsiCollectionFilter != null || selectedGradeFilter != null) "عرض الكل" else null,

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -12,9 +14,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -320,7 +319,7 @@ fun BookScreen(viewModel: MainViewModel) {
                 }
                 if (allBooks.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.OfflinePin,
+                        icon = MishkatIcons.OfflinePin,
                         title = "لا توجد كتب مسجلة",
                         subtitle = "اختر مصنفاً آخر من القائمة."
                     )
@@ -434,7 +433,7 @@ fun BookScreen(viewModel: MainViewModel) {
                     hadiths.isEmpty() -> {
                         Box(modifier = Modifier.padding(top = 24.dp)) {
                             MishkatEmptyState(
-                                icon = Icons.Rounded.OfflinePin,
+                                icon = MishkatIcons.OfflinePin,
                                 title = "لا توجد أحاديث في هذا الباب",
                                 subtitle = "اختر كتاباً آخر من تبويب كل الكتب."
                             )
@@ -519,7 +518,7 @@ fun BookScreen(viewModel: MainViewModel) {
                                                 onClick = { unreadOnly = !unreadOnly },
                                                 label = { Text("غير المقروء") },
                                                 leadingIcon = {
-                                                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Icon(MishkatIcons.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 },
                                                 modifier = Modifier.heightIn(min = 48.dp).testTag("book_unread_filter_chip")
                                             )
@@ -588,7 +587,7 @@ fun BookScreen(viewModel: MainViewModel) {
                             if (displayedHadiths.isEmpty()) {
                                 item(key = "book_empty", contentType = "empty") {
                                     MishkatEmptyState(
-                                        icon = Icons.Rounded.OfflinePin,
+                                        icon = MishkatIcons.OfflinePin,
                                         title = "أتممت قراءة أحاديث هذه الصفحة",
                                         subtitle = "انتقل للصفحة التالية أو ألغِ تصفية «غير المقروء».",
                                         actionLabel = "إظهار الكل",

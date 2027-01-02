@@ -17,6 +17,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    androidResources {
+        noCompress += "gz_dat"
+    }
+
     val releaseKeystorePath = System.getenv("MISHKAT_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
     val releaseStorePassword = System.getenv("MISHKAT_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
     val releaseKeyAlias = System.getenv("MISHKAT_KEY_ALIAS")?.takeIf { it.isNotBlank() }
@@ -106,12 +110,10 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.work.runtime.ktx)
-    
-    // Networking
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.converter.gson)
+
+    // JSON serialization
+    implementation(libs.gson)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

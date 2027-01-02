@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.wird
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -20,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -158,7 +159,7 @@ fun WirdReaderView(viewModel: MainViewModel) {
                     val exhausted = viewModel.wirdTotalUniqueInSource > 0 && viewModel.wirdRemainingUnreadInSource == 0
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         MishkatEmptyState(
-                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            icon = MishkatIcons.AmMenuBook,
                             title = if (exhausted) "أتممت جميع أحاديث هذا المصدر دون تكرار" else "لا توجد أحاديث متاحة لهذا المصدر",
                             subtitle = viewModel.wirdShortageNotice ?: "جرّب تغيير مصدر الورد من الإعدادات أو اختيار جميع المصنفات.",
                             actionLabel = "تغيير المصدر",

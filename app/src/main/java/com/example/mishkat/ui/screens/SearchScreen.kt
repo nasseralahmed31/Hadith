@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -17,8 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -557,7 +557,7 @@ fun SearchScreen(viewModel: MainViewModel) {
                 }
                 results.isEmpty() -> {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.SearchOff,
+                        icon = MishkatIcons.SearchOff,
                         title = "لا توجد نتائج مطابقة لهذا الاستعلام",
                         subtitle = "لم نجد أحاديث مطابقة — جرّب إزالة بعض الفلاتر أو البحث بكلمة أعم.",
                         actionLabel = if (activeFiltersCount > 0 || viewModel.withinResultsQuery.isNotBlank()) "إزالة جميع الفلاتر" else "استعراض الموسوعة",

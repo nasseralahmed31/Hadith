@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -22,12 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -124,7 +121,7 @@ fun EncyclopediaStatsCard(
                         border = BorderStroke(1.dp, gold.copy(alpha = 0.35f))
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Analytics,
+                            imageVector = MishkatIcons.Analytics,
                             contentDescription = null,
                             tint = gold,
                             modifier = Modifier
@@ -171,7 +168,7 @@ fun EncyclopediaStatsCard(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    imageVector = if (expanded) MishkatIcons.ExpandLess else MishkatIcons.ExpandMore,
                     contentDescription = if (expanded) "طي الإحصائيات" else "عرض الإحصائيات",
                     tint = gold,
                     modifier = Modifier.size(22.dp)
@@ -194,7 +191,7 @@ fun EncyclopediaStatsCard(
                             valueText = EncyclopediaGradeStats.formatNumber(displayTotal),
                             subText = if (hasStats) "100%" else "الإجمالي",
                             accent = gold,
-                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            icon = MishkatIcons.AmMenuBook,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("stats_tile_all"),
@@ -216,7 +213,7 @@ fun EncyclopediaStatsCard(
                             valueText = if (hasStats) EncyclopediaGradeStats.formatNumber(stats.warningCount) else "—",
                             subText = if (hasStats) "${stats.warningPercent}% ضعيف+موضوع" else "بانتظار الملف",
                             accent = warningColor,
-                            icon = Icons.Rounded.WarningAmber,
+                            icon = MishkatIcons.WarningAmber,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("stats_tile_warning"),

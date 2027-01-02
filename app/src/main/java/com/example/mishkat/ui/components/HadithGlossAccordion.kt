@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -15,11 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -133,7 +132,7 @@ fun HadithGlossAccordion(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.AutoStories,
+                    imageVector = MishkatIcons.AutoStories,
                     contentDescription = null,
                     tint = buttonFg,
                     modifier = Modifier.size(18.dp)
@@ -145,7 +144,7 @@ fun HadithGlossAccordion(
                     color = buttonFg
                 )
                 Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
+                    imageVector = MishkatIcons.ExpandMore,
                     contentDescription = if (expanded) "طي الشرح" else "عرض الشرح",
                     tint = buttonFg,
                     modifier = Modifier
@@ -529,7 +528,7 @@ fun GlossesOfflineStatusBanner(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CloudOff,
+                                imageVector = MishkatIcons.CloudOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp)

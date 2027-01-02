@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -217,7 +219,7 @@ fun BackupRestoreScreen(viewModel: MainViewModel) {
                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_import_btn")
                         ) {
-                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(MishkatIcons.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("اختيار ملف نسخة احتياطية للاستيراد")
                         }

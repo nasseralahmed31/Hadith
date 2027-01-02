@@ -1,12 +1,13 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,10 +96,10 @@ fun UserDataOverviewScreen(viewModel: MainViewModel) {
                 MishkatCard(reduceMotion = prefs.reduceMotion) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("وصول سريع", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        QuickNavRow(Icons.Rounded.FolderOpen, "المجموعات الشخصية") { viewModel.openPersonalCollectionsScreen() }
-                        QuickNavRow(Icons.AutoMirrored.Rounded.Label, "الوسوم والتصنيفات") { viewModel.openTagsScreen() }
-                        QuickNavRow(Icons.Rounded.Psychology, "الحفظ والمراجعة") { viewModel.openMemorizationScreen() }
-                        QuickNavRow(Icons.Rounded.Backup, "النسخ الاحتياطي والاستعادة") { viewModel.openBackupRestoreScreen() }
+                        QuickNavRow(MishkatIcons.FolderOpen, "المجموعات الشخصية") { viewModel.openPersonalCollectionsScreen() }
+                        QuickNavRow(MishkatIcons.AmLabel, "الوسوم والتصنيفات") { viewModel.openTagsScreen() }
+                        QuickNavRow(MishkatIcons.Psychology, "الحفظ والمراجعة") { viewModel.openMemorizationScreen() }
+                        QuickNavRow(MishkatIcons.Backup, "النسخ الاحتياطي والاستعادة") { viewModel.openBackupRestoreScreen() }
                     }
                 }
             }
@@ -215,7 +216,7 @@ private fun QuickNavRow(
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(MishkatIcons.ChevronLeft, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components.spotlight
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -35,10 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -293,13 +291,11 @@ fun SpotlightTourOverlay(
 
             if (!step.requiresTarget) {
                 // Step 01 Opening Welcome Modal Card (strictly centered, no background cutout frame)
-                val welcomeBulletIcons = remember {
-                    listOf(
-                        Icons.AutoMirrored.Rounded.MenuBook,
-                        Icons.Rounded.Verified,
-                        Icons.Rounded.AutoAwesome
-                    )
-                }
+                val welcomeBulletIcons = listOf(
+                    MishkatIcons.AmMenuBook,
+                    MishkatIcons.Verified,
+                    MishkatIcons.AutoAwesome
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -437,7 +433,7 @@ fun SpotlightTourOverlay(
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 step.bullets.forEachIndexed { idx, bullet ->
-                                    val bulletIcon = welcomeBulletIcons.getOrElse(idx) { Icons.Rounded.Verified }
+                                    val bulletIcon = welcomeBulletIcons.getOrElse(idx) { MishkatIcons.Verified }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.Top,
@@ -648,7 +644,7 @@ fun SpotlightTourOverlay(
                                     border = BorderStroke(1.dp, goldMid.copy(alpha = 0.30f))
                                 ) {
                                     Icon(
-                                        imageVector = step.icon,
+                                        imageVector = step.resolveIcon(),
                                         contentDescription = null,
                                         tint = goldMid,
                                         modifier = Modifier

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
@@ -16,7 +18,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -481,7 +482,7 @@ fun HadithCard(
                                     text = { Text("إدارة الوسوم") },
                                     leadingIcon = {
                                         Icon(
-                                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Label,
+                                            MishkatIcons.AmLabel,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp)
                                         )

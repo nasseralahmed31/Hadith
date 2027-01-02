@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -386,7 +388,7 @@ fun InteractiveCollectionActionButton(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = if (isInAnyCollection) Icons.Rounded.CreateNewFolder else Icons.Rounded.FolderOpen,
+                    imageVector = if (isInAnyCollection) MishkatIcons.CreateNewFolder else MishkatIcons.FolderOpen,
                     contentDescription = labelText,
                     tint = fg,
                     modifier = Modifier.size(17.dp)
@@ -504,7 +506,7 @@ private fun CollectionSwipeMenuCard(
                 CollectionSwipeOptionRow(
                     label = "إنشاء مجموعة شخصية جديدة",
                     subtitle = "مع إضافة الحديث تلقائياً",
-                    icon = Icons.Rounded.CreateNewFolder,
+                    icon = MishkatIcons.CreateNewFolder,
                     accentColor = MaterialTheme.colorScheme.primary,
                     highlighted = highlightedKey == OPTION_CREATE_NEW,
                     alreadyAdded = false,
@@ -711,7 +713,7 @@ fun QuickCollectionBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CreateNewFolder,
+                        imageVector = MishkatIcons.CreateNewFolder,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(22.dp)
@@ -796,7 +798,7 @@ fun QuickCollectionBottomSheet(
                                     ) {
                                         if (col.isPinned) {
                                             Icon(
-                                                imageVector = Icons.Rounded.PushPin,
+                                                imageVector = MishkatIcons.PushPin,
                                                 contentDescription = "مثبتة",
                                                 tint = MaterialTheme.colorScheme.secondary,
                                                 modifier = Modifier.size(13.dp)

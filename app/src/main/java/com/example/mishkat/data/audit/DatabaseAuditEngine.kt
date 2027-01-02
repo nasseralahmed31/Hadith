@@ -775,7 +775,7 @@ class DatabaseAuditEngine(
                         currentValue = item.txt.take(140),
                         proposedValue = "مراجعة علامات الترقيم أو التشكيل يدوياً مع الأصل قبل أي تعديل.",
                         reasonAr = issue.summaryAr,
-                        sourceBasis = "فحص سلامة النص المحلي (assets/data/catalog.json.gz)",
+                        sourceBasis = "فحص سلامة النص المحلي (assets/data/mishkat_hadiths.db.gz_dat)",
                         severity = issue.severity
                     )
                 )
@@ -859,26 +859,27 @@ class DatabaseAuditEngine(
             val json = context.assets.open("data/manifest.json").bufferedReader().use { it.readText() }
             gson.fromJson(json, ManifestResponse::class.java) ?: ManifestResponse()
         } catch (_: Exception) {
-            ManifestResponse()
+            runCatching {
+                com.example.mishkat.data.local.hadithdb.HadithDatabaseManager
+                    .getInstance(context)
+                    .getManifestSync()
+            }.getOrDefault(ManifestResponse())
         }
     }
 
     private fun loadCollectionDetailAsset(collectionId: String): CollectionDetail? {
-        return try {
-            val json = context.assets.open("data/collections/$collectionId/index.json").bufferedReader().use { it.readText() }
-            gson.fromJson(json, CollectionDetail::class.java)
-        } catch (_: Exception) {
-            null
-        }
+        return runCatching {
+            com.example.mishkat.data.local.hadithdb.HadithDatabaseManager
+                .getInstance(context)
+                .getCollectionDetailSync(collectionId)
+        }.getOrNull()
     }
 
     private fun loadPageHadithsAsset(pagePath: String): List<Hadith>? {
-        return try {
-            val json = context.assets.open("data/$pagePath").bufferedReader().use { it.readText() }
-            val type = object : TypeToken<List<Hadith>>() {}.type
-            gson.fromJson<List<Hadith>>(json, type)
-        } catch (_: Exception) {
-            null
-        }
+        return runCatching {
+            com.example.mishkat.data.local.hadithdb.HadithDatabaseManager
+                .getInstance(context)
+                .getPageHadithsSync(pagePath)
+        }.getOrNull()
     }
 }

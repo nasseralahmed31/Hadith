@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -18,8 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.automirrored.rounded.LabelImportant
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -133,7 +133,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.HistoryEdu,
+                                imageVector = MishkatIcons.HistoryEdu,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
@@ -184,14 +184,14 @@ fun SavedScreen(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SavedQuickModuleTile(
-                    icon = Icons.Rounded.FolderOpen,
+                    icon = MishkatIcons.FolderOpen,
                     title = "المجموعات الشخصية",
                     subtitle = "${personalCollections.size} مجموعة",
                     modifier = Modifier.weight(1f).testTag("saved_open_collections_tile"),
                     onClick = { viewModel.openPersonalCollectionsScreen() }
                 )
                 SavedQuickModuleTile(
-                    icon = Icons.AutoMirrored.Rounded.Label,
+                    icon = MishkatIcons.AmLabel,
                     title = "الوسوم",
                     subtitle = "${userTags.size} وسم",
                     modifier = Modifier.weight(1f).testTag("saved_open_tags_tile"),
@@ -203,14 +203,14 @@ fun SavedScreen(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SavedQuickModuleTile(
-                    icon = Icons.Rounded.Psychology,
+                    icon = MishkatIcons.Psychology,
                     title = "الحفظ والمراجعة",
                     subtitle = "${memorization.size} حديث",
                     modifier = Modifier.weight(1f).testTag("saved_open_memorization_tile"),
                     onClick = { viewModel.openMemorizationScreen() }
                 )
                 SavedQuickModuleTile(
-                    icon = Icons.Rounded.Backup,
+                    icon = MishkatIcons.Backup,
                     title = "النسخ الاحتياطي",
                     subtitle = if (backupLogs.isNotEmpty()) "${backupLogs.size} عملية" else "محلي آمن",
                     modifier = Modifier.weight(1f).testTag("saved_open_backup_tile"),
@@ -328,7 +328,7 @@ fun SavedScreen(viewModel: MainViewModel) {
             0 -> {
                 if (savedItems.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.BookmarkAdd,
+                        icon = MishkatIcons.BookmarkAdd,
                         title = "لا توجد أحاديث محفوظة بعد",
                         subtitle = "احفظ الأحاديث التي ترغب في الرجوع إليها لتظهر هنا دون اتصال بالإنترنت.",
                         actionLabel = "تصفح الموسوعة",
@@ -449,7 +449,7 @@ fun SavedScreen(viewModel: MainViewModel) {
             1 -> {
                 if (bookmarks.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.AutoMirrored.Rounded.LabelImportant,
+                        icon = MishkatIcons.AmLabelImportant,
                         title = "لا توجد علامات مرجعية",
                         subtitle = "افتح أي حديث وأضف علامة مرجعية لتثبيت موضع القراءة والمراجعة."
                     )
@@ -538,7 +538,7 @@ fun SavedScreen(viewModel: MainViewModel) {
             2 -> {
                 if (historyItems.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.History,
+                        icon = MishkatIcons.History,
                         title = "سجل المشاهدة فارغ",
                         subtitle = "الأحاديث التي تتصفحها وتفتحها ستظهر هنا تلقائياً لسهولة الرجوع إليها."
                     )
@@ -654,7 +654,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                 }
                 if (activeNotes.isEmpty()) {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.EditNote,
+                        icon = MishkatIcons.EditNote,
                         title = "لا توجد ملاحظات شخصية بعد",
                         subtitle = "افتح أي حديث لإضافة فوائد وتعليقات شخصية مستقلة وستُحفظ هنا دائماً دون إنترنت."
                     )
@@ -797,7 +797,7 @@ fun SavedScreen(viewModel: MainViewModel) {
                                                     modifier = Modifier.testTag("saved_delete_note_${noteRec.noteId}")
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        imageVector = MishkatIcons.DeleteOutline,
                                                         contentDescription = "حذف الملاحظة",
                                                         tint = MaterialTheme.colorScheme.error,
                                                         modifier = Modifier.size(19.dp)

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.wird
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,11 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -300,7 +298,7 @@ private fun WirdOverviewContent(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        imageVector = MishkatIcons.LocalFireDepartment,
                                         contentDescription = null,
                                         tint = extColors.warmGoldAccent,
                                         modifier = Modifier.size(16.dp)
@@ -518,7 +516,7 @@ private fun WirdOverviewContent(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AutoGraph,
+                                        imageVector = MishkatIcons.AutoGraph,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(21.dp)
@@ -566,7 +564,7 @@ private fun WirdOverviewContent(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (config.reminderEnabled) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.MenuBook,
+                                        imageVector = if (config.reminderEnabled) MishkatIcons.NotificationsActive else MishkatIcons.AmMenuBook,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(21.dp)

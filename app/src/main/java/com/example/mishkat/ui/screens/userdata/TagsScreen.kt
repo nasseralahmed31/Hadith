@@ -1,12 +1,13 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -191,7 +192,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                 } else if (filteredHadiths.isEmpty()) {
                     item(key = "tags_empty", contentType = "empty") {
                         MishkatEmptyState(
-                            icon = Icons.AutoMirrored.Rounded.Label,
+                            icon = MishkatIcons.AmLabel,
                             title = "لا توجد أحاديث مرتبطة بهذا التحديد",
                             subtitle = "افتح أي حديث وأضف الوسم من قسم الوسوم أسفل النص."
                         )
@@ -308,7 +309,7 @@ fun TagsScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(
-                                    Icons.Rounded.DeleteOutline,
+                                    MishkatIcons.DeleteOutline,
                                     contentDescription = "حذف الوسم",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(19.dp)

@@ -209,31 +209,49 @@ class MishkatCoreRobolectricTest {
     @Test
     fun `database safeguard verifies zero records have isnad without matn across catalog and pages`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val gson = com.google.gson.Gson()
 
-        // 1. Check catalog.json.gz / catalog.json
-        val rawCatalog = try {
-            context.assets.open("data/catalog.json")
-        } catch (_: Exception) {
-            java.util.zip.GZIPInputStream(context.assets.open("data/catalog.json.gz"))
+        // 1. Check unified read-only SQLite database (mishkat_hadiths.db)
+        val dbManager = com.example.mishkat.data.local.hadithdb.HadithDatabaseManager.getInstance(context)
+        val db = dbManager.openReadOnlyBlocking()
+        val totalCount = db.rawQuery("SELECT COUNT(*) FROM hadiths", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
         }
-        val listType = object : com.google.gson.reflect.TypeToken<List<com.example.mishkat.data.model.CatalogItem>>() {}.type
-        val catalogItems: List<com.example.mishkat.data.model.CatalogItem> = rawCatalog.bufferedReader().use {
-            gson.fromJson(it, listType)
+        assertEquals(47159, totalCount)
+
+        val brokenIds = ArrayList<String>()
+        db.rawQuery(
+            "SELECT id FROM hadiths WHERE trim(isnad) != '' AND trim(matn) = ''",
+            null
+        ).use { c ->
+            while (c.moveToNext()) brokenIds.add(c.getString(0))
         }
-        assertEquals(47159, catalogItems.size)
-        val brokenCatalog = catalogItems.filter { it.isnad.isNotBlank() && it.matn.isBlank() }
         assertTrue(
-            "Catalog must have 0 records with non-empty isnad and empty matn, found: ${brokenCatalog.map { it.safeUid }}",
-            brokenCatalog.isEmpty()
-        )
-        val duplicatedIsnadCatalog = catalogItems.filter { it.isnad.isNotBlank() && it.isnad == it.txt }
-        assertTrue(
-            "Catalog must have 0 records with isnad == txt, found: ${duplicatedIsnadCatalog.map { it.safeUid }}",
-            duplicatedIsnadCatalog.isEmpty()
+            "SQLite DB must have 0 records with non-empty isnad and empty matn, found: $brokenIds",
+            brokenIds.isEmpty()
         )
 
-        // 2. Spot check page files in bulugh, shamail, nawawi40
+        val duplicatedIds = ArrayList<String>()
+        db.rawQuery(
+            "SELECT id, isnad, matn, close FROM hadiths WHERE trim(isnad) != '' AND trim(matn) = '' AND trim(close) = ''",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val full = com.example.mishkat.data.local.hadithdb.HadithDatabaseManager
+                    .reconstructFullText(c.getString(1), c.getString(2), c.getString(3))
+                if (c.getString(1) == full) duplicatedIds.add(c.getString(0))
+            }
+        }
+        assertTrue(
+            "SQLite DB must have 0 records with isnad == fullText, found: $duplicatedIds",
+            duplicatedIds.isEmpty()
+        )
+
+        val ftsCount = db.rawQuery("SELECT COUNT(*) FROM hadiths_fts_docsize", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+        assertEquals(47159, ftsCount)
+
+        // 2. Spot check page files in bulugh, shamail, nawawi40 via SQLite repository
         val repo = HadithRepository(context)
         runBlocking {
             val shamailPages = repo.getCollectionDetail("shamail").books.flatMap { it.pages }

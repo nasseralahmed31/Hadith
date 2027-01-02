@@ -19,15 +19,8 @@
 -keep class com.example.mishkat.data.audit.** { *; }
 -keep class com.example.mishkat.data.vocabulary.** { *; }
 
-# Keep Retrofit API interfaces and response models
+# Remote fallback models
 -keep class com.example.mishkat.data.remote.** { *; }
--keepclassmembers,allowshrinking,allowobfuscation interface * {
-    @retrofit2.http.* <methods>;
-}
--dontwarn okhttp3.**
--dontwarn okio.**
--dontwarn retrofit2.**
--dontwarn javax.annotation.**
 
 # Keep WorkManager Workers, WorkDatabase_Impl, Room databases, and Widget Receiver instantiated via reflection
 -keep class * extends androidx.work.ListenableWorker {

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -18,11 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.NoteAlt
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,7 +107,7 @@ fun HadithNotesSection(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.NoteAlt,
+                        imageVector = MishkatIcons.NoteAlt,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -151,7 +149,7 @@ fun HadithNotesSection(
                     }
                 }
                 Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
+                    imageVector = MishkatIcons.ExpandMore,
                     contentDescription = if (sectionExpanded) "طي الملاحظات" else "عرض الملاحظات",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -228,7 +226,7 @@ fun HadithNotesSection(
                                 ) {
                                     MishkatPrimaryButton(
                                         text = "حفظ الملاحظة",
-                                        icon = Icons.Rounded.Save,
+                                        icon = MishkatIcons.Save,
                                         pillShape = true,
                                         enabled = newNoteDraft.isNotBlank(),
                                         reduceMotion = effectiveReduced,
@@ -369,7 +367,7 @@ fun HadithNotesSection(
                                                             modifier = Modifier.testTag("delete_note_btn_${noteEntry.noteId}")
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                                imageVector = MishkatIcons.DeleteOutline,
                                                                 contentDescription = "حذف الملاحظة",
                                                                 tint = MaterialTheme.colorScheme.error,
                                                                 modifier = Modifier.size(19.dp)

@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,12 +44,13 @@ import com.example.mishkat.ui.theme.LocalMishkatColors
 fun HadithGradeCategory.color(isDark: Boolean): Color =
     Color(if (isDark) darkHex else lightHex)
 
+@Composable
 fun HadithGradeCategory.icon(): ImageVector = when (this) {
     HadithGradeCategory.SAHIH -> Icons.Rounded.CheckCircle
     HadithGradeCategory.HASAN -> Icons.Rounded.Check
-    HadithGradeCategory.DISPUTED -> Icons.AutoMirrored.Outlined.HelpOutline
-    HadithGradeCategory.WEAK -> Icons.Rounded.WarningAmber
-    HadithGradeCategory.FABRICATED -> Icons.Rounded.Block
+    HadithGradeCategory.DISPUTED -> MishkatIcons.AmOutlinedHelpOutline
+    HadithGradeCategory.WEAK -> MishkatIcons.WarningAmber
+    HadithGradeCategory.FABRICATED -> MishkatIcons.Block
 }
 
 /**
@@ -141,7 +140,7 @@ fun FabricatedHadithWarningBanner(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
-                imageVector = Icons.Outlined.ErrorOutline,
+                imageVector = MishkatIcons.OutlinedErrorOutline,
                 contentDescription = "تنبيه",
                 tint = danger,
                 modifier = Modifier

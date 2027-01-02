@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.components
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -54,18 +54,19 @@ fun resolveUserAccentColors(colorKey: String): ResolvedAccentColors {
     }
 }
 
+@Composable
 fun resolveUserIconVector(iconKey: String): ImageVector {
     return when (iconKey) {
-        "bookmark" -> Icons.Rounded.Bookmark
+        "bookmark" -> MishkatIcons.Bookmark
         "heart" -> Icons.Rounded.Favorite
         "star" -> Icons.Rounded.Star
-        "book" -> Icons.AutoMirrored.Rounded.MenuBook
-        "flag" -> Icons.Rounded.Flag
-        "tag" -> Icons.AutoMirrored.Rounded.Label
-        "sparkles" -> Icons.Rounded.AutoAwesome
-        "shield" -> Icons.Rounded.Shield
-        "layers" -> Icons.Rounded.Layers
-        else -> Icons.Rounded.Folder
+        "book" -> MishkatIcons.AmMenuBook
+        "flag" -> MishkatIcons.Flag
+        "tag" -> MishkatIcons.AmLabel
+        "sparkles" -> MishkatIcons.AutoAwesome
+        "shield" -> MishkatIcons.Shield
+        "layers" -> MishkatIcons.Layers
+        else -> MishkatIcons.Folder
     }
 }
 
@@ -240,7 +241,7 @@ fun HadithReadStateBadge(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DoneAll,
+                    imageVector = MishkatIcons.DoneAll,
                     contentDescription = "مقروء",
                     tint = ext.readStateText,
                     modifier = Modifier.size(13.dp)
@@ -265,7 +266,7 @@ fun HadithReadStateBadge(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.RadioButtonUnchecked,
+                    imageVector = MishkatIcons.RadioButtonUnchecked,
                     contentDescription = "غير مقروء",
                     tint = ext.unreadIndicator,
                     modifier = Modifier.size(11.dp)

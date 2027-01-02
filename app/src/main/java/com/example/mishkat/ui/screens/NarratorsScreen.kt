@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -7,8 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -119,7 +119,7 @@ fun NarratorsScreen(viewModel: MainViewModel) {
                 }
                 filteredNarrators.isEmpty() -> {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.PersonSearch,
+                        icon = MishkatIcons.PersonSearch,
                         title = "لا توجد نتائج للراوي",
                         subtitle = "جرّب كتابة جزء من الاسم أو الكنية دون تشكيل."
                     )
@@ -262,7 +262,7 @@ fun NarratorsScreen(viewModel: MainViewModel) {
                 }
                 narratorHadiths.isEmpty() -> {
                     MishkatEmptyState(
-                        icon = Icons.Rounded.PersonSearch,
+                        icon = MishkatIcons.PersonSearch,
                         title = "لا توجد أحاديث بهذا الفلتر",
                         subtitle = "اختر مصنفاً آخر أو اضغط الكل لعرض جميع مرويات الراوي."
                     )

@@ -2,11 +2,11 @@ package com.example.mishkat.data.repository
 
 import android.content.Context
 import com.example.mishkat.data.local.*
+import com.example.mishkat.data.local.hadithdb.HadithDatabaseManager
 import com.example.mishkat.data.local.userdb.UserDataRepository
 import com.example.mishkat.data.model.*
 import com.example.mishkat.data.remote.HadithClient
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -17,6 +17,7 @@ class HadithRepository(
 ) {
     private val hadithApi = HadithClient.api
     private val gson = Gson()
+    private val hadithDb = HadithDatabaseManager.getInstance(context)
     private val localStorage = LocalStorage(userDataRepo)
     private val extendedStorage = ExtendedStorage(userDataRepo)
 
@@ -32,7 +33,12 @@ class HadithRepository(
             val json = assetStream.bufferedReader().use { it.readText() }
             gson.fromJson(json, ManifestResponse::class.java)
         } catch (_: Exception) {
-            hadithApi.getManifest("${baseUrl}manifest.json")
+            try {
+                hadithDb.ensureDatabaseReady()
+                hadithDb.getManifestSync()
+            } catch (_: Exception) {
+                hadithApi.getManifest("${baseUrl}manifest.json")
+            }
         }
         cachedManifest = loaded
         loaded
@@ -41,10 +47,9 @@ class HadithRepository(
     suspend fun getCollectionDetail(collectionId: String): CollectionDetail = withContext(Dispatchers.IO) {
         cachedCollectionDetails[collectionId]?.let { return@withContext it }
         val loaded = try {
-            val assetPath = "data/collections/$collectionId/index.json"
-            val assetStream = context.assets.open(assetPath)
-            val json = assetStream.bufferedReader().use { it.readText() }
-            gson.fromJson(json, CollectionDetail::class.java)
+            hadithDb.ensureDatabaseReady()
+            hadithDb.getCollectionDetailSync(collectionId)
+                ?: throw IllegalStateException("Collection $collectionId not found in SQLite")
         } catch (_: Exception) {
             val url = "${baseUrl}collections/$collectionId/index.json"
             hadithApi.getCollectionDetail(url)
@@ -55,11 +60,8 @@ class HadithRepository(
 
     suspend fun getPageHadiths(pagePath: String): List<Hadith> = withContext(Dispatchers.IO) {
         try {
-            val assetPath = "data/$pagePath"
-            val assetStream = context.assets.open(assetPath)
-            val json = assetStream.bufferedReader().use { it.readText() }
-            val type = object : TypeToken<List<Hadith>>() {}.type
-            gson.fromJson(json, type) ?: emptyList()
+            hadithDb.ensureDatabaseReady()
+            hadithDb.getPageHadithsSync(pagePath)
         } catch (_: Exception) {
             val url = "$baseUrl$pagePath"
             hadithApi.getHadiths(url)

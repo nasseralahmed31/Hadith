@@ -1,13 +1,13 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +90,7 @@ fun CollectionsScreen(
             }
             viewModel.manifestError != null -> {
                 MishkatEmptyState(
-                    icon = Icons.Rounded.CloudOff,
+                    icon = MishkatIcons.CloudOff,
                     title = "تعذّر تحميل المصنفات",
                     subtitle = viewModel.manifestError!!,
                     actionLabel = "إعادة المحاولة",

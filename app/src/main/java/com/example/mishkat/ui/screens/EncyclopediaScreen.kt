@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -405,7 +406,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             } else if (queryNorm.isNotBlank() && filteredCategories.isEmpty()) {
                                 item(key = "enc_empty", contentType = "empty") {
                                     MishkatEmptyState(
-                                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                                        icon = MishkatIcons.AmMenuBook,
                                         title = "لا توجد موضوعات مطابقة",
                                         subtitle = "جرّب البحث بكلمة أخرى أو امسح مربع البحث.",
                                         actionLabel = "مسح البحث",
@@ -586,7 +587,7 @@ fun EncyclopediaScreen(viewModel: MainViewModel) {
                             }
                             topicHadiths.isEmpty() -> {
                                 MishkatEmptyState(
-                                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                                    icon = MishkatIcons.AmMenuBook,
                                     title = "لا توجد أحاديث مطابقة داخل هذا الموضوع",
                                     subtitle = "جرّب إزالة التصفية أو تعديل كلمة البحث داخل الموضوع.",
                                     actionLabel = if (viewModel.topicCollectionFilter != null || viewModel.topicSearchQuery.isNotBlank()) "عرض كل أحاديث الموضوع" else null,
@@ -735,34 +736,36 @@ private fun SubtopicRowCard(
     }
 }
 
+@Composable
 private fun categoryIcon(catId: String): ImageVector = when (catId) {
-    "aqeedah" -> Icons.Rounded.Shield
-    "qudsi_cat" -> Icons.Rounded.AutoAwesome
-    "ibadat" -> Icons.Rounded.Mosque
-    "adhkar" -> Icons.Rounded.Spa
-    "akhlaq_cat" -> Icons.Rounded.Diversity3
-    "muamalat_cat" -> Icons.Rounded.AccountBalance
-    "ilm_cat" -> Icons.Rounded.School
-    else -> Icons.Rounded.Category
+    "aqeedah" -> MishkatIcons.Shield
+    "qudsi_cat" -> MishkatIcons.AutoAwesome
+    "ibadat" -> MishkatIcons.Mosque
+    "adhkar" -> MishkatIcons.Spa
+    "akhlaq_cat" -> MishkatIcons.Diversity3
+    "muamalat_cat" -> MishkatIcons.AccountBalance
+    "ilm_cat" -> MishkatIcons.School
+    else -> MishkatIcons.Category
 }
 
+@Composable
 private fun topicIcon(iconName: String): ImageVector = when (iconName) {
-    "shield" -> Icons.Rounded.Shield
-    "wb_sunny" -> Icons.Rounded.WbSunny
-    "warning" -> Icons.Rounded.WarningAmber
-    "auto_awesome" -> Icons.Rounded.AutoAwesome
-    "water_drop" -> Icons.Rounded.WaterDrop
-    "mosque" -> Icons.Rounded.Mosque
-    "volunteer_activism" -> Icons.Rounded.VolunteerActivism
-    "nights_stay" -> Icons.Rounded.NightsStay
-    "explore" -> Icons.Rounded.Explore
-    "spa" -> Icons.Rounded.Spa
+    "shield" -> MishkatIcons.Shield
+    "wb_sunny" -> MishkatIcons.WbSunny
+    "warning" -> MishkatIcons.WarningAmber
+    "auto_awesome" -> MishkatIcons.AutoAwesome
+    "water_drop" -> MishkatIcons.WaterDrop
+    "mosque" -> MishkatIcons.Mosque
+    "volunteer_activism" -> MishkatIcons.VolunteerActivism
+    "nights_stay" -> MishkatIcons.NightsStay
+    "explore" -> MishkatIcons.Explore
+    "spa" -> MishkatIcons.Spa
     "favorite" -> Icons.Rounded.Favorite
     "star" -> Icons.Rounded.Star
-    "diversity_3" -> Icons.Rounded.Diversity3
-    "account_balance" -> Icons.Rounded.AccountBalance
-    "family_restroom" -> Icons.Rounded.FamilyRestroom
-    "menu_book" -> Icons.AutoMirrored.Rounded.MenuBook
-    "school" -> Icons.Rounded.School
-    else -> Icons.Rounded.Topic
+    "diversity_3" -> MishkatIcons.Diversity3
+    "account_balance" -> MishkatIcons.AccountBalance
+    "family_restroom" -> MishkatIcons.FamilyRestroom
+    "menu_book" -> MishkatIcons.AmMenuBook
+    "school" -> MishkatIcons.School
+    else -> MishkatIcons.Topic
 }

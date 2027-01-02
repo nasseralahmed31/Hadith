@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,11 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -507,9 +506,9 @@ fun HadithCardDialog(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (alignOpt == ImageTextAlign.CENTER) {
-                                            Icons.Rounded.FormatAlignCenter
+                                            MishkatIcons.FormatAlignCenter
                                         } else {
-                                            Icons.AutoMirrored.Rounded.FormatAlignRight
+                                            MishkatIcons.AmFormatAlignRight
                                         },
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
@@ -671,7 +670,7 @@ fun HadithCardDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                imageVector = if (isError) MishkatIcons.ErrorOutline else Icons.Rounded.CheckCircle,
                                 contentDescription = null,
                                 tint = if (isError) MaterialTheme.colorScheme.onErrorContainer
                                 else MaterialTheme.colorScheme.onPrimaryContainer,

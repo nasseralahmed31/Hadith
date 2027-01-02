@@ -1,26 +1,13 @@
 package com.example.mishkat.ui.components.spotlight
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.LocalLibrary
-import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.WbSunny
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 
 enum class SpotlightScreen {
     HOME,
@@ -40,12 +27,17 @@ data class SpotlightStep(
     val subtitle: String = "",
     val description: String = "",
     val bullets: List<String> = emptyList(),
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    @DrawableRes val iconRes: Int? = null,
     val cornerRadiusDp: Float = 20f,
     val requiresTarget: Boolean = true
 ) {
     /** Unified 1:1 anchor key shared between the spotlight cutout and this explanation card. */
     val targetKey: String get() = key
+
+    @Composable
+    fun resolveIcon(): ImageVector =
+        icon ?: ImageVector.vectorResource(requireNotNull(iconRes) { "SpotlightStep $key missing icon" })
 }
 
 /**
@@ -106,7 +98,7 @@ object MishkatSpotlightSteps {
                 "توثيق علمي لدرجة كل حديث (صحيح، حسن، ضعيف) مع الشرح والتخريج.",
                 "محرك بحث فائق السرعة، ورد حديثي يومي، ومكتبة شخصية لحفظ فوائدك."
             ),
-            icon = Icons.Rounded.Verified,
+            iconRes = R.drawable.ic_mat_rounded_verified,
             cornerRadiusDp = 24f,
             requiresTarget = false
         ),
@@ -127,7 +119,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الرئيسية",
             title = "متابعة القراءة والتصفح",
             description = "استأنف القراءة مباشرة من آخر موضع توقفت عنده في أي كتاب أو تصنيف بكل سهولة.",
-            icon = Icons.Rounded.AutoStories,
+            iconRes = R.drawable.ic_mat_rounded_auto_stories,
             cornerRadiusDp = 20f
         ),
         SpotlightStep(
@@ -136,7 +128,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الرئيسية",
             title = "وردي الحديثي",
             description = "التزم بوردك اليومي من الأحاديث النبوية، وراقب نسبة إنجازك وسلسلة مواظبتك.",
-            icon = Icons.Rounded.WbSunny,
+            iconRes = R.drawable.ic_mat_rounded_wb_sunny,
             cornerRadiusDp = 20f
         ),
         SpotlightStep(
@@ -145,7 +137,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الرئيسية",
             title = "حديث اليوم",
             description = "حديث مختار يتجدد يومياً مع تخريجه ودرجته وشرحه الميسر، مع إمكانية نسخه أو مشاركته كبطاقة.",
-            icon = Icons.Rounded.Today,
+            iconRes = R.drawable.ic_mat_rounded_today,
             cornerRadiusDp = 20f
         ),
         SpotlightStep(
@@ -154,7 +146,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الرئيسية",
             title = "الوصول السريع للموسوعة",
             description = "اختصارات سريعة للوصول إلى المصنفات الـ 18، الموضوعات، الأحاديث القدسية، وفهرس الرواة.",
-            icon = Icons.Rounded.GridView,
+            iconRes = R.drawable.ic_mat_rounded_grid_view,
             cornerRadiusDp = 20f
         ),
         SpotlightStep(
@@ -163,7 +155,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الرئيسية",
             title = "المفضلة والمحفوظات",
             description = "اجمع أحاديثك المفضلة، علاماتك المرجعية، وملاحظاتك الشخصية في مكان واحد.",
-            icon = Icons.Rounded.Bookmark,
+            iconRes = R.drawable.ic_mat_rounded_bookmark,
             cornerRadiusDp = 20f
         ),
 
@@ -174,7 +166,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الموسوعة • المصنفات",
             title = "لوحة إحصائيات الموسوعة",
             description = "اطّلع بنظرة سريعة على إجمالي أحاديث الموسوعة وتوزيع درجاتها العلمية (صحيح، حسن، ضعيف) مع إمكانية التصفية المباشرة.",
-            icon = Icons.Rounded.Analytics,
+            iconRes = R.drawable.ic_mat_rounded_analytics,
             cornerRadiusDp = 20f
         ),
         SpotlightStep(
@@ -183,7 +175,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الموسوعة • المصنفات",
             title = "شريط التبديل (المصنفات 18 / الموضوعات)",
             description = "بدّل بسهولة بين تصفح الكتب الـ 18 المعتمدة أو استعراض الأحاديث مصنفة حسب الموضوعات.",
-            icon = Icons.Rounded.Explore,
+            iconRes = R.drawable.ic_mat_rounded_explore,
             cornerRadiusDp = 16f
         ),
         SpotlightStep(
@@ -192,7 +184,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الموسوعة • المصنفات",
             title = "بطاقتا القدسية والرواة",
             description = "تصفح الأحاديث القدسية في قسم مستقل، أو استعرض أحاديث كل صحابي عبر فهرس الرواة.",
-            icon = Icons.Rounded.AutoAwesome,
+            iconRes = R.drawable.ic_mat_rounded_auto_awesome,
             cornerRadiusDp = 18f
         ),
         SpotlightStep(
@@ -201,7 +193,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الموسوعة • المصنفات",
             title = "أول بطاقة كتاب في القائمة",
             description = "ادخل إلى أي مصنف لتصفح أبوابه، وتابع شريط إنجازك ونسبة قراءتك لكل كتاب.",
-            icon = Icons.AutoMirrored.Rounded.MenuBook,
+            iconRes = R.drawable.ic_mat_am_rounded_menu_book,
             cornerRadiusDp = 18f
         ),
 
@@ -221,7 +213,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "الموسوعة • الموضوعات",
             title = "شبكة البطاقات الموضوعية الرئيسية",
             description = "اختر أي موضوع رئيسي لتظهر لك موضوعاته الفرعية في الأسفل، وتصفح أحاديثه مرتبة بدقة.",
-            icon = Icons.Rounded.Category,
+            iconRes = R.drawable.ic_mat_rounded_category,
             cornerRadiusDp = 18f
         ),
 
@@ -232,7 +224,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "البحث",
             title = "البحث والنطاق والتصفية",
             description = "ابحث باللفظ أو المعنى أو رقم الحديث، وحدد نطاق البحث وصفّ النتائج حسب المصنف أو الراوي أو درجة الحديث.",
-            icon = Icons.Rounded.Tune,
+            iconRes = R.drawable.ic_mat_rounded_tune,
             cornerRadiusDp = 18f
         ),
         SpotlightStep(
@@ -252,7 +244,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "مكتبتي",
             title = "أدوات التنظيم والحفظ والنسخ",
             description = "رتّب أحاديثك في مجموعات ووسوم خاصة، راجع ما حفظته، واحفظ نسخة احتياطية لبياناتك في أي وقت.",
-            icon = Icons.Rounded.CollectionsBookmark,
+            iconRes = R.drawable.ic_mat_rounded_collections_bookmark,
             cornerRadiusDp = 18f
         ),
         SpotlightStep(
@@ -261,7 +253,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "مكتبتي",
             title = "شريط التبويبات",
             description = "تنقّل بسهولة بين أحاديثك المفضلة، علاماتك المرجعية، سجل تصفحك، وملاحظاتك الشخصية.",
-            icon = Icons.Rounded.LocalLibrary,
+            iconRes = R.drawable.ic_mat_rounded_local_library,
             cornerRadiusDp = 16f
         ),
 
@@ -283,7 +275,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "تفاصيل الحديث • 1/5",
             title = "تخصيص عرض النص النبوي",
             description = "تحكم بإظهار أو إخفاء التشكيل والسند بلمسة واحدة، وكبّر أو صغّر حجم الخط ليناسب راحتك في القراءة.",
-            icon = Icons.Rounded.Tune,
+            iconRes = R.drawable.ic_mat_rounded_tune,
             cornerRadiusDp = 16f
         ),
         SpotlightStep(
@@ -292,7 +284,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "تفاصيل الحديث • 2/5",
             title = "التحقيق العلمي وحالة القراءة",
             description = "اعرف درجة الحديث (صحيح، حسن، ضعيف) واسم المُخرِّج بنظرة واحدة، وتابع حالة إتمام قراءتك للحديث.",
-            icon = Icons.Rounded.Verified,
+            iconRes = R.drawable.ic_mat_rounded_verified,
             cornerRadiusDp = 14f
         ),
         SpotlightStep(
@@ -307,7 +299,7 @@ object MishkatSpotlightSteps {
                 "المجموعات (المجلد): إضافة الحديث لمجموعاتك الخاصة.",
                 "العلامة المرجعية: تثبيت موضع قراءتك للرجوع السريع."
             ),
-            icon = Icons.Rounded.TouchApp,
+            iconRes = R.drawable.ic_mat_rounded_touch_app,
             cornerRadiusDp = 16f
         ),
         SpotlightStep(
@@ -316,7 +308,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "تفاصيل الحديث • 4/5",
             title = "الشرح الميسر والتخريج",
             description = "افتح شرح الحديث ومعاني ألفاظه، واطّلع على الكتاب والباب ورقم الحديث وسلسلة الإسناد.",
-            icon = Icons.AutoMirrored.Outlined.MenuBook,
+            iconRes = R.drawable.ic_mat_am_outlined_menu_book,
             cornerRadiusDp = 18f
         ),
         SpotlightStep(
@@ -325,7 +317,7 @@ object MishkatSpotlightSteps {
             sectionBadge = "تفاصيل الحديث • 5/5",
             title = "دوّن فوائدك وتصفح الروايات المشابهة",
             description = "اكتب خواطرك وفوائدك العلمية على الحديث، واستكشف الأحاديث والروايات المرتبطة به في اللفظ أو المعنى.",
-            icon = Icons.Rounded.NoteAlt,
+            iconRes = R.drawable.ic_mat_rounded_note_alt,
             cornerRadiusDp = 18f
         )
     )

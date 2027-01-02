@@ -1,5 +1,7 @@
 package com.example.mishkat.ui.screens.userdata
 
+import com.example.mishkat.ui.icons.MishkatIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +35,7 @@ fun BackupPreviewAndRestoreDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = ext.readStateText)
+                Icon(MishkatIcons.VerifiedUser, contentDescription = null, tint = ext.readStateText)
                 Text("معاينة النسخة الاحتياطية", fontWeight = FontWeight.Bold)
             }
         },
@@ -194,7 +196,7 @@ fun ImportReportDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
-                    imageVector = if (report.success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                    imageVector = if (report.success) Icons.Rounded.CheckCircle else MishkatIcons.ErrorOutline,
                     contentDescription = null,
                     tint = if (report.success) ext.readStateText else MaterialTheme.colorScheme.error
                 )
